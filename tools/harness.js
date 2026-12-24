@@ -34,6 +34,8 @@ let world;
 if (q.get('world') === 'real') {
   const { createWorld } = await import('../src/world/index.js');
   world = await createWorld();
+  const { useSunlight } = await import('../src/sunlight.js');
+  useSunlight(world.sunlight, renderer);
 } else {
   world = fakeWorld();
 }

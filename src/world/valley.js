@@ -1,0 +1,292 @@
+// The shape of the valley: floor, river, lake, streams, paths, castle hills, the climbable peak and the
+// ring of cliffs. Everything here is worked out from the map in src/layout.js.
+
+import { BOUNDS, CASTLES, LAKE, LEDGE, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
+import { Grid, outlineDistance, smoothCurve, Track, toDistance } from './curves.js';
+import { clamp, fbm, lerp, noise, smooth, smoothMax } from './noise.js';
+
+const BANK = 0.46; // slope of the river banks, about 25 degrees
+const NEAR_WATER = 46; // how far a river can shape the land around it
+
+/** Height of the valley floor from north to south, taken from the river's own levels. */
+const FLOOR = [...RIVER.filter(([, z]) => z < 200).map(([, z, y]) => [z, y]), [560, 107], [760, 103], [860, 99], [1600, 99]];
+
+function floorLevel(z) {
+  if (z <= FLOOR[0][0]) return FLOOR[0][1];
+  for (let i = 1; i < FLOOR.length; i++) {
+    if (z < FLOOR[i][0]) return lerp(FLOOR[i - 1][1], FLOOR[i][1], (z - FLOOR[i - 1][0]) / (FLOOR[i][0] - FLOOR[i - 1][0]));
+  }
+  return FLOOR[FLOOR.length - 1][1];
+}
+
+/** Rough distance to the lake shore in metres, negative on the lake. */
+export function lakeShore(x, z) {
+  let d = Infinity;
+  for (const [cx, cz, rx, rz] of LAKE.ellipses) {
+    d = Math.min(d, (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz));
+  }
+  return d + 9 * noise(x / 75, z / 75) + 3 * noise(x / 24, z / 24);
+}
+
+/** The rocky ledge where the game starts: distance outside its edge, negative on top. */
+function ledgeEdge(x, z) {
+  const along = 1482 - z; // 0 at the back wall, growing towards the tip
+  const length = 1482 - (LEDGE.z - 4.2);
+  const side = Math.abs(x - LEDGE.x) - (30 - 22 * clamp(along / length, 0, 1) ** 1.4) - 1.6 * noise(x / 9, z / 9);
+  const front = along - length - 1.2 * noise(x / 6, 3);
+  return side > 0 && front > 0 ? Math.hypot(side, front) : Math.max(side, front);
+}
+
+/** Cut the tops and fill the dips of a path until no part is steeper than `most`. */
+function limitSlope(points, most) {
+  const reach = (i, j) => most * Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
+  for (let round = 0; round < 4; round++) {
+    for (let i = 1; i < points.length; i++) points[i].y = clamp(points[i].y, points[i - 1].y - reach(i, i - 1), points[i - 1].y + reach(i, i - 1));
+    for (let i = points.length - 2; i >= 0; i--) points[i].y = clamp(points[i].y, points[i + 1].y - reach(i, i + 1), points[i + 1].y + reach(i, i + 1));
+  }
+}
+
+function smoothHeights(points, rounds) {
+  for (let round = 0; round < rounds; round++) {
+    const y = points.map((p) => p.y);
+    for (let i = 1; i + 1 < points.length; i++) points[i].y = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
+  }
+}
+
+export function createValley() {
+  const outline = smoothCurve(BOUNDS, 28, true);
+  const river = smoothCurve(RIVER, 6).map(([x, z, y, half]) => ({ x, z, y, half, depth: 0.9 }));
+  for (let i = 1; i < river.length; i++) river[i].y = Math.min(river[i].y, river[i - 1].y);
+
+  // Coarse maps of two distances that are needed everywhere but change slowly.
+  const mapSize = [-1500, -2000, 16, 188, 238];
+  const edgeMap = toDistance(
+    new Grid(...mapSize).fill((x, z) => outlineDistance(outline, x, z) + 30 * noise(x / 190, z / 190) + 9 * noise(x / 60, z / 60)),
+  );
+  const riverMap = new Grid(...mapSize).fill((x, z) => {
+    let best = Infinity;
+    for (let i = 0; i < river.length; i += 4) best = Math.min(best, (river[i].x - x) ** 2 + (river[i].z - z) ** 2);
+    return Math.sqrt(best);
+  });
+
+  /** Distance beyond the edge of the playable ground, negative inside. */
+  const edge = (x, z) => edgeMap.at(x, z);
+
+  const falls = [];
+  const nearFalls = (x, z) => {
+    let k = 0;
+    for (const f of falls) k = Math.max(k, 1 - smooth(8, 34, Math.hypot(f.x - x, f.z - z)));
+    return k;
+  };
+
+  /** Height and width of the cliff face here. The sunny eastern wall is the tallest, and a sheer one stands behind the ledge. */
+  function cliff(x, z) {
+    const behind = smooth(1330, 1430, z) * smooth(420, 240, Math.abs(x));
+    const tall = Math.max(92 + 43 * behind, 128 + 40 * smooth(-500, 900, x) + 95 * noise(x / 380 + 2, z / 380) + 24 * noise(x / 120, z / 120));
+    return { tall, wide: tall / lerp(2.8 + 1.1 * behind, 5, nearFalls(x, z)) };
+  }
+
+  /** The land before water and paths are cut into it. */
+  function base(x, z) {
+    const out = edge(x, z);
+    const toRiver = riverMap.at(x, z);
+
+    // The floor follows the river and rises gently to both sides, with rolling ground on top.
+    let h = floorLevel(z) + 2.4 + 0.02 * toRiver + 34 * smooth(170, 900, toRiver);
+    h += smooth(14, 170, toRiver) * (lerp(24, 58, smooth(260, 800, toRiver)) * fbm(x / 470 + 5, z / 470, 3) + 4.5 * noise(x / 105, z / 105));
+    h += lerp(48, 105, smooth(-0.4, 0.5, noise(x / 420, z / 420 + 9))) * smooth(-330, 10, out) ** 1.8;
+
+    // The hillside below the ledge, at the south end.
+    const south = 98 + 108 * smooth(925, 1462, z + 48 * noise(x / 260, 7.3)) + 5 * noise(x / 70, z / 70);
+    h = smoothMax(h, south, 14);
+
+    // The ridge from the valley wall, and at its end the peak that can be climbed.
+    const along = clamp(((x - PEAK.x) * (RIDGE.x - PEAK.x) + (z - PEAK.z) * (RIDGE.z - PEAK.z)) / ((RIDGE.x - PEAK.x) ** 2 + (RIDGE.z - PEAK.z) ** 2), 0, 1);
+    const aside = Math.hypot(x - lerp(PEAK.x, RIDGE.x, along), z - lerp(PEAK.z, RIDGE.z, along));
+    if (aside < 330) {
+      const crest = lerp(RIDGE.from, RIDGE.to, along) + 26 * noise(x / 120, z / 120 + 4) - 0.62 * Math.max(0, aside - 8) * (1 + 0.35 * noise(x / 80, z / 80));
+      h = smoothMax(h, crest, 30);
+    }
+    const px = x - PEAK.x;
+    const pz = z - PEAK.z;
+    const pr = Math.hypot(px, pz);
+    if (pr < PEAK.radius * 1.3) {
+      const angle = Math.atan2(pz, px);
+      const ribs = 1 - 2 * Math.abs(noise(Math.cos(angle) * 1.9 + 11, Math.sin(angle) * 1.9 + pr / 420));
+      const up = clamp(1 - pr / (PEAK.radius * (1 + 0.2 * ribs)), 0, 1);
+      const rise = up ** 1.25 * (1 + 0.16 * Math.sin(up * Math.PI) * ribs);
+      h += (PEAK.y + 1 - h) * clamp(rise, 0, 1) + 7 * noise(x / 40, z / 40) * smooth(0, 0.2, up) * smooth(16, 70, pr);
+    }
+
+    if (lakeShore(x, z) < 90) {
+      const shore = lakeShore(x, z);
+      const bed = shore < 0 ? LAKE.level - Math.min(5.5, -shore * 0.2) : LAKE.level + shore * 0.24;
+      h = shore < 6 ? bed : lerp(bed, Math.max(h, LAKE.level + 1.5), smooth(6, 90, shore));
+    }
+
+    // The ledge, with a cliff below its rim.
+    const rim = ledgeEdge(x, z);
+    if (rim < 60 && z > 1330) h = Math.max(h, LEDGE.y + 0.5 * noise(x / 7, z / 7) * smooth(0, -6, rim) - 47 * smooth(0, 15, rim) - 0.4 * Math.max(0, rim - 15));
+
+    for (const c of CASTLES) {
+      const r = Math.hypot(x - c.x, z - c.z);
+      if (r > c.radius + 200) continue;
+      const u = r - c.radius + 5 * noise(x / 21, z / 21);
+      if (r < c.radius + 1) {
+        h = c.y;
+      } else if (c.id === 'lake') {
+        h = Math.max(h, c.y - 15 * smooth(0, 13, u));
+      } else if (c.id === 'high') {
+        h = Math.max(h, c.y - 42 * smooth(0, 27, u) - 26 * smooth(16, 105, u));
+      } else {
+        h = Math.max(h, c.y - 16 * smooth(0, 22, u) - 50 * smooth(8, 150, u));
+      }
+    }
+
+    // Cliffs all round, broken into buttresses, with a ledge or two on the way up.
+    if (out > -30) {
+      const { tall, wide } = cliff(x, z);
+      const u = clamp((out + (1 - nearFalls(x, z)) * 17 * noise(x / 62, z / 62)) / wide, 0, 1);
+      h += tall * (u + 0.06 * Math.sin(u * 4 * Math.PI + 2 * noise(x / 150, z / 150))) + 0.35 * Math.max(0, out - wide);
+    }
+    return h;
+  }
+
+  // Paths. Their height follows the land, smoothed, unless the map gives one.
+  const trails = TRAILS.map(({ id, half, steepest = 0.3, points }) => {
+    const pts = smoothCurve(points, 5).map(([x, z, y]) => ({ x, z, y: y ?? base(x, z), ramp: y === null ? 0 : 1 }));
+    limitSlope(pts, steepest);
+    smoothHeights(pts, 10);
+    return { id, half, points: pts, track: new Track(pts, 90) };
+  });
+
+  function withTrails(x, z, h) {
+    for (const trail of trails) {
+      const d = trail.track.nearest(x, z);
+      if (d === Infinity) continue;
+      const y = trail.track.value('y');
+      // Where the map asks for a ramp, raise the land into a natural-looking spur.
+      if (trail.track.value('ramp') > 0.5) h = Math.max(h, y - 0.42 * Math.max(0, d - 6) - 0.0022 * Math.max(0, d - 6) ** 2);
+      h = lerp(y, h, smooth(trail.half + 0.6, trail.half + 6.5, d));
+    }
+    return h;
+  }
+
+  // Rivers and streams.
+  const channels = [];
+  const lakeIn = river.findIndex((p) => lakeShore(p.x, p.z) < -14);
+  const lakeOut = river.findLastIndex((p) => lakeShore(p.x, p.z) < -14);
+  river.forEach((p) => {
+    p.depth = lerp(0.9, 4, smooth(870, 950, p.x)); // too deep to follow out through the gorge
+  });
+  channels.push({ id: 'upper river', points: river.slice(0, lakeIn + 1) }, { id: 'lower river', points: river.slice(lakeOut) });
+  const riverTrack = new Track(river, 60);
+
+  for (const { id, half, points } of STREAMS) {
+    const line = smoothCurve(points, 6).map(([x, z], i, all) => {
+      const t = i / (all.length - 1);
+      const wander = Math.sin(t * Math.PI) * 9 * noise(i / 7, half * 31 + points[0][0]);
+      return { x: x + wander, z: z + wander * 0.6 };
+    });
+    // Stop just inside the river's edge, or the lake's.
+    const end = line.findIndex((p) => lakeShore(p.x, p.z) < -8 || (riverTrack.nearest(p.x, p.z) < Infinity && riverTrack.distance < riverTrack.value('half') * 0.6));
+    if (end > 0) line.length = end + 1;
+    while (edge(line[0].x, line[0].z) > -5) line.shift(); // start at the foot of the cliff
+    const mouth = line[line.length - 1];
+    const intoLake = lakeShore(mouth.x, mouth.z) < 0;
+    riverTrack.nearest(mouth.x, mouth.z);
+    const low = intoLake ? LAKE.level : riverTrack.value('y');
+    let y = Infinity;
+    line.forEach((p, i) => {
+      y = Math.min(y - 0.02, withTrails(p.x, p.z, base(p.x, p.z)) - 0.7);
+      p.y = Math.max(y, low + 0.03 * (line.length - 1 - i));
+      p.half = half * lerp(0.75, 1.15, i / line.length) * (1 + 0.16 * noise(i / 5, 4));
+      p.depth = 0.45;
+    });
+    smoothHeights(line, 6);
+    channels.push({ id, points: line });
+  }
+
+  // Water drops over the cliffs at the head of the river and of every stream.
+  for (const { points } of channels) {
+    const [p, q] = [points[0], points[2]];
+    if (edge(p.x, p.z) < -60) continue; // this one starts at the lake
+    const l = Math.hypot(q.x - p.x, q.z - p.z);
+    const dir = [(q.x - p.x) / l, (q.z - p.z) / l];
+    let [x, z] = [p.x, p.z];
+    for (let i = 0; i < 120 && edge(x, z) < cliff(x, z).wide / 1.9; i++) {
+      x -= dir[0];
+      z -= dir[1];
+    }
+    falls.push({ x, z, dir, bottom: p.y, top: 0, width: p.half * 2.1 });
+  }
+  for (const f of falls) f.top = base(f.x, f.z) + 0.6;
+
+  channels.forEach((c) => {
+    c.track = new Track(c.points, NEAR_WATER);
+  });
+
+  /** The finished ground: land, then paths, then water cut through both. */
+  function ground(x, z) {
+    let h = withTrails(x, z, base(x, z));
+    for (const c of channels) {
+      const d = c.track.nearest(x, z);
+      if (d === Infinity) continue;
+      const y = c.track.value('y');
+      const half = c.track.value('half');
+      if (d < half) {
+        const depth = c.track.value('depth');
+        h = Math.min(h, y - depth * (1 - (d / half) ** (2 + 16 * smooth(1, 3.5, depth)))); // deep water drops off at once
+      } else {
+        // Gentle banks in the valley; sheer walls where the river leaves through the gorge, and behind waterfalls.
+        const past = d - half;
+        const bank = c.track.index < 2 ? 3 : lerp(BANK, 5, smooth(-34, -8, edge(x, z)) * smooth(850, 950, x));
+        const high = y + past * bank * (1 + past * 0.02);
+        const low = y + Math.min(past * BANK, 0.9) - Math.max(0, past - 9) * 0.4;
+        h = clamp(h, low, Math.max(low, high));
+      }
+    }
+    return h;
+  }
+
+  /** Height of the water surface here, or -Infinity on dry land. */
+  function waterAt(x, z) {
+    let y = -Infinity;
+    if (lakeShore(x, z) < 8) y = LAKE.level;
+    for (const c of channels) {
+      const d = c.track.nearest(x, z);
+      if (d !== Infinity && d < c.track.value('half') + 3) y = Math.max(y, c.track.value('y'));
+    }
+    return y;
+  }
+
+  /** Distance from the water's edge of the nearest river, stream or lake, negative in the water. */
+  function toWater(x, z) {
+    let best = lakeShore(x, z);
+    for (const c of channels) {
+      const d = c.track.nearest(x, z);
+      if (d !== Infinity) best = Math.min(best, d - c.track.value('half'));
+    }
+    return best;
+  }
+
+  /** Distance from the edge of the nearest path, negative on it. */
+  function toTrail(x, z) {
+    let best = Infinity;
+    for (const t of trails) best = Math.min(best, t.track.nearest(x, z) - t.half);
+    return best;
+  }
+
+  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, falls, outline, lakeOutline: lakeOutline() };
+}
+
+/** The lake shore as a closed line, seen from a point in the middle of the lake. */
+function lakeOutline() {
+  const [cx, cz] = [-420, 405];
+  return Array.from({ length: 180 }, (_, i) => {
+    const a = (i / 180) * Math.PI * 2;
+    let r = 60;
+    while (r < 480 && lakeShore(cx + Math.cos(a) * r, cz + Math.sin(a) * r) < 0) r += 2;
+    return [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
+  });
+}
