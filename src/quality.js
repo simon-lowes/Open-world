@@ -7,17 +7,22 @@ const STEPS = [
   { pixels: 0.6, plants: 0.5 },
   { pixels: 0.5, plants: 0.25 },
 ];
+const POOREST = STEPS.length - 1;
 const MOST_PIXELS = 3.7e6; // a full 1440p picture; bigger screens get a slightly softer one
-const SLOW = 1 / 45;
-const FAST = 1 / 57;
 
 /** @param onChange called with a number from 0 to 1: how richly to plant the ground */
 export function createQuality(renderer, onChange) {
   let step = 0;
-  let best = 0; // the richest step still worth trying
-  let average = 1 / 60;
-  let calm = 0; // seconds since the last change
-  let good = 0; // seconds of smooth running
+  let richest = 0; // the best step still worth trying
+  let goal = 1 / 60; // seconds a frame should take
+  let frameTime = goal;
+
+  // Frames are judged a second at a time.
+  let second = [];
+  let elapsed = 0;
+  let slow = 0; // slow seconds in a row
+  let smooth = 0; // smooth seconds in a row
+  let sinceRaise = Infinity; // seconds since a richer step was tried
 
   function apply() {
     const wanted = Math.min(devicePixelRatio, 2);
@@ -25,8 +30,31 @@ export function createQuality(renderer, onChange) {
     renderer.setPixelRatio(Math.max(0.4, Math.min(wanted, most) * STEPS[step].pixels));
     renderer.setSize(innerWidth, innerHeight);
     onChange(STEPS[step].plants);
-    calm = 0;
-    good = 0;
+    slow = smooth = 0;
+  }
+
+  function judge() {
+    // The slowest tenth is left out: a hiccup says nothing about the frames after it.
+    const usual = second.sort((a, b) => a - b).slice(0, Math.ceil(second.length * 0.9));
+    frameTime = usual.reduce((sum, t) => sum + t, 0) / usual.length;
+    slow = frameTime > goal * 1.33 ? slow + 1 : 0;
+    smooth = frameTime < goal * 1.05 ? smooth + 1 : 0;
+    sinceRaise++;
+
+    if (slow >= 2 && step < POOREST) {
+      step++;
+      if (sinceRaise < 12) richest = step; // the richer step did not hold
+      apply();
+    } else if (slow >= 2 && Math.abs(frameTime * 30 - 1) < 0.04 && goal < 1 / 30) {
+      // Still 30 frames a second with almost nothing to draw: the browser is saving power, so poor pictures do not help.
+      goal = 1 / 30;
+      step = richest = 0;
+      apply();
+    } else if (smooth >= 10 && step > richest) {
+      step--;
+      sinceRaise = 0;
+      apply();
+    }
   }
 
   return {
@@ -35,22 +63,17 @@ export function createQuality(renderer, onChange) {
       return step;
     },
     get frameTime() {
-      return average;
+      return frameTime;
     },
     /** Call once per frame with the seconds since the last one. */
     frame(seconds) {
-      const dt = Math.min(seconds, 0.25); // after a pause in a hidden tab, one frame seems endless
-      average += (dt - average) * 0.05;
-      calm += dt;
-      good = average < FAST ? good + dt : 0;
-      if (average > SLOW && calm > 1.5 && step < STEPS.length - 1) {
-        if (calm < 12) best = step + 1; // a richer step was tried and did not hold
-        step++;
-        apply();
-      } else if (good > 10 && step > best) {
-        step--;
-        apply();
-      }
+      const time = Math.min(seconds, 0.25); // after a pause in a hidden tab, one frame seems endless
+      second.push(time);
+      elapsed += time;
+      if (elapsed < 1) return;
+      judge();
+      second = [];
+      elapsed = 0;
     },
   };
 }
