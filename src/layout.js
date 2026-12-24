@@ -81,7 +81,7 @@ export const TRAILS = [
   {
     id: 'ledge to near castle',
     half: 1.7,
-    points: [[4, 1437, 250], [45, 1452, 248.5], [105, 1444, 241], [165, 1408, 231], [210, 1345, 218], [212, 1265, 203], [176, 1190, 189], [140, 1118, 176], [138, 1064, 166.5], [150, 1034, 165]],
+    points: [[4, 1437, 250], [40, 1453, 248.5], [92, 1446, 241], [138, 1410, 229], [146, 1352, 215], [108, 1300, 203], [62, 1246, 192], [52, 1180, 182], [88, 1122, 173], [134, 1078, 166.5], [150, 1034, 165]],
   },
   {
     id: 'near castle to lake castle',
@@ -136,4 +136,22 @@ export const MOUNTAINS = [
   [-3400, 2900, 900, 1700],
   [900, 4400, 1250, 2000],
   [4500, 3600, 1300, 2000],
+];
+
+/** A few things placed by hand on the ledge, to frame the opening view: rocks as [x, z, size], pines as [x, z, size]. */
+export const LEDGE_ROCKS = [[-3.7, 1425.5, 0.62], [-4.9, 1427, 0.55], [2.9, 1425.3, 0.5], [6.6, 1427.4, 1.3], [7.6, 1429.3, 0.7], [-7.8, 1432.5, 1.1]];
+export const LEDGE_PINES = [[-5.6, 1425.4, 0.42], [-12.5, 1439, 0.75], [11.4, 1432.6, 0.8]];
+
+/** The angle to turn to at (x, z) to look towards (tx, tz). */
+const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
+
+/** Spots the "Go to" menu offers: where to stand and which way to look. */
+export const PLACES = [
+  { id: 'ledge', label: 'The ledge', x: LEDGE.x, z: LEDGE.z, yaw: LEDGE.yaw, pitch: LEDGE.pitch },
+  ...CASTLES.map((c) => {
+    const x = c.x + c.gate[0] * (c.radius + 26);
+    const z = c.z + c.gate[1] * (c.radius + 26);
+    return { id: c.id, label: c.label, x, z, yaw: facing(x, z, c.x, c.z), pitch: 0.16 };
+  }),
+  { id: 'peak', label: PEAK.label, x: PEAK.x, z: PEAK.z, yaw: facing(PEAK.x, PEAK.z, 0, 700), pitch: -0.1 },
 ];

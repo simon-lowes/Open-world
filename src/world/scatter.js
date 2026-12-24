@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, LEDGE, PEAK } from '../layout.js';
+import { CASTLES, LEDGE, LEDGE_PINES, LEDGE_ROCKS, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -24,6 +24,10 @@ export function createWoods(valley) {
     return wood;
   };
 }
+
+/** Is this spot within `room` metres of a castle's level ground, or of a place where the player may appear? */
+const taken = (x, z, room, clear) =>
+  CASTLES.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + room) || PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < clear);
 
 /** Would a tree with its top here stand in front of the opening view? */
 function blocksView(x, z, top) {
@@ -63,6 +67,7 @@ const [PINE, FIR, OAK, BIRCH] = TREE_KINDS.map((_, i) => i);
 export function plantTrees(valley, woods, land) {
   const trees = new List(TREE, 32000);
   const far = new List(TREE, 12000);
+  for (const [x, z, size] of LEDGE_PINES) trees.add({ x, y: land.heightAt(x, z) - 0.2, z, size, turn: x, kind: PINE, tint: 0.7 });
   const step = 9;
   for (let j = -190; j < 170; j++) {
     for (let i = -132; i < 132; i++) {
@@ -75,7 +80,7 @@ export function plantTrees(valley, woods, land) {
       const wet = valley.toWater(x, z);
       const byWater = smooth(34, 8, wet);
       if (chance > Math.max(wood * 0.92, 0.008 + 0.075 * byWater)) continue;
-      if (wet < 3.5 || valley.toTrail(x, z) < 2.6) continue;
+      if (wet < 3.5 || valley.toTrail(x, z) < 2.6 || taken(x, z, 6, 12)) continue;
       const t = land.find(x, z);
       const up = land.normals[t * 3 + 1];
       if (up < 0.74) continue; // too steep
@@ -109,6 +114,7 @@ export function plantTrees(valley, woods, land) {
       const z = (j + hash(j, i + 40000)) * wide;
       const out = valley.edge(x, z) - valley.cliff(x, z).wide;
       if (out < 10 || out > 460 || hash(i + 5, j + 41000) > lerp(0.95, 0.35, out / 460)) continue;
+      if (valley.toWater(x, z) < 34) continue; // the gorge where the river leaves
       const t = land.find(x, z);
       const y = land.heightOn(t, x, z);
       if (land.normals[t * 3 + 1] < 0.7 || y > 660) continue;
@@ -120,6 +126,7 @@ export function plantTrees(valley, woods, land) {
 
 export function layRocks(valley, land) {
   const rocks = new List(ROCK, 3000);
+  for (const [x, z, size] of LEDGE_ROCKS) rocks.add({ x, y: land.heightAt(x, z), z, size, turn: x * 7, tint: 0.5 });
   const step = 13;
   for (let j = -130; j < 116; j++) {
     for (let i = -92; i < 92; i++) {
@@ -127,7 +134,7 @@ export function layRocks(valley, land) {
       const z = (j + hash(j, i + 50000)) * step;
       const out = valley.edge(x, z);
       if (out > -2 || valley.toTrail(x, z) < 2.5) continue;
-      if (CASTLES.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + 1) || Math.hypot(x, z - LEDGE.z) < 9) continue;
+      if (taken(x, z, 1, 9)) continue;
       const wet = valley.toWater(x, z);
       if (wet < -1.5) continue;
       const scree = smooth(-75, -5, out);

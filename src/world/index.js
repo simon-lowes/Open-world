@@ -1,15 +1,13 @@
 // Makes the whole world from the map: land, water, trees, castles and baked sunlight.
 // Runs without a browser, so tests can walk through it.
 
+import { buildCastle } from '../castles/build.js';
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, LAKE } from '../layout.js';
+import { CASTLES, LAKE, PLACES } from '../layout.js';
 import { bakeSunlight } from './bake.js';
 import { buildLand } from './mesh.js';
 import { createWoods, layRocks, plantTrees } from './scatter.js';
 import { createValley } from './valley.js';
-
-// Until the castles are finished.
-const { buildCastle } = await import('../castles/build.js').catch(() => ({ buildCastle: null }));
 
 const BIN = 16; // metres; colliders are looked up by square
 const MARGIN = 2.5; // and listed in every square they could be touched from
@@ -41,12 +39,7 @@ export async function createWorld(onProgress = () => {}) {
   await onProgress(0.15, 'Raising the mountains');
   const land = buildLand(valley, woods);
   await onProgress(0.6, 'Building the castles');
-  let castles = [];
-  try {
-    if (buildCastle) castles = CASTLES.map(buildCastle);
-  } catch (e) {
-    console.warn('castles are not finished:', e.message);
-  }
+  const castles = CASTLES.map(buildCastle);
   await onProgress(0.65, 'Planting the woods');
   const { trees, farTrees } = plantTrees(valley, woods, land);
   const rocks = layRocks(valley, land);
@@ -95,5 +88,6 @@ export async function createWorld(onProgress = () => {}) {
     waterAt: valley.waterAt,
     inside: (x, z) => valley.edge(x, z) < 26,
     collidersNear: indexColliders(colliders),
+    places: PLACES,
   };
 }

@@ -264,9 +264,9 @@ export function withAir(material, { land = false } = {}) {
 /** Sun, sky light, and the fog switch that turns the shared air on. Returns the sun so its shadow can follow the player. */
 export function addDaylight(scene) {
   scene.fog = new THREE.Fog(0xffffff, 1, 2); // only a switch: the real haze is in the shaders above
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.83, 0.61), 4.4);
+  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.83, 0.61), 4.3);
   sun.position.set(...SUN_DIR).multiplyScalar(300);
-  const sky = new THREE.HemisphereLight(new THREE.Color(0.58, 0.74, 1), new THREE.Color(0.42, 0.36, 0.26), 1.25);
+  const sky = new THREE.HemisphereLight(new THREE.Color(0.58, 0.74, 1), new THREE.Color(0.42, 0.36, 0.26), 1.6);
   scene.add(sun, sun.target, sky);
   return { sun, sky };
 }

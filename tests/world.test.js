@@ -1,0 +1,158 @@
+// Checks on the finished world: water runs downhill, every castle can be reached on foot, and nobody can walk out.
+
+import assert from 'node:assert/strict';
+import { before, describe, it } from 'node:test';
+import { MOVE, TREE_KINDS } from '../src/config.js';
+import { CASTLES, LEDGE, PEAK } from '../src/layout.js';
+import { createPlayer, stepPlayer } from '../src/player.js';
+import { createWorld } from '../src/world/index.js';
+
+let world;
+before(async () => {
+  world = await createWorld();
+});
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Send the player along a path at a run, always heading for a point a little further on. Returns the seconds it took. */
+function follow(player, points, dt = 1 / 30) {
+  const input = { forward: 1, right: 0, sprint: false, walk: false, jump: false };
+  let next = 0;
+  for (let time = 0; time < 1200; time += dt) {
+    while (next < points.length && distance(player, points[next]) < 4) next++;
+    if (next === points.length) return time;
+    player.yaw = Math.atan2(player.x - points[next].x, player.z - points[next].z);
+    stepPlayer(player, input, dt, world);
+  }
+  throw new Error(`stuck at ${player.x.toFixed(1)}, ${player.y.toFixed(1)}, ${player.z.toFixed(1)}`);
+}
+
+const trail = (id) => world.valley.trails.find((t) => t.id === id).points;
+
+describe('water', () => {
+  it('never runs uphill', () => {
+    for (const { id, points } of world.water.channels) {
+      for (let i = 1; i < points.length; i++) {
+        assert.ok(points[i].y <= points[i - 1].y + 1e-6, `${id} rises at ${points[i].x.toFixed(0)}, ${points[i].z.toFixed(0)}`);
+      }
+    }
+  });
+
+  it('lies in its bed, with land on both sides', () => {
+    for (const { id, points } of world.water.channels) {
+      for (let i = 4; i < points.length - 6; i += 5) {
+        const p = points[i];
+        const q = points[i + 1];
+        const l = distance(p, q);
+        assert.ok(world.heightAt(p.x, p.z) < p.y - 0.1, `${id} is dry at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+        if (world.valley.toWater(p.x, p.z) < -p.half - 2) continue; // where two waters meet there is no bank
+        for (const side of [-1, 1]) {
+          const x = p.x + ((q.z - p.z) / l) * (p.half + 5) * side;
+          const z = p.z - ((q.x - p.x) / l) * (p.half + 5) * side;
+          if (world.waterAt(x, z) > -Infinity) continue;
+          assert.ok(world.heightAt(x, z) > p.y - 0.1, `${id} would spill at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        }
+      }
+    }
+  });
+});
+
+describe('walking', () => {
+  it('leads from the ledge to every castle', () => {
+    const player = createPlayer(world, LEDGE);
+    const near = follow(player, trail('ledge to near castle'));
+    const lake = near + follow(player, trail('near castle to lake castle'));
+    const high = lake + follow(player, trail('lake castle to high castle'));
+    console.log(`      a run from the ledge takes ${[near, lake, high].map((s) => (s / 60).toFixed(1)).join(', ')} minutes`);
+    assert.ok(near < 180 && high < 780);
+  });
+
+  it('ends in front of each gate', () => {
+    for (const [id, name] of [['near', 'ledge to near castle'], ['lake', 'near castle to lake castle'], ['high', 'lake castle to high castle']]) {
+      const site = CASTLES.find((c) => c.id === id);
+      const end = trail(name).at(-1);
+      const out = (end.x - site.x) * site.gate[0] + (end.z - site.z) * site.gate[1];
+      assert.ok(distance(end, site) < site.radius + 25 && out > 0, `${name} ends ${distance(end, site).toFixed(0)} m from the castle`);
+    }
+  });
+
+  it('leads to the top of the peak', () => {
+    const path = trail('to the peak');
+    const others = world.valley.trails.filter((t) => t.id !== 'to the peak').flatMap((t) => t.points);
+    assert.ok(others.some((p) => distance(p, path[0]) < 8), 'the path to the peak starts at another path');
+    const player = createPlayer(world, path[0]);
+    follow(player, path);
+    assert.ok(player.y > PEAK.y - 12, `the path ends at ${player.y.toFixed(0)} m`);
+  });
+
+  it('cannot leave the valley', () => {
+    // Spread out from the ledge over a 2 m grid: over anything not too steep to stand on, with a jump's worth of slack.
+    const step = 2;
+    const [x0, z0, nx, nz] = [-1480, -1980, 1480, 1880];
+    const height = new Float32Array(nx * nz);
+    const shut = new Uint8Array(nx * nz);
+    const n = [0, 0, 0];
+    for (let k = 0; k < height.length; k++) {
+      const x = x0 + (k % nx) * step;
+      const z = z0 + Math.floor(k / nx) * step;
+      height[k] = world.heightAt(x, z);
+      world.normalAt(x, z, n);
+      if (Math.hypot(n[0], n[2]) / n[1] > MOVE.maxClimb * 1.05 || world.waterAt(x, z) - height[k] > MOVE.wade) shut[k] = 1;
+    }
+    const seen = new Uint8Array(nx * nz);
+    const queue = [Math.round((LEDGE.z - z0) / step) * nx + Math.round((LEDGE.x - x0) / step)];
+    seen[queue[0]] = 1;
+    for (let q = 0; q < queue.length; q++) {
+      const k = queue[q];
+      for (let a = -2; a <= 2; a++) {
+        for (let b = -2; b <= 2; b++) {
+          const m = k + b * nx + a;
+          if (seen[m] || shut[m]) continue;
+          const isNext = Math.max(Math.abs(a), Math.abs(b)) < 2;
+          if (height[m] - height[k] > (isNext ? 1.95 * Math.hypot(a, b) : 1)) continue;
+          seen[m] = 1;
+          queue.push(m);
+          const x = x0 + (m % nx) * step;
+          const z = z0 + Math.floor(m / nx) * step;
+          assert.ok(world.valley.edge(x, z) < 26, `there is a way out at ${x}, ${z}`);
+        }
+      }
+    }
+    assert.ok(queue.length * step * step > 4.5e6, `only ${(queue.length * step * step / 1e6).toFixed(1)} square km can be walked`);
+  });
+});
+
+describe('the view from the ledge', () => {
+  /** Is anything of the land or the trees between the eye and this spot? */
+  function clear(x, y, z) {
+    const eye = [LEDGE.x, LEDGE.y + 1.7, LEDGE.z];
+    for (let t = 0.004; t < 0.97; t += 0.002) {
+      if (world.heightAt(eye[0] + (x - eye[0]) * t, eye[2] + (z - eye[2]) * t) > eye[1] + (y - eye[1]) * t) return false;
+    }
+    return true;
+  }
+
+  it('takes in all three castles', () => {
+    for (const c of CASTLES) {
+      const away = Math.hypot(c.x - LEDGE.x, c.z - LEDGE.z);
+      const aside = Math.abs(Math.atan2(c.x - LEDGE.x, LEDGE.z - c.z));
+      assert.ok(clear(c.x, c.y + c.height * 0.25, c.z), `${c.label} is hidden`);
+      assert.ok(aside < 0.6, `${c.label} is outside the picture`);
+      assert.ok(c.height / away > 0.04, `${c.label} looks tiny`);
+    }
+  });
+});
+
+describe('trees and rocks', () => {
+  it('keep off paths, water, castles and each other', () => {
+    const { trees } = world;
+    assert.ok(trees.count > 15000 && trees.count < 32000, `${trees.count} trees`);
+    for (let i = 0; i < trees.count; i++) {
+      const [x, z] = [trees.x[i], trees.z[i]];
+      const trunk = TREE_KINDS[trees.kind[i]].trunk * trees.size[i];
+      assert.ok(world.valley.toTrail(x, z) > trunk + MOVE.radius, `a tree stands on a path at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      assert.ok(world.valley.toWater(x, z) > 0, `a tree stands in the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      assert.ok(CASTLES.every((c) => Math.hypot(x - c.x, z - c.z) > c.radius + 4), 'a tree stands in a castle');
+    }
+  });
+});

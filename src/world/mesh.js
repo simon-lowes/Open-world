@@ -5,10 +5,11 @@ import Delaunator from '../../vendor/delaunator/delaunator.js';
 import { GROUND, lin, PALETTE } from '../config.js';
 import { BOUNDS, CASTLES, LEDGE, MOUNTAINS, PEAK } from '../layout.js';
 import { Grid, outlineDistance } from './curves.js';
-import { clamp, fbm, hash, lerp, noise, random, smooth } from './noise.js';
+import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 import { wearDown } from './mountains.js';
 
 const HALF = 11264; // half the width of the whole world
+const SEED = 5; // another number gives other mountains
 
 /** Is this spot close enough to the valley for the valley's own detailed maps to cover it? */
 const onMap = (x, z) => Math.abs(x) < 1490 && z > -1990 && z < 1780;
@@ -43,7 +44,6 @@ class Corners {
 
 function placeCorners(valley, away) {
   const corners = new Corners();
-  const rand = random(5);
 
   // Rows along a line, at the given distances to each side of it.
   const rows = (points, offsets, apart) => {
@@ -66,9 +66,10 @@ function placeCorners(valley, away) {
     rows(c.points, (p) => (wide ? [p.half, 0, p.half * 0.6, p.half + 4.5, p.half + 10] : [p.half, 0, p.half + 2.6, p.half + 6]), wide ? 3.6 : 2);
   }
   for (const t of valley.trails) rows(t.points, () => [t.half, t.half + 4, t.half + 8], 2.2);
+  rows(valley.ledgeRim, () => [0, 1.5, 3.4], 1.1);
   const middle = [-420, 405];
   rows(valley.lakeOutline.map(([x, z]) => ({ x, z })), () => [0], 4);
-  for (const grow of [-14, -6, 6]) {
+  for (const grow of [-14, -6, 4.5]) {
     for (const [x, z] of valley.lakeOutline) {
       const r = Math.hypot(x - middle[0], z - middle[1]);
       corners.add(x + ((x - middle[0]) / r) * grow, z + ((z - middle[1]) / r) * grow, 4);
@@ -95,7 +96,7 @@ function placeCorners(valley, away) {
       return Math.min(12 + 0.024 * far, most) * (z > 1700 ? 1.4 : 1);
     }
     const ledge = Math.hypot(x - LEDGE.x, z - LEDGE.z - 8) - slack;
-    if (ledge < 90) return Math.max(3, 3 + 0.12 * (ledge - 30));
+    if (ledge < 90) return Math.max(2.4, 2.4 + 0.12 * (ledge - 24));
     if (size > 24) return 12;
     const out = valley.edge(x, z);
     if (out > 0 && out < 90 + slack) return 14;
@@ -107,14 +108,14 @@ function placeCorners(valley, away) {
   while (cells.length) {
     const [x, z, size] = cells.pop();
     const want = wanted(x, z, size);
-    if (size > want * (0.85 + 0.6 * hash(x | 0, z | 0))) {
+    if (size > want * (0.85 + 0.6 * hash((x | 0) + 77, z | 0))) {
       const q = size / 4;
       cells.push([x - q, z - q, size / 2], [x + q, z - q, size / 2], [x - q, z + q, size / 2], [x + q, z + q, size / 2]);
     } else {
       // Big squares keep their corners apart by themselves; small ones may meet the rows placed above.
       const loose = size < 24;
       const stray = size * (loose ? 0.8 : 0.66);
-      corners.add(x + (rand() - 0.5) * stray, z + (rand() - 0.5) * stray, Math.min(size, want) * 0.55, loose);
+      corners.add(x + (hash(x | 0, z | 0) - 0.5) * stray, z + (hash(z | 0, (x | 0) + SEED) - 0.5) * stray, Math.min(size, want) * 0.55, loose);
     }
   }
   // A frame, so the world has a clean outer edge.
@@ -241,7 +242,7 @@ function paint(valley, woods, x, y, z, slope, broad, wild, rgb) {
 
   if (wild) {
     const far = noise(x / 520, z / 520);
-    const snowLine = 1060 + 160 * far + 330 * smooth(0.75, 1.7, broad);
+    const snowLine = 940 + 160 * far + 330 * smooth(0.8, 1.8, broad);
     if (y > snowLine) {
       mix(COLOR.snow, COLOR.rock, smooth(1.5, 2.3, slope) * 0.85);
       return GROUND.snow;
@@ -260,12 +261,13 @@ function paint(valley, woods, x, y, z, slope, broad, wild, rgb) {
     return GROUND.bed;
   }
   if (valley.toTrail(x, z) < 0.35 && slope < 0.8) {
-    mix(COLOR.path, COLOR.earth, 0.22 + 0.3 * speck);
+    mix(COLOR.path, COLOR.earth, 0.06 + 0.22 * speck);
     return GROUND.path;
   }
   const steep = 0.5 * (slope + broad) + 0.1 * speck;
   if (steep > 0.9) return rock();
-  if (wet < 2.6 + 1.5 * speck && y < water + 1.1) {
+  // Sand or grass, but never a mix of both between the first two rows of corners along a bank.
+  if (wet < 3.4 && y < water + 3.2 && speck > -0.12) {
     mix(COLOR.sand, COLOR.rock, 0.3 + 0.5 * speck);
     return GROUND.shore;
   }

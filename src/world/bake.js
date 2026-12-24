@@ -153,7 +153,7 @@ export function bakeSunlight({ land, castles, trees }) {
   const bytes = new Uint8Array(ground.data.length * 2);
   for (let k = 0; k < cover.length; k++) {
     bytes[k * 2] = 255 * (1 - smooth(-0.5, 1.1, shade.data[k] - ground.data[k]));
-    bytes[k * 2 + 1] = 255 * (1 - 0.6 * smooth(0, 9, cover[k]));
+    bytes[k * 2 + 1] = 255 * (1 - 0.32 * smooth(0, 9, cover[k]));
   }
   return { height: shade, ground: bytes };
 }

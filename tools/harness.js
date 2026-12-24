@@ -1,5 +1,6 @@
 // Shows one part of the game on its own, for building and for screenshots.
 //   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real
+// `light=4,1.8` tries another strength for the sun and the sky.
 // The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time) }.
 
 import * as THREE from '../vendor/three/three.module.js';
@@ -24,6 +25,7 @@ const camera = new THREE.PerspectiveCamera(Number(q.get('fov') ?? CAMERA.fov), i
 camera.position.set(...nums('cam', '40,20,60'));
 camera.lookAt(...nums('look', '0,8,0'));
 const { sun, sky } = addDaylight(scene);
+if (q.get('light')) [sun.intensity, sky.intensity] = nums('light');
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;
@@ -33,7 +35,14 @@ if (q.get('time')) airUniforms.uTime.value = Number(q.get('time'));
 let world;
 if (q.get('world') === 'real') {
   const { createWorld } = await import('../src/world/index.js');
-  world = await createWorld();
+  const began = performance.now();
+  let stage = '';
+  let since = began;
+  world = await createWorld((done, text) => {
+    if (q.get('timing') && stage) console.log(`${stage}: ${Math.round(performance.now() - since)} ms`);
+    [stage, since] = [text, performance.now()];
+  });
+  if (q.get('timing')) console.log(`${stage}: ${Math.round(performance.now() - since)} ms; the world took ${Math.round(performance.now() - began)} ms`);
   const { useSunlight } = await import('../src/sunlight.js');
   useSunlight(world.sunlight, renderer);
 } else {
@@ -104,6 +113,7 @@ const frames = Number(q.get('frames') ?? 2);
 let count = 0;
 let last = performance.now();
 window.__bench = bench;
+window.__part = part;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;

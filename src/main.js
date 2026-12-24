@@ -1,0 +1,142 @@
+// Starts the game: builds the world, then runs it frame by frame.
+
+import * as THREE from '../vendor/three/three.module.js';
+import { addDaylight, aimSunShadow, airUniforms } from './air.js';
+import { makeCastles } from './castles.js';
+import { CAMERA } from './config.js';
+import { createControls } from './controls.js';
+import { buildLandMeshes } from './land.js';
+import { buildPlants } from './plants.js';
+import { createPlayer, stepPlayer } from './player.js';
+import { createQuality } from './quality.js';
+import { buildSky } from './sky.js';
+import { useSunlight } from './sunlight.js';
+import { createUI } from './ui.js';
+import { buildWater } from './water.js';
+import { createWorld } from './world/index.js';
+
+let controls;
+let goTo = () => {};
+const ui = createUI({
+  onPlay: () => controls?.play(),
+  onGoTo: (id) => goTo(id),
+  onSensitivity: (n) => controls?.setSensitivity(n),
+});
+
+/** Let the page draw before the next heavy stretch of work. */
+const breathe = () => new Promise((done) => {
+  requestAnimationFrame(() => setTimeout(done));
+  setTimeout(done, 100); // in a hidden tab the line above never comes
+});
+
+function createRenderer() {
+  const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.8;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  return renderer;
+}
+
+async function start() {
+  const renderer = createRenderer();
+  const world = await createWorld((done, text) => {
+    ui.progress(done, text);
+    return breathe();
+  });
+
+  ui.progress(0.85, 'Bringing it to life');
+  await breathe();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(CAMERA.fov, innerWidth / innerHeight, CAMERA.near, CAMERA.far);
+  camera.rotation.order = 'YXZ';
+  const { sun } = addDaylight(scene);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.05;
+  useSunlight(world.sunlight, renderer);
+
+  const plants = buildPlants(world);
+  const parts = [buildSky(), makeCastles(world.castles), plants, buildWater(world)];
+  scene.add(buildLandMeshes(world), ...parts.map((p) => p.object));
+
+  const quality = createQuality(renderer, (level) => plants.setDetail(level));
+  const fit = () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    quality.apply();
+  };
+  addEventListener('resize', fit);
+  fit();
+
+  const player = createPlayer(world, world.places[0]);
+  const steady = matchMedia('(prefers-reduced-motion: reduce)');
+  let showStats = false;
+  controls = createControls(renderer.domElement, {
+    onPlay: () => ui.play(),
+    onPause: () => ui.pause(),
+    onKey: (code) => {
+      if (code !== 'KeyF') return;
+      showStats = !showStats;
+      if (!showStats) ui.stats(null);
+    },
+  });
+  const look = ({ yaw, pitch }) => Object.assign(controls.look, { yaw, pitch });
+  look(player);
+  goTo = (id) => {
+    const place = world.places.find((p) => p.id === id);
+    Object.assign(player, createPlayer(world, place));
+    look(place);
+  };
+  ui.places(world.places.map(({ id, label }) => ({ id, label })));
+
+  function placeCamera() {
+    const near = player.clearance < 1.5 ? CAMERA.nearIndoors : CAMERA.near;
+    if (camera.near !== near) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.set(player.x, player.y + player.eye, player.z);
+    camera.rotation.set(player.pitch, player.yaw, 0);
+    camera.updateMatrixWorld();
+  }
+
+  ui.progress(0.95, 'Opening your eyes');
+  await breathe();
+  placeCamera();
+  renderer.compile(scene, camera);
+
+  let last = performance.now();
+  let statsDue = 0;
+  function frame(now) {
+    const passed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, passed);
+    last = now;
+    airUniforms.uTime.value += dt;
+    player.yaw = controls.look.yaw;
+    player.pitch = controls.look.pitch;
+    player.bob = steady.matches ? 0 : 1;
+    if (controls.playing) stepPlayer(player, controls.input, dt, world);
+    placeCamera();
+    for (const part of parts) part.update(dt, airUniforms.uTime.value, camera);
+    aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
+    renderer.render(scene, camera);
+    quality.frame(passed);
+    if (showStats && now > statsDue) {
+      statsDue = now + 400;
+      const { calls, triangles } = renderer.info.render;
+      ui.stats(`${Math.round(1 / quality.frameTime)} frames a second · ${calls} draws · ${(triangles / 1e6).toFixed(2)} M triangles · quality ${5 - quality.step} of 5`);
+    }
+  }
+  frame(last);
+  renderer.setAnimationLoop(frame);
+  ui.ready({ touch: controls.touch });
+  window.game = { player, controls, world, renderer, camera, quality }; // for the browser tests
+}
+
+start().catch((error) => {
+  console.error(error);
+  const old = !document.createElement('canvas').getContext('webgl2');
+  ui.fail(old ? 'This browser cannot draw 3D graphics. Please try a current version of Chrome, Edge, Firefox or Safari on a computer.' : 'Something went wrong while building the world. Reloading the page may help.');
+});

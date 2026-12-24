@@ -1,0 +1,105 @@
+// Collects what makes up a castle: flat triangles with one colour each, the solid bodies people bump into,
+// and the spots where flags fly.
+//
+// Parts are drawn in coordinates of their own: x to the right, y up, z towards whoever stands in front.
+// `place` moves and turns them, and everything ends up in world coordinates.
+
+import { lin } from '../config.js';
+
+/**
+ * A paint gives a new shade each time: somewhere between two colours, and a little lighter or darker.
+ * `boards` is the width of the planks when it is not stone.
+ */
+export const paint = (from, to = from, spread = 0.05, boards) => ({ from: lin(from), to: lin(to), spread, boards });
+
+export class Shape {
+  /** `deep` is how far the foundations reach below the ground. */
+  constructor(site, { paints, seed, deep }) {
+    const length = Math.hypot(...site.gate);
+    this.frame = { x: site.x, y: site.y, z: site.z, sin: site.gate[0] / length, cos: site.gate[1] / length };
+    this.ground = site.y;
+    this.deep = deep;
+    this.seed = seed;
+    this.paints = paints;
+    this.points = [];
+    this.colors = [];
+    this.colliders = [];
+    this.flags = [];
+  }
+
+  /** The next number between 0 and 1. The same seed always builds the same castle. */
+  random() {
+    this.seed = (this.seed * 48271) % 2147483647;
+    return (this.seed - 1) / 2147483646;
+  }
+
+  /** Draw a part somewhere else, with its front turned by `turn` degrees from +z towards +x. */
+  place([x, y, z], turn, draw) {
+    const before = this.frame;
+    const [wx, wy, wz] = this.toWorld([x, y, z]);
+    const sin = Math.sin((turn * Math.PI) / 180);
+    const cos = Math.cos((turn * Math.PI) / 180);
+    this.frame = {
+      x: wx,
+      y: wy,
+      z: wz,
+      sin: before.sin * cos + before.cos * sin,
+      cos: before.cos * cos - before.sin * sin,
+    };
+    draw();
+    this.frame = before;
+  }
+
+  toWorld([x, y, z]) {
+    const f = this.frame;
+    return [f.x + x * f.cos + z * f.sin, f.y + y, f.z - x * f.sin + z * f.cos];
+  }
+
+  /** How high above the ground something is that lies at height y in the current part. */
+  above(y) {
+    return this.frame.y + y - this.ground;
+  }
+
+  /** One shade of a paint for something at height y. Walls darken towards the ground, where little light falls. */
+  shade(paint, y, light = 1) {
+    const mix = this.random();
+    const k = light * (1 + (this.random() * 2 - 1) * paint.spread) * (1 - 0.36 * Math.exp(-Math.max(0, this.above(y)) / 4.5));
+    return paint.from.map((c, i) => (c + (paint.to[i] - c) * mix) * k);
+  }
+
+  /** A triangle, corners counter-clockwise as seen from outside. Those without any area are left out. */
+  tri(a, b, c, color) {
+    const p = this.toWorld(a);
+    const q = this.toWorld(b);
+    const r = this.toWorld(c);
+    const [ux, uy, uz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    const [vx, vy, vz] = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-3) return;
+    this.points.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
+    this.colors.push(color);
+  }
+
+  quad(a, b, c, d, color) {
+    this.tri(a, b, c, color);
+    this.tri(a, c, d, color);
+  }
+
+  /** A box to bump into, from the foundations up to y1. */
+  solidBox(x, z, width, depth, y1) {
+    const at = this.toWorld([x, y1, z]);
+    const { cos, sin } = this.frame;
+    this.colliders.push({ kind: 'box', x: at[0], z: at[2], hx: width / 2, hz: depth / 2, cos, sin: -sin, y0: this.ground - this.deep, y1: at[1] });
+  }
+
+  /** A round tower to bump into. */
+  solidRound(x, z, r, y1) {
+    const at = this.toWorld([x, y1, z]);
+    this.colliders.push({ kind: 'cyl', x: at[0], z: at[2], r, y0: this.ground - this.deep, y1: at[1] });
+  }
+
+  /** A flag whose upper corner is tied to a pole at this point. */
+  flag(at, length, width, color) {
+    const [x, y, z] = this.toWorld(at);
+    this.flags.push({ x, y, z, length, width, color });
+  }
+}

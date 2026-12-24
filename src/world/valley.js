@@ -37,6 +37,20 @@ function ledgeEdge(x, z) {
   return side > 0 && front > 0 ? Math.hypot(side, front) : Math.max(side, front);
 }
 
+/** The rim of the ledge as a line of points, from its western root round the tip to its eastern one. */
+function ledgeRim() {
+  const points = [];
+  const middle = LEDGE.z + 14;
+  for (let a = -112; a <= 112; a += 4) {
+    const dx = Math.sin((a * Math.PI) / 180);
+    const dz = -Math.cos((a * Math.PI) / 180);
+    let r = 4;
+    while (r < 60 && ledgeEdge(LEDGE.x + dx * r, middle + dz * r) < 0) r += 0.25;
+    points.push({ x: LEDGE.x + dx * r, z: middle + dz * r });
+  }
+  return points;
+}
+
 /** Cut the tops and fill the dips of a path until no part is steeper than `most`. */
 function limitSlope(points, most) {
   const reach = (i, j) => most * Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
@@ -79,11 +93,17 @@ export function createValley() {
     return k;
   };
 
-  /** Height and width of the cliff face here. The sunny eastern wall is the tallest, and a sheer one stands behind the ledge. */
+  /**
+   * Height and width of the cliff face here. The sunny eastern wall is the tallest. A sheer one stands behind the
+   * ledge, but it dips to the west so that the sun reaches whoever stands there.
+   */
   function cliff(x, z) {
-    const behind = smooth(1330, 1430, z) * smooth(420, 240, Math.abs(x));
+    const south = smooth(1330, 1430, z);
+    const behind = south * smooth(-50, 40, x) * smooth(420, 240, x);
+    const sunny = south * smooth(-330, -250, x) * smooth(0, -70, x);
     const tall = Math.max(92 + 43 * behind, 128 + 40 * smooth(-500, 900, x) + 95 * noise(x / 380 + 2, z / 380) + 24 * noise(x / 120, z / 120));
-    return { tall, wide: tall / lerp(2.8 + 1.1 * behind, 5, nearFalls(x, z)) };
+    const kept = lerp(tall, Math.min(tall, 74), sunny);
+    return { tall: kept, wide: kept / lerp(2.8 + 1.1 * Math.max(behind, sunny), 5, nearFalls(x, z)) };
   }
 
   /** The land before water and paths are cut into it. */
@@ -126,7 +146,7 @@ export function createValley() {
 
     // The ledge, with a cliff below its rim.
     const rim = ledgeEdge(x, z);
-    if (rim < 60 && z > 1330) h = Math.max(h, LEDGE.y + 0.5 * noise(x / 7, z / 7) * smooth(0, -6, rim) - 47 * smooth(0, 15, rim) - 0.4 * Math.max(0, rim - 15));
+    if (rim < 60 && z > 1330) h = Math.max(h, LEDGE.y + 0.5 * noise(x / 7, z / 7) * smooth(0, -6, rim) + 0.35 * smooth(-3.2, -0.6, rim) - 0.35 * smooth(-0.6, 0.4, rim) - 47 * clamp(rim / 15, 0, 1) - 0.4 * Math.max(0, rim - 15));
 
     for (const c of CASTLES) {
       const r = Math.hypot(x - c.x, z - c.z);
@@ -228,7 +248,9 @@ export function createValley() {
 
   /** The finished ground: land, then paths, then water cut through both. */
   function ground(x, z) {
-    let h = withTrails(x, z, base(x, z));
+    const land = withTrails(x, z, base(x, z));
+    let lowest = -Infinity; // banks hold the water in
+    let highest = Infinity; // and beds are cut out, also where one water runs into another
     for (const c of channels) {
       const d = c.track.nearest(x, z);
       if (d === Infinity) continue;
@@ -236,17 +258,17 @@ export function createValley() {
       const half = c.track.value('half');
       if (d < half) {
         const depth = c.track.value('depth');
-        h = Math.min(h, y - depth * (1 - (d / half) ** (2 + 16 * smooth(1, 3.5, depth)))); // deep water drops off at once
-      } else {
-        // Gentle banks in the valley; sheer walls where the river leaves through the gorge, and behind waterfalls.
-        const past = d - half;
-        const bank = c.track.index < 2 ? 3 : lerp(BANK, 5, smooth(-34, -8, edge(x, z)) * smooth(850, 950, x));
-        const high = y + past * bank * (1 + past * 0.02);
-        const low = y + Math.min(past * BANK, 0.9) - Math.max(0, past - 9) * 0.4;
-        h = clamp(h, low, Math.max(low, high));
+        highest = Math.min(highest, y - depth * (1 - (d / half) ** (2 + 16 * smooth(1, 3.5, depth)))); // deep water drops off at once
+        continue;
       }
+      // Gentle banks in the valley; sheer walls where the river leaves through the gorge, and behind waterfalls.
+      const past = d - half;
+      const bank = c.track.index < 2 ? 3 : lerp(BANK, 5, smooth(-34, -8, edge(x, z)) * smooth(850, 950, x));
+      const low = y + Math.min(past * BANK, 0.9) - Math.max(0, past - 9) * 0.4;
+      lowest = Math.max(lowest, low);
+      highest = Math.min(highest, Math.max(low, y + past * bank * (1 + past * 0.02)));
     }
-    return h;
+    return Math.min(Math.max(land, lowest), highest);
   }
 
   /** Height of the water surface here, or -Infinity on dry land. */
@@ -277,7 +299,7 @@ export function createValley() {
     return best;
   }
 
-  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, falls, outline, lakeOutline: lakeOutline() };
+  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim() };
 }
 
 /** The lake shore as a closed line, seen from a point in the middle of the lake. */
