@@ -19,7 +19,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
 
   before(async () => {
     web = await serve();
-    page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+    page = await browser.newPage({ viewport: { width: 320, height: 180 } });
     page.on('pageerror', (e) => problems.push(e.stack));
     page.on('console', (m) => {
       if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message/.test(m.text())) problems.push(m.text());
@@ -28,6 +28,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     page.on('request', (r) => origins.add(new URL(r.url()).origin));
     await page.goto(web.url);
     await page.waitForFunction(() => window.game, null, { timeout: 60_000 });
+    await page.evaluate(() => (window.game.quality.frame = () => {})); // always the richest picture, however slow
   });
 
   after(async () => {
@@ -48,7 +49,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
   });
 
   it('starts with a click and walks with W', async () => {
-    await page.mouse.click(240, 135);
+    await page.mouse.click(160, 90);
     await page.waitForFunction(() => window.game.controls.playing);
     const start = await player();
     await page.keyboard.down('KeyW');
@@ -62,7 +63,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
   it('looks around with the mouse', async () => {
     const before = await player();
     await page.mouse.down(); // where the browser does not let the page hold the mouse, the player drags instead
-    await page.mouse.move(300, 150, { steps: 4 });
+    await page.mouse.move(220, 110, { steps: 4 });
     await page.mouse.up();
     await page.waitForFunction((yaw) => Math.abs(window.game.player.yaw - yaw) > 0.05, before.yaw);
   });

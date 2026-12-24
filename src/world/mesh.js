@@ -63,12 +63,20 @@ function placeCorners(valley, away) {
   };
   for (const c of valley.channels) {
     const wide = c.points[c.points.length >> 1].half > 5;
-    rows(c.points.filter((p) => p.depth > 2), (p) => [p.half + 0.6, p.half - 1.4, 0], 1.9);
+    const apart = wide ? 3.6 : 2;
+    // The middle comes first, and closely spaced. Otherwise a triangle could reach from bank to bank, over the water.
+    const bed = c.points.flatMap((p, i) => {
+      const next = c.points[i + 1];
+      if (!next || Math.hypot(next.x - p.x, next.z - p.z) < 1.5 * p.half) return [p];
+      return [p, { x: (p.x + next.x) / 2, z: (p.z + next.z) / 2 }];
+    });
+    rows(bed, () => [0], apart);
+    rows(c.points.filter((p) => p.depth > 2), (p) => [p.half + 0.6, p.half - 1.4], 1.9);
     rows(c.points, (p, i) => {
-      if (!wide) return [p.half, 0, p.half + 2.6, p.half + 6];
-      if (p.x < GORGE) return [p.half, 0, p.half * 0.6, p.half + 4.5, p.half + 10];
-      return i % 4 ? [p.half, 0] : [p.half, 0, p.half + 2 + 5 * hash(i, 61), p.half + 10 + 9 * hash(i, 62)]; // broad, uneven crags
-    }, wide ? 3.6 : 2);
+      if (!wide) return [p.half, p.half + 2.6, p.half + 6];
+      if (p.x < GORGE) return [p.half, p.half * 0.6, p.half + 4.5, p.half + 10];
+      return i % 4 ? [p.half] : [p.half, p.half + 2 + 5 * hash(i, 61), p.half + 10 + 9 * hash(i, 62)]; // broad, uneven crags
+    }, apart);
   }
   for (const t of valley.trails) rows(t.points, () => [t.half, t.half + 4, t.half + 8], 2.2);
   rows(valley.ledgeRim, () => [0, 1.5, 3.4], 1.1);

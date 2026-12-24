@@ -38,13 +38,26 @@ describe('water', () => {
     }
   });
 
-  it('lies in its bed, with land on both sides', () => {
+  it('never runs dry', () => {
+    for (const { id, points } of world.water.channels) {
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = [points[i - 1], points[i]];
+        const length = distance(a, b);
+        for (let s = 0; s < length; s++) {
+          const x = a.x + ((b.x - a.x) * s) / length;
+          const z = a.z + ((b.z - a.z) * s) / length;
+          assert.ok(world.waterAt(x, z) - world.heightAt(x, z) > 0.2, `${id} is dry at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        }
+      }
+    }
+  });
+
+  it('stays between its banks', () => {
     for (const { id, points } of world.water.channels) {
       for (let i = 4; i < points.length - 6; i += 5) {
         const p = points[i];
         const q = points[i + 1];
         const l = distance(p, q);
-        assert.ok(world.heightAt(p.x, p.z) < p.y - 0.1, `${id} is dry at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
         if (world.valley.toWater(p.x, p.z) < -p.half - 2) continue; // where two waters meet there is no bank
         for (const side of [-1, 1]) {
           const x = p.x + ((q.z - p.z) / l) * (p.half + 5) * side;
