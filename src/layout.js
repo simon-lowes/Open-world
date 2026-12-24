@@ -97,7 +97,7 @@ export const TRAILS = [
   {
     id: 'lake castle to high castle',
     half: 1.7,
-    points: [[-108, 345, null], [-25, 235, null], [90, 100, null], [190, -40, null], [290, -190, null], [345, -330, null], [374, -460, null], [388, -560, 168], [374, -640, 184], [326, -692, 200], [274, -718, 214], [240, -758, 227], [224, -802, 236], before('high', 55)], // the foot of its steps
+    points: [[-108, 345, null], [-25, 235, null], [90, 100, null], [190, -40, null], [290, -190, null], [345, -330, null], [374, -460, null], [388, -560, 168], [374, -640, 184], [326, -692, 200], [276, -712, 213], [236, -742, 224], [221, -778, 232.5], before('high', 62), before('high', 55)], // the foot of its steps
   },
   {
     id: 'to the peak',
