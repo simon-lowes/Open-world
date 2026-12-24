@@ -10,6 +10,7 @@ import { wearDown } from './mountains.js';
 
 const HALF = 11264; // half the width of the whole world
 const SEED = 5; // another number gives other mountains
+const GORGE = 930; // east of here the river runs between sheer walls
 
 /** Is this spot close enough to the valley for the valley's own detailed maps to cover it? */
 const onMap = (x, z) => Math.abs(x) < 1490 && z > -1990 && z < 1780;
@@ -54,7 +55,7 @@ function placeCorners(valley, away) {
       const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = (b.z - a.z) / l;
       const nz = -(b.x - a.x) / l;
-      for (const offset of offsets(p)) {
+      for (const offset of offsets(p, i)) {
         corners.add(p.x + nx * offset, p.z + nz * offset, apart);
         if (offset) corners.add(p.x - nx * offset, p.z - nz * offset, apart);
       }
@@ -63,7 +64,11 @@ function placeCorners(valley, away) {
   for (const c of valley.channels) {
     const wide = c.points[c.points.length >> 1].half > 5;
     rows(c.points.filter((p) => p.depth > 2), (p) => [p.half + 0.6, p.half - 1.4, 0], 1.9);
-    rows(c.points, (p) => (wide ? [p.half, 0, p.half * 0.6, p.half + 4.5, p.half + 10] : [p.half, 0, p.half + 2.6, p.half + 6]), wide ? 3.6 : 2);
+    rows(c.points, (p, i) => {
+      if (!wide) return [p.half, 0, p.half + 2.6, p.half + 6];
+      if (p.x < GORGE) return [p.half, 0, p.half * 0.6, p.half + 4.5, p.half + 10];
+      return i % 4 ? [p.half, 0] : [p.half, 0, p.half + 2 + 5 * hash(i, 61), p.half + 10 + 9 * hash(i, 62)]; // broad, uneven crags
+    }, wide ? 3.6 : 2);
   }
   for (const t of valley.trails) rows(t.points, () => [t.half, t.half + 4, t.half + 8], 2.2);
   rows(valley.ledgeRim, () => [0, 1.5, 3.4], 1.1);
@@ -100,7 +105,7 @@ function placeCorners(valley, away) {
     if (size > 24) return 12;
     const out = valley.edge(x, z);
     if (out > 0 && out < 90 + slack) return 14;
-    if (Math.abs(valley.toTrail(x, z)) < 12 + slack || Math.abs(valley.toWater(x, z)) < 14 + slack) return 7.5;
+    if (Math.abs(valley.toTrail(x, z)) < 12 + slack || Math.abs(valley.toWater(x, z)) < 14 + slack) return x > GORGE ? 13 : 7.5;
     if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.radius) return 9;
     return 12.5 + 0.024 * Math.max(0, out - slack);
   };
@@ -163,7 +168,7 @@ function shape(valley, away, xz, triangles) {
     z[i] = xz[i * 2 + 1];
     const inMap = onMap(x[i], z[i]);
     const out = inMap ? valley.edge(x[i], z[i]) : away.at(x[i], z[i]);
-    const gorge = x[i] > 900 && valley.toWater(x[i], z[i]) < 26;
+    const gorge = x[i] > GORGE && valley.toWater(x[i], z[i]) < 26;
     if ((inMap && out < valley.cliff(x[i], z[i]).wide + 6) || gorge) {
       height[i] = valley.ground(x[i], z[i]);
       fixed[i] = 1;

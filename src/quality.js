@@ -38,8 +38,8 @@ export function createQuality(renderer, onChange) {
       return average;
     },
     /** Call once per frame with the seconds since the last one. */
-    frame(dt) {
-      if (dt > 0.25) return; // the tab was hidden, or something else got in the way
+    frame(seconds) {
+      const dt = Math.min(seconds, 0.25); // after a pause in a hidden tab, one frame seems endless
       average += (dt - average) * 0.05;
       calm += dt;
       good = average < FAST ? good + dt : 0;

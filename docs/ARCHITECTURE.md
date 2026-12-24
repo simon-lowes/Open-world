@@ -1,6 +1,6 @@
 # How the game is put together
 
-The game is a plain web page: `index.html`, JavaScript modules in `src/`, and three.js in `vendor/`. There is no build step. `npm start` serves it, and `npm test` runs the checks that need no browser.
+The game is a plain web page: `index.html`, JavaScript modules in `src/`, and three.js in `vendor/`. There is no build step. `npm start` serves it and `npm test` checks it.
 
 Everything you see is made by code when the page loads. There are no model files and no pictures.
 
@@ -15,18 +15,25 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | File | What it does | Needs a browser |
 | --- | --- | --- |
 | `src/config.js` | Sizes, movement speeds, colours, kinds of tree and ground | no |
-| `src/layout.js` | The map: ledge, castles, river, lake, streams, mountains | no |
-| `src/world/` | Shapes the land and water, places trees and rocks, bakes sunlight | no |
+| `src/layout.js` | The map: ledge, castles, river, lake, streams, paths, cliffs, mountains | no |
+| `src/world/valley.js`, `curves.js`, `noise.js` | The planned shape of the valley, its water and its paths | no |
+| `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
+| `src/world/scatter.js` | Where trees and rocks stand | no |
+| `src/world/bake.js` | Where the sun reaches | no |
+| `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes and what you bump into | no |
 | `src/castles.js` | Turns castle shapes into meshes; flags | yes |
-| `src/air.js` | Sunlight, haze, cloud shadows, for every material | yes |
+| `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
-| `src/water.js` | River, streams, lake and falls | yes |
+| `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
 | `src/plants.js`, `src/plants/` | Trees, grass, flowers, rocks | yes |
-| `src/sky.js` | Sky, clouds, birds | yes |
+| `src/sky.js`, `src/sky/` | Sky, clouds, birds | yes |
 | `src/player.js` | Walking, jumping, bumping into things | no |
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
+| `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
 | `src/main.js` | Puts it all together and draws each frame | yes |
+| `tests/` | Checks on the world, the player and the finished page | the last one |
+| `tools/` | A small web server, and pictures of one part at a time | |
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
 
@@ -48,6 +55,8 @@ world.trees     // { count, x, y, z, size, turn, kind, tint }  one array entry p
 world.farTrees  // the same, for slopes nobody can reach
 world.rocks     // { count, x, y, z, size, turn, tint }        size is the rock's radius in metres
 world.castles   // what src/castles/build.js returned, one per castle
+world.places    // spots the player can jump to: [{ id, label, x, z, yaw, pitch }], the opening view first
+world.valley    // the plan behind the land: distances to water and paths, trails, cliffs
 world.water     // { channels: [{ id, points: [{ x, z, y, half, depth }] }], lakes: [{ level, outline: [[x, z]] }],
                 //   falls: [{ x, z, top, bottom, dir: [x, z], width }] }
 ```

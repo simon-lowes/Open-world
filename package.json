@@ -5,7 +5,7 @@
   "description": "An open-world game for the browser: a wide valley with castles, streams and mountains.",
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 8080",
+    "start": "node tools/serve.mjs",
     "test": "node --test tests/"
   }
 }

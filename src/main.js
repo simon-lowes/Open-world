@@ -64,6 +64,9 @@ async function start() {
   const quality = createQuality(renderer, (level) => plants.setDetail(level));
   const fit = () => {
     camera.aspect = innerWidth / innerHeight;
+    // In a narrow window, look further up and down, so that all three castles still fit side by side.
+    const tall = THREE.MathUtils.radToDeg(2 * Math.atan(0.72 / camera.aspect));
+    camera.fov = THREE.MathUtils.clamp(tall, CAMERA.fov, 80);
     camera.updateProjectionMatrix();
     quality.apply();
   };

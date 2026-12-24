@@ -2,31 +2,13 @@
 //   node tools/shot.mjs <page-and-query> <out.png> [<page-and-query> <out.png> ...] [--size=1280x720] [--scale=1]
 // The page must set window.__ready = true when it is worth looking at. Exits with 1 if the page logged an error.
 
-import { createServer } from 'node:http';
+import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serve } from './serve.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
-
-export async function serve(port = 0) {
-  const server = createServer(async (req, res) => {
-    try {
-      const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
-      const file = join(root, path.endsWith('/') ? `${path}index.html` : path);
-      if (!file.startsWith(root)) throw new Error('outside');
-      const body = await readFile(file);
-      res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((done) => server.listen(port, '127.0.0.1', done));
-  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
-}
+export { serve };
 
 export async function openBrowser() {
   const require = createRequire(import.meta.url);
