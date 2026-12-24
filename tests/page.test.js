@@ -28,7 +28,21 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     page.on('request', (r) => origins.add(new URL(r.url()).origin));
     await page.goto(web.url);
     await page.waitForFunction(() => window.game, null, { timeout: 60_000 });
-    await page.evaluate(() => (window.game.quality.frame = () => {})); // always the richest picture, however slow
+    // Without a graphics card, drawing is slow and walking does not need it. So nothing is drawn until drawOnce() asks.
+    await page.evaluate(() => {
+      const { quality, renderer } = window.game;
+      quality.frame = () => {}; // always the richest picture
+      const draw = renderer.render;
+      const skip = () => {};
+      renderer.render = skip;
+      window.drawOnce = () => new Promise((done) => {
+        renderer.render = (scene, camera) => {
+          draw.call(renderer, scene, camera);
+          renderer.render = skip;
+          done({ ...renderer.info.render });
+        };
+      });
+    });
   });
 
   after(async () => {
@@ -84,9 +98,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     for (const place of places) {
       await page.getByRole('button', { name: place.label }).click();
       await page.waitForFunction((p) => Math.hypot(window.game.player.x - p.x, window.game.player.z - p.z) < 3, place);
-      const { calls, triangles } = await page.evaluate(() => new Promise((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => done({ ...window.game.renderer.info.render })));
-      }));
+      const { calls, triangles } = await page.evaluate(() => window.drawOnce());
       assert.ok(calls < MOST_DRAWS, `${place.label}: ${calls} draws`);
       assert.ok(triangles < MOST_TRIANGLES, `${place.label}: ${triangles} triangles`);
       if (!(await page.evaluate(() => window.game.controls.playing))) continue;
