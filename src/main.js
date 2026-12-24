@@ -116,6 +116,7 @@ async function start() {
     const passed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.1, passed);
     last = now;
+    quality.frame(passed); // before drawing, because a change of size empties the picture
     airUniforms.uTime.value += dt;
     player.yaw = controls.look.yaw;
     player.pitch = controls.look.pitch;
@@ -125,7 +126,6 @@ async function start() {
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
     renderer.render(scene, camera);
-    quality.frame(passed);
     if (showStats && now > statsDue) {
       statsDue = now + 400;
       const { calls, triangles } = renderer.info.render;

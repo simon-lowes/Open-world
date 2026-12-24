@@ -106,6 +106,24 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     }
   });
 
+  it('draws again before the player can see a change of quality', async () => {
+    const order = await page.evaluate(() => new Promise((done) => {
+      const { quality, renderer } = window.game;
+      const { frame } = quality;
+      const { render } = renderer;
+      const order = [];
+      quality.frame = () => order.push('size');
+      renderer.render = () => order.push('picture');
+      setTimeout(() => {
+        quality.frame = frame;
+        renderer.render = render;
+        done(order);
+      }, 300);
+    }));
+    assert.equal(order.at(-1), 'picture', 'a change of size empties the picture, so a new one has to follow');
+    assert.ok(order.length > 2);
+  });
+
   it('shows no errors and loads nothing from anywhere else', () => {
     assert.deepEqual(problems, []);
     assert.deepEqual([...origins], [new URL(web.url).origin]);
