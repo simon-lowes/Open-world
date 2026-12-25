@@ -32,10 +32,12 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
 | `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
 | `src/main.js` | Puts it all together and draws each frame | yes |
-| `tests/` | Checks on the world, the player and the finished page | the last one |
+| `tests/` | Checks on each part, the player and the finished page | only `page.test.js` |
 | `tools/` | A small web server, and pictures of one part at a time | |
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
+
+Castles, water, plants and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
 
 Import three.js as `import * as THREE from '../vendor/three/three.module.js'`. It is version 0.187.0. Do not use anything from `three/addons`.
 
