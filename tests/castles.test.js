@@ -1,20 +1,21 @@
-// Checks on the three castles: sound shapes, walls without holes, and gates that can be reached but not passed.
+// Checks on the three castles: sound shapes, walls without holes, and gates. Shut gates can be reached but not passed;
+// an open one is the only way in and out.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildCastle } from '../src/castles/build.js';
-import { MOVE } from '../src/config.js';
-import { CASTLES } from '../src/layout.js';
+import { CAMERA, MOVE } from '../src/config.js';
+import { CASTLES, inCastle } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 
 const STEP_UP = 0.45; // as in src/player.js
 const JUMP = MOVE.jump ** 2 / (2 * MOVE.gravity) + STEP_UP; // highest thing anyone gets onto from level ground
 
 /**
- * Look along a ray and tell whether the first thing in sight is the back of a triangle. p and n hold the positions
- * and normals of all triangles, and nothing below `ground` can be seen.
+ * Look along a ray. Tells how far away the first triangle is that faces this way, and the first that shows its back.
+ * p and n hold the positions and normals of all triangles.
  */
-function seesBack(p, n, [ox, oy, oz], [dx, dy, dz], ground) {
+function look(p, n, [ox, oy, oz], [dx, dy, dz]) {
   let front = Infinity;
   let back = Infinity;
   for (let i = 0; i < p.length; i += 9) {
@@ -30,10 +31,17 @@ function seesBack(p, n, [ox, oy, oz], [dx, dy, dz], ground) {
     const v = (dx * qx + dy * qy + dz * qz) / size;
     if (v < 0 || u + v > 1) continue;
     const distance = (acx * qx + acy * qy + acz * qz) / size;
+    if (distance < 0) continue;
     if (n[i] * dx + n[i + 1] * dy + n[i + 2] * dz < 0) front = Math.min(front, distance);
     else back = Math.min(back, distance);
   }
-  return back < front - 0.05 && oy + dy * back > ground;
+  return { front, back };
+}
+
+/** Is the first thing in sight the back of a triangle? Nothing below `ground` can be seen. */
+function seesBack(p, n, from, ray, ground) {
+  const { front, back } = look(p, n, from, ray);
+  return back < front - 0.05 && from[1] + ray[1] * back > ground;
 }
 
 /** Distance from (x, z) to a collider seen from above; negative inside. */
@@ -47,15 +55,73 @@ function gap(c, x, z) {
 
 /** Can a person stand at (x, z), coming from height `from` and able to rise by `climb`? Gives the new height, or null. */
 function footing(colliders, ground, x, z, from, climb) {
-  const touched = colliders.filter((c) => gap(c, x, z) < MOVE.radius);
+  const touched = colliders.filter((c) => c.y0 < from + climb + MOVE.height && gap(c, x, z) < MOVE.radius);
   if (touched.some((c) => c.y1 > from + climb)) return null;
   return Math.max(ground, ...touched.map((c) => c.y1));
 }
+
+/**
+ * Spread out from some spots over everywhere a person can get by walking, jumping and falling. Returns a function that
+ * tells the greatest height reached at a spot, or -Infinity, and calls `visit(x, z, y)` along the way.
+ */
+function explore(site, colliders, starts, visit) {
+  const step = 0.4;
+  const half = Math.ceil((site.radius + 4) / step);
+  const row = 2 * half + 1;
+  const best = new Float64Array(row * row).fill(-Infinity);
+  const open = [];
+  const reach = (i, j, y) => {
+    if (y <= best[j * row + i]) return;
+    best[j * row + i] = y;
+    visit(site.x + (i - half) * step, site.z + (j - half) * step, y);
+    open.push([i, j]);
+  };
+  const cell = (x, z) => [Math.round((x - site.x) / step) + half, Math.round((z - site.z) / step) + half];
+  for (const [x, z] of starts) reach(...cell(x, z), site.y);
+  while (open.length) {
+    const [i, j] = open.pop();
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [k, l] = [i + di, j + dj];
+      if (k < 0 || l < 0 || k >= row || l >= row) continue;
+      const y = footing(colliders, site.y, site.x + (k - half) * step, site.z + (l - half) * step, best[j * row + i], JUMP);
+      if (y !== null) reach(k, l, y);
+    }
+  }
+  return (x, z) => {
+    const [i, j] = cell(x, z);
+    return best[j * row + i];
+  };
+}
+
+/** A flat field with nothing on it but this castle. */
+const field = (site, colliders) => ({ heightAt: () => site.y, waterAt: () => -Infinity, inside: () => true, collidersNear: () => colliders });
+
+/** Something to shut an open gate with, for a test. */
+function barrier(site) {
+  const [x, z] = inCastle(site, 0, 29);
+  const l = Math.hypot(...site.gate);
+  return { kind: 'box', x, z, hx: 5, hz: 1, cos: site.gate[1] / l, sin: -site.gate[0] / l, y0: site.y - 5, y1: site.y + 30 };
+}
+
+/** Where people should be able to get to inside an open castle: [what it is, x, z, height], x and z in castle coordinates. */
+const INSIDE = {
+  near: [
+    ['the middle of the yard', 1, 13, 0],
+    ['the front of the stable', 19, 14, 0],
+    ['the door of the keep', -9, 1.5, 2.94],
+    ['the door of the chapel', -28, 15, 0],
+    ['the lane beside the hall', 8, -12, 0],
+    ['the garden behind the keep', -8, -28, 0],
+    ['the walk on top of the wall', -6, -36, 13],
+  ],
+};
 
 for (const site of CASTLES) {
   describe(`${site.id} castle`, () => {
     const castle = buildCastle(site);
     const { positions, normals, colors, colliders, gate } = castle;
+    const [fx, fz] = site.gate.map((v) => v / Math.hypot(...site.gate)); // the way the gate faces
+    const ahead = (p) => (p.x - site.x) * fx + (p.z - site.z) * fz; // how far in front of the middle something is
 
     it('has the planned size', () => {
       let [top, bottom, reach] = [-Infinity, Infinity, 0];
@@ -70,7 +136,7 @@ for (const site of CASTLES) {
     });
 
     it('is made of sound triangles', () => {
-      assert.ok(positions.length / 9 <= 14000, `${positions.length / 9} triangles`);
+      assert.ok(positions.length / 9 <= (site.open ? 20000 : 14000), `${positions.length / 9} triangles`);
       assert.equal(normals.length, positions.length);
       assert.equal(colors.length, positions.length);
       assert.ok(positions.every(Number.isFinite) && colors.every((v) => v >= 0 && v <= 1));
@@ -100,51 +166,82 @@ for (const site of CASTLES) {
       assert.ok(wrong <= 3, `${wrong} of 1500 looks end on the back of a wall`); // a look can slip in behind the edge of a corner stone
     });
 
-    it('cannot be entered, not even by jumping', () => {
-      assert.ok(colliders.length < 90, `${colliders.length} colliders`);
-      const step = 0.4;
-      const half = Math.ceil((site.radius + 4) / step);
-      const row = 2 * half + 1;
-      const best = new Float64Array(row * row).fill(-Infinity); // greatest height reached at each spot
-      const open = [];
-      const visit = (i, j, y) => {
-        if (y <= best[j * row + i]) return;
-        best[j * row + i] = y;
-        open.push([i, j]);
-      };
-      for (let i = 0; i < row; i++) for (const j of [0, row - 1]) (visit(i, j, site.y), visit(j, i, site.y));
-      while (open.length) {
-        const [i, j] = open.pop();
-        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const [k, l] = [i + di, j + dj];
-          if (k < 0 || l < 0 || k >= row || l >= row) continue;
-          const y = footing(colliders, site.y, site.x + (k - half) * step, site.z + (l - half) * step, best[j * row + i], JUMP);
-          if (y === null) continue;
-          assert.ok(Math.hypot(k - half, l - half) * step > 25, 'there is a way into the yard');
-          visit(k, l, y);
-        }
-      }
+    it(`cannot be entered${site.open ? ' except through its gate' : ''}, not even by jumping`, () => {
+      assert.ok(colliders.length < (site.open ? 180 : 90), `${colliders.length} colliders`);
+      const edge = site.radius + 3;
+      const around = Array.from({ length: 16 }, (_, i) => (i / 8) * Math.PI).map((a) => [site.x + edge * Math.cos(a), site.z + edge * Math.sin(a)]);
+      explore(site, site.open ? [...colliders, barrier(site)] : colliders, around, (x, z) => {
+        assert.ok(Math.hypot(x - site.x, z - site.z) > 25, 'there is a way into the yard');
+      });
     });
 
-    it('lets people walk up to its gate, and no further', () => {
-      const [fx, fz] = site.gate.map((v) => v / Math.hypot(...site.gate));
-      const out = (gate.x - site.x) * fx + (gate.z - site.z) * fz;
+    it('stands behind a spot in front of its gate', () => {
       const aside = (gate.x - site.x) * fz - (gate.z - site.z) * fx;
-      assert.ok(out > 25 && Math.abs(aside) < 0.01, 'the spot is not in front of the gate');
+      assert.ok(ahead(gate) > 25 && Math.abs(aside) < 0.01, 'the spot is not in front of the gate');
       assert.equal(footing(colliders, site.y, gate.x, gate.z, gate.y, 0), gate.y, 'something stands on the spot');
+    });
 
-      const world = { heightAt: () => site.y, waterAt: () => -Infinity, inside: () => true, collidersNear: () => colliders };
+    /** Run from the path straight at the gate, past the spot in front of it. Gives how far in front of the middle that ends. */
+    function runAtGate(seconds) {
+      const world = field(site, colliders);
       const player = createPlayer(world, { x: site.x + fx * (site.radius + 8), z: site.z + fz * (site.radius + 8), yaw: Math.atan2(fx, fz) });
       const input = { forward: 1, right: 0, sprint: false, walk: false, jump: false };
       let passed = Infinity;
-      for (let t = 0; t < 15; t += 1 / 60) {
+      for (let t = 0; t < seconds; t += 1 / 60) {
         stepPlayer(player, input, 1 / 60, world);
         passed = Math.min(passed, Math.hypot(player.x - gate.x, player.y - gate.y, player.z - gate.z));
       }
-      const stop = out - ((player.x - site.x) * fx + (player.z - site.z) * fz);
       assert.ok(passed < 0.3, `the way passes the spot by ${passed.toFixed(1)} m`);
-      assert.ok(Math.abs(stop - (6 - MOVE.radius)) < 0.05, `they stop ${stop.toFixed(2)} m behind the spot`);
-    });
+      return ahead(player);
+    }
+
+    if (!site.open) {
+      it('lets people walk up to its gate, and no further', () => {
+        const stop = ahead(gate) - runAtGate(15);
+        assert.ok(Math.abs(stop - (6 - MOVE.radius)) < 0.05, `they stop ${stop.toFixed(2)} m behind the spot`);
+      });
+    } else {
+      const inside = INSIDE[site.id].map(([what, x, z, y]) => [what, ...inCastle(site, x, z), site.y + y]);
+      const [, startX, startZ] = inside[0];
+
+      it('lets people in through its gate', () => {
+        const end = runAtGate(10); // 64 m to the middle, at 5 m/s
+        assert.ok(end < 16, `they are stopped ${end.toFixed(1)} m in front of the middle`);
+      });
+
+      it('can be looked into through its gate', () => {
+        for (const x of [-1.5, 0, 1.5]) {
+          const eye = [gate.x, site.y + CAMERA.eye, gate.z];
+          const aim = inCastle(site, x, 14);
+          const far = Math.hypot(aim[0] - eye[0], aim[1] - eye[2]);
+          const { front, back } = look(positions, normals, eye, [(aim[0] - eye[0]) / far, 0, (aim[1] - eye[2]) / far]);
+          assert.ok(Math.min(front, back) > far, `something is in the way after ${Math.min(front, back).toFixed(1)} m`);
+        }
+      });
+
+      it('has a yard to explore, with walls that nobody gets over', () => {
+        const edge = site.radius;
+        const height = explore(site, [...colliders, barrier(site)], [[startX, startZ]], (x, z) => {
+          assert.ok(Math.hypot(x - site.x, z - site.z) < edge, `there is a way out over the walls`);
+        });
+        for (const [what, x, z, y] of inside) assert.ok(Math.abs(height(x, z) - y) < 0.02, `${what} is reached at ${(height(x, z) - site.y).toFixed(2)} m`);
+      });
+
+      it('shows neither holes nor the inside of a wall to people in it', () => {
+        const spots = [];
+        explore(site, colliders, [[startX, startZ]], (x, z, y) => {
+          if (Math.hypot(x - site.x, z - site.z) < site.radius * 0.85) spots.push([x, y + CAMERA.eye, z]);
+        });
+        const wrong = [];
+        for (let i = 0; i < 2500; i++) {
+          const [turn, tilt, spot] = [2.4, 0.755, 0.6180339887].map((step) => (i * step) % 1);
+          const [a, b] = [turn * Math.PI * 2, (tilt - 0.35) * 1.5];
+          const eye = spots[Math.floor(spot * spots.length)];
+          if (seesBack(positions, normals, eye, [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)], site.y)) wrong.push(eye.map((v) => v.toFixed(1)).join(','));
+        }
+        assert.ok(wrong.length <= 3, `${wrong.length} of 2500 looks end on the back of a wall, from ${wrong.slice(0, 8).join(' and ')}`);
+      });
+    }
 
     it('flies its flags on poles above the walls', () => {
       assert.ok(castle.flags.length > 0);

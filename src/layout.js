@@ -6,13 +6,30 @@ export const LEDGE = { x: 0, z: 1430, y: 250, yaw: 0, pitch: -0.07 };
 
 /**
  * The three castles. The land is level at height `y` for `radius` metres around each one.
- * `gate` is the direction the main gate faces, as [x, z].
+ * `gate` is the direction the main gate faces, as [x, z]. It is shut, unless the castle is `open`.
+ * `yard` is the outline of the ground that people have trodden bare inside, and `trees` are the trees that stand there,
+ * with their size. Both are given as spots for inCastle() below.
  */
 export const CASTLES = [
-  { id: 'near', label: 'Near castle', x: 170, z: 980, y: 165, gate: [-0.353, 0.935], radius: 56, height: 60 },
+  {
+    id: 'near', label: 'Near castle', x: 170, z: 980, y: 165, gate: [-0.353, 0.935], radius: 56, height: 60, open: true,
+    yard: [
+      [-2, 39], [-4.2, 34.5], [-4.2, 18.4], [-7.6, 19.6], [-12, 22], [-18.6, 20.4], [-24, 17.4], [-29.6, 17], [-31, 13], [-25.5, 11.6],
+      [-22.6, 9.6], [-17.5, 6], [-12.5, 4], [-4, 2], [1.5, 1.2], [5.4, -2.6], [6.2, -12], [6.4, -21], [7.6, -28], [8.8, -33.5],
+      [12.6, -33.7], [12.8, -28], [10.6, -20], [11, -11], [11.6, 0], [10.6, 6.5], [12.5, 9], [20.6, 10.4], [22.6, 12], [25.6, 13.8],
+      [25, 17.6], [14.6, 17.8], [12.6, 19.4], [8.4, 18.2], [4.2, 18.4], [4.2, 34.5], [2, 39],
+    ],
+    trees: [[6.5, 4, 0.74], [-16.5, -29, 0.56]],
+  },
   { id: 'lake', label: 'Lake castle', x: -330, z: 290, y: 116, gate: [0.985, -0.174], radius: 54, height: 82 },
   { id: 'high', label: 'High castle', x: 230, z: -870, y: 236, gate: [-0.1, 0.995], radius: 64, height: 104 },
 ];
+
+/** Where in the world a spot in a castle is: x metres to the right of its middle and z metres towards its gate. */
+export function inCastle({ x, z, gate }, right, front) {
+  const [sin, cos] = gate.map((v) => v / Math.hypot(...gate));
+  return [x + right * cos + front * sin, z - right * sin + front * cos];
+}
 
 /** The smaller mountain inside the valley that you can climb. */
 export const PEAK = { label: 'The peak', x: -640, z: -420, y: 408, radius: 330 };

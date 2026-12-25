@@ -4,7 +4,7 @@ Inspired by Scrolls
 
 A first-person walk through a wide valley with castles, woods, streams, mountains and wild animals. It runs in a web browser on a computer.
 
-This is step 1: a landscape to explore. The castle gates are still shut, and there is nobody to meet yet.
+You can walk anywhere in the valley. The gate of the nearest castle is open: go in, look around the yard, and climb the stairs at the back for a view from the wall. The other two castles are still shut, and there is nobody to meet yet.
 
 ## Play it
 
@@ -36,7 +36,7 @@ Everything you see is made by code while the page loads: the mountains, the tree
 npm test
 ```
 
-This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, that nobody can walk out of the valley, that animals run from the player without getting stuck, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
+This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, and in at the open gate, that nobody can walk through a wall or out of the valley, that animals run from the player without getting stuck, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
 
 ## Made with
 

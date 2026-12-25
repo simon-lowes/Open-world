@@ -56,6 +56,7 @@ export const PALETTE = {
   forestFloor: 0x4f6436,
   earth: 0x8a6f4b,
   path: 0xb89b6c,
+  dust: 0xdfc493,
   sand: 0xc2ad7c,
   rock: 0x857d74,
   rockDark: 0x5f5a58,

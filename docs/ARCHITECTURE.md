@@ -21,7 +21,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/world/scatter.js` | Where trees and rocks stand | no |
 | `src/world/bake.js` | Where the sun reaches | no |
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
-| `src/castles/` | Builds castle shapes and what you bump into | no |
+| `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
 | `src/castles.js` | Turns castle shapes into meshes; flags | yes |
 | `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
@@ -74,6 +74,25 @@ A collider is one of:
 { kind: 'cyl', x, z, r, y0, y1 }
 ```
 
+## Castles
+
+`CASTLES` in `src/layout.js` says where they stand and which way their gates face. A castle with `open: true` can be entered. It also has a `yard`, the outline of the ground that people have trodden bare, and `trees` that stand inside.
+
+A spot in a castle is given as metres to the right of its middle and metres towards its gate. `inCastle()` turns that into x and z in the world.
+
+| File | What it holds |
+| --- | --- |
+| `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
+| `yard.js` | The well, stalls, cart and everything else that stands about in the near castle |
+| `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs |
+| `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
+| `shape.js`, `build.js` | Collects the triangles, the colliders and the flags of one castle |
+
+- **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
+- `tests/castles.test.js` runs into every wall from both sides and looks around from wherever a player can stand. It fails when it sees a hole, or a wall from its inside.
+- To open another castle, give it `open: true` and a `yard`, turn its `solidGate` into a `passage`, and build the backs of its walls. The same tests then ask more of it.
+- `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
+
 ## Animals
 
 `HERDS` and `FAMILIES` in `src/layout.js` say where they live. Change a line there to move a herd. Its home must be open ground, or for swans and ducks deep enough water; `npm test` tells you when it is not. Put homes beside paths and banks: an animal 40 m away is only a speck on the screen.
@@ -101,7 +120,7 @@ A collider is one of:
 
 - Use `withAir(new THREE.MeshLambertMaterial({ vertexColors: true }))` for solid things. It adds haze, cloud shadows and baked sun. If you need your own shader change, set `onBeforeCompile` **before** calling `withAir`.
 - For a `ShaderMaterial`, spread `...airUniforms` into the uniforms, paste `AIR_GLSL` into the fragment shader, finish with `applyAir(color, worldPos)`, and then include `<tonemapping_fragment>` and `<colorspace_fragment>`.
-- Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black.
+- Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black. Castle walls get it too, most of all those turned away from the sun: `withAir(material, { walls: true })`.
 - Never copy `airUniforms` values. Share the objects, so one change reaches everything.
 - Within about 50 m of the player, shadows are real-time (`castShadow`, `receiveShadow`). Beyond that they come from one baked lookup, which costs nothing extra.
 

@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { CAMERA, MOVE, TREE_KINDS } from '../src/config.js';
-import { CASTLES, LAKE, LEDGE, PEAK } from '../src/layout.js';
+import { CAMERA, GROUND, MOVE, TREE_KINDS } from '../src/config.js';
+import { CASTLES, inCastle, LAKE, LEDGE, PEAK } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
 import { lakeShore } from '../src/world/valley.js';
@@ -15,12 +15,12 @@ before(async () => {
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Send the player along a path at a run, always heading for a point a little further on. Returns the seconds it took. */
-function follow(player, points, dt = 1 / 30) {
+/** Send the player along a path at a run, always heading for a point at least `ahead` metres away. Returns the seconds it took. */
+function follow(player, points, dt = 1 / 30, ahead = 4) {
   const input = { forward: 1, right: 0, sprint: false, walk: false, jump: false };
   let next = 0;
   for (let time = 0; time < 1200; time += dt) {
-    while (next < points.length && distance(player, points[next]) < 4) next++;
+    while (next < points.length && distance(player, points[next]) < ahead) next++;
     if (next === points.length) return time;
     player.yaw = Math.atan2(player.x - points[next].x, player.z - points[next].z);
     stepPlayer(player, input, dt, world);
@@ -214,6 +214,31 @@ describe('walking', () => {
   });
 });
 
+describe('the open castle', () => {
+  const site = CASTLES.find((c) => c.open);
+  const spot = ([right, front]) => {
+    const [x, z] = inCastle(site, right, front);
+    return { x, z };
+  };
+
+  it('has bare ground where people walk, and grass in its quiet corners', () => {
+    const kind = (place) => world.groundAt(spot(place).x, spot(place).z).kind;
+    for (const place of [[0, 30], [0, 22], [2, 14], [-14, 14], [-27, 15], [19, 14], [8.5, -12], [11, -31]]) {
+      assert.equal(kind(place), GROUND.path, `there is no path at ${place}`);
+    }
+    for (const place of [[-14, -29], [2, -31], [-24, 22], [10.5, 23]]) assert.equal(kind(place), GROUND.grass, `there is no grass at ${place}`);
+  });
+
+  it('leads from the path through the yard to the top of the back wall', () => {
+    const [x, z] = inCastle(site, 0, site.radius);
+    const player = createPlayer(world, { x, z });
+    const way = [[0, 26], [3.5, 13], [3.5, 4], [8.5, -8], [9, -26], [10.9, -34.6], [-11.4, -33.4], [-9, -36.2], [6, -36.6]];
+    const time = follow(player, way.map(spot), 1 / 60, 0.6);
+    assert.ok(Math.abs(player.y - site.y - 13) < 0.01, `it ends ${(player.y - site.y).toFixed(1)} m up`);
+    assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
+  });
+});
+
 describe('the view from the ledge', () => {
   /** Is anything of the land or the trees between the eye and this spot? */
   function clear(x, y, z) {
@@ -239,12 +264,19 @@ describe('trees and rocks', () => {
   it('keep off paths, water, castles and each other', () => {
     const { trees } = world;
     assert.ok(trees.count > 15000 && trees.count < 32000, `${trees.count} trees`);
+    const planted = CASTLES.flatMap((c) => (c.trees ?? []).map(([right, front]) => inCastle(c, right, front)));
+    let found = 0;
     for (let i = 0; i < trees.count; i++) {
       const [x, z] = [trees.x[i], trees.z[i]];
       const trunk = TREE_KINDS[trees.kind[i]].trunk * trees.size[i];
-      assert.ok(world.valley.toTrail(x, z) > trunk + MOVE.radius, `a tree stands on a path at ${x.toFixed(0)}, ${z.toFixed(0)}`);
       assert.ok(world.valley.toWater(x, z) > 0, `a tree stands in the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      if (planted.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.01)) {
+        found++; // somebody planted it in a castle's yard
+        continue;
+      }
+      assert.ok(world.valley.toTrail(x, z) > trunk + MOVE.radius, `a tree stands on a path at ${x.toFixed(0)}, ${z.toFixed(0)}`);
       assert.ok(CASTLES.every((c) => Math.hypot(x - c.x, z - c.z) > c.radius + 4), 'a tree stands in a castle');
     }
+    assert.equal(found, planted.length, 'a tree is missing in a yard');
   });
 });

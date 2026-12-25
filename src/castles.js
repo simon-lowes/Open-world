@@ -63,7 +63,7 @@ function flagGeometry(flags) {
 /** `castles` is a list of what buildCastle() returned. */
 export function makeCastles(castles) {
   const object = new THREE.Group();
-  const stone = withAir(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const stone = withAir(new THREE.MeshLambertMaterial({ vertexColors: true }), { walls: true });
   for (const { positions, normals, colors } of castles) {
     const mesh = new THREE.Mesh(geometryOf({ position: positions, normal: normals, color: colors }), stone);
     mesh.castShadow = mesh.receiveShadow = true;

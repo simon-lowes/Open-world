@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, LEDGE, LEDGE_PINES, LEDGE_ROCKS, PEAK, PLACES } from '../layout.js';
+import { CASTLES, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -67,7 +67,9 @@ const [PINE, FIR, OAK, BIRCH] = TREE_KINDS.map((_, i) => i);
 export function plantTrees(valley, woods, land) {
   const trees = new List(TREE, 32000);
   const far = new List(TREE, 12000);
-  for (const [x, z, size] of LEDGE_PINES) trees.add({ x, y: land.heightAt(x, z) - 0.2, z, size, turn: x, kind: PINE, tint: 0.7 });
+  const plant = (x, z, size, kind) => trees.add({ x, y: land.heightAt(x, z) - 0.2, z, size, turn: x, kind, tint: 0.7 });
+  for (const [x, z, size] of LEDGE_PINES) plant(x, z, size, PINE);
+  for (const c of CASTLES) for (const [right, front, size] of c.trees ?? []) plant(...inCastle(c, right, front), size, OAK);
   const step = 9;
   for (let j = -190; j < 170; j++) {
     for (let i = -132; i < 132; i++) {

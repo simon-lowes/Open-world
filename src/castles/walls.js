@@ -99,7 +99,11 @@ export function sweep(shape, sides, section, { paint = shape.paints.stone, fine 
         });
         low = y;
       }
-      for (const hole of inWall) cut(shape, (u, y, depth = 0) => onSide(side, u, y, outAt(y) - depth), hole, own, light);
+      const inside = (u, y, depth = 0) => {
+        const [x, , z] = onSide(side, u, y, outAt(y));
+        return [x - side.out[0] * depth, y, z - side.out[1] * depth]; // straight in, not towards the middle
+      };
+      for (const hole of inWall) cut(shape, inside, hole, own, light);
       holes.splice(0, holes.length, ...holes.filter((h) => !inWall.includes(h)));
     }
     if (holes.length) throw new Error(`An opening at height ${holes[0].v0} does not fit between the ledges of its wall`);
@@ -277,6 +281,7 @@ export function cut(shape, at, hole, paint, light) {
     const j = (i + 1) % inner.length;
     const q = inner[j];
     if (trim && i > 0) shape.quad(at(...outer[i]), at(...outer[j]), at(...q), at(...p), shape.shade(pale, v0, light));
+    if (i === 0 && shape.above(v0) <= 0) return; // the ground itself is the sill
     shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)));
   });
   if (typeof back === 'function') back(shape, at, hole);

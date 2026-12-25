@@ -245,6 +245,12 @@ function install() {
     bounced *= 1.0 - 0.85 * smoothstep( 200.0, 1500.0, distance( vAirPos, cameraPosition ) );
     gSky *= 1.0 + bounced * ( 1.4 + 0.8 * dot( normal, ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) );
   #endif
+  #ifdef WALLS
+    // The walls of a castle do the same for each other. Those that face away from the sun get more: they look at sunlit ones.
+    float among = 1.0 - smoothstep( 40.0, 150.0, distance( vAirPos, cameraPosition ) );
+    float upright = 1.0 - smoothstep( 0.3, 0.8, abs( dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );
+    gSky *= 1.0 + among * upright * ( 0.8 - 0.35 * dot( normal, ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) );
+  #endif
   reflectedLight.indirectDiffuse *= gSky;
 #endif
 `;
@@ -254,10 +260,12 @@ install();
 /**
  * Put a built-in material (MeshLambertMaterial for almost everything) into the world's air.
  * If the material needs its own shader change, set its `onBeforeCompile` first and call this last.
+ * `land` and `walls` say what it is for: the shady sides of both get light that is thrown back at them.
  */
-export function withAir(material, { land = false } = {}) {
+export function withAir(material, { land = false, walls = false } = {}) {
   material.fog = true;
   if (land) material.defines = { ...material.defines, LAND: '' };
+  if (walls) material.defines = { ...material.defines, WALLS: '' };
   const before = material.onBeforeCompile;
   const key = `air ${material.customProgramCacheKey()}`; // keeps materials with different changes apart
   material.customProgramCacheKey = () => key;

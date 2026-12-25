@@ -21,8 +21,14 @@ export const wallWith = (openings) => (shape, at, { u0, u1, v0, v1, depth }) => 
   wall(shape, { length: u1 - u0 }, (u, y, deeper = 0) => at(u0 + u, y, depth + deeper), v0, v1, { openings, light: 0.9 });
 };
 
-/** Closes a gateway: two heavy wooden leaves with iron straps, and the points of a raised portcullis above. */
-export function doors(shape, at, { u, u0, u1, v0, v1, depth }) {
+/** Closes a gateway: two heavy wooden leaves, and the points of a raised portcullis above. */
+export function doors(shape, at, hole) {
+  leaves(shape, at, hole);
+  portcullis(shape, at, hole);
+}
+
+/** Two shut leaves of a door, with iron straps. */
+export function leaves(shape, at, { u, u0, u1, v0, v1, depth }) {
   const { wood, iron } = shape.paints;
   const half = (u1 - u0) / 2;
   const across = [0.08, 0.2, 0.4, 0.6, 0.8, 1].map((t, i) => (i ? t * half : t));
@@ -34,12 +40,95 @@ export function doors(shape, at, { u, u0, u1, v0, v1, depth }) {
       shape.quad(at(lines[i], rows[r], depth), at(lines[i + 1], rows[r], depth), at(lines[i + 1], rows[r + 1], depth), at(lines[i], rows[r + 1], depth), color);
     }
   }
+}
+
+/** Closes the lower half of an opening with boards, as in a stable. Above them it is dark. */
+export function halfDoor(shape, at, { u0, u1, v0, v1, depth }) {
+  const { wood, dark } = shape.paints;
+  shape.quad(at(u0, v0, depth), at(u1, v0, depth), at(u1, v1, depth), at(u0, v1, depth), shape.shade(dark, 20));
+  box(shape, [u0, u1], [v0, v0 + 1.35], [-depth, 0.25 - depth], wood, { at: (x, y, o) => at(x, y, -o) });
+  box(shape, [u0, u1], [v0 + 1.35, v0 + 1.5], [-depth, 0.33 - depth], wood, { at: (x, y, o) => at(x, y, -o), light: 1.2 });
+}
+
+/** The points of a raised portcullis, hanging from the arch of a gateway. */
+function portcullis(shape, at, { u, u0, u1, v1 }) {
+  const { iron } = shape.paints;
   const bar = (x, y, o) => at(x, y, -o);
   for (let i = -2; i <= 2; i++) {
-    const x = u + (i * half) / 2.6;
+    const x = u + (i * (u1 - u0)) / 5.2;
     box(shape, [x - 0.13, x + 0.13], [v1 - 2.9 + Math.abs(i) * 0.25, v1], [-1.5, -1.25], iron, { at: bar, under: true });
   }
   box(shape, [u0, u1], [v1 - 2.1, v1 - 1.8], [-1.55, -1.2], iron, { at: bar, under: true });
+}
+
+/**
+ * What lies behind a gateway that stands open: a way as narrow as the gateway itself, and then a wider vault where
+ * the two leaves are folded back against the walls.
+ *   narrow, end   how far behind the front of the gateway each of the two stretches ends
+ *   wide, high    size of the vault, and `spring` the height where its walls begin to curve
+ */
+export const passage = ({ narrow, end, wide, high, spring }) => (shape, at, hole) => {
+  const { stone, trim, wood, iron } = shape.paints;
+  const { u, v0, inner, depth } = hole;
+  const arch = [...inner.slice(1), inner[0]]; // from the right foot over the top to the left foot
+  const last = arch.length - 1;
+  const vault = (less) => arch.map((_, i) => {
+    const angle = ((i - 1) / (last - 2)) * Math.PI;
+    if (i === 0 || i === last) return [u + (i ? -1 : 1) * (wide / 2 - less), v0];
+    return [u + (wide / 2 - less) * Math.cos(angle), v0 + spring + (high - spring - less) * Math.sin(angle)];
+  });
+  const over = 0.03; // each stretch reaches a little into the next, so that no light gets through between them
+  tunnel(shape, at, arch, depth - over, narrow + over);
+  tunnel(shape, at, vault(0), narrow - over, end + over);
+  around(shape, at, arch, vault(0), narrow, stone, true);
+  around(shape, at, arch, vault(0), end, stone, false);
+  const rib = narrow + (inner[1][0] - inner[0][0]) / 2 + 0.5; // just past the leaves
+  tunnel(shape, at, vault(0.25), rib, rib + 0.6, trim);
+  around(shape, at, vault(0.25), vault(0), rib, trim, false);
+  around(shape, at, vault(0.25), vault(0), rib + 0.6, trim, true);
+
+  // The leaves, each with the height of its half of the arch.
+  const rows = [0, 0.5, 0.85, 2.45, 2.8, 4.3, 4.65].map((y) => v0 + y);
+  for (const side of [1, -1]) {
+    const half = side > 0 ? arch.slice(1, last / 2 + 1) : arch.slice(last / 2, last).reverse(); // from the hinge to the edge
+    const face = (reach, y) => at(u + side * (wide / 2 - 0.26), y, narrow + reach);
+    const quad = (a, b, c, d, paint) => shape.quad(...(side > 0 ? [b, a, d, c] : [a, b, c, d]), shape.shade(paint, 20, 0.8));
+    for (let i = 0; i + 1 < half.length; i++) {
+      const [near, far] = [half[i], half[i + 1]].map(([x]) => Math.abs(half[0][0] - x));
+      rows.forEach((y, r) => {
+        const [low, high] = rows[r + 1] ? [rows[r + 1], rows[r + 1]] : [half[i][1], half[i + 1][1]];
+        quad(face(near, y), face(far, y), face(far, high), face(near, low), r % 2 ? iron : wood);
+      });
+    }
+    const [edge, top] = [Math.abs(half[0][0] - half.at(-1)[0]), half.at(-1)[1]];
+    const wall = (y) => at(u + (side * wide) / 2, y, narrow + edge);
+    quad(face(edge, v0), wall(v0), wall(top), face(edge, top), wood);
+  }
+  portcullis(shape, at, hole);
+};
+
+/** The inside of a tunnel along a path of [u, y] points: up its right wall, over the top and down its left wall. */
+function tunnel(shape, at, path, front, back, paint = shape.paints.stone) {
+  const line = ([u, y]) => (d) => at(u, y, back - d);
+  const lines = [line(path[0])];
+  const rows = [];
+  for (let i = 1; i < path.length; i++) {
+    const [[u0, y0], [u1, y1]] = [path[i - 1], path[i]];
+    const n = Math.max(1, Math.round(Math.hypot(u1 - u0, y1 - y0) / 1.7));
+    for (let k = 1; k <= n; k++) {
+      lines.push(line([u0 + ((u1 - u0) * k) / n, y0 + ((y1 - y0) * k) / n]));
+      rows.push({ paint, size: 2.8, light: 0.68 });
+    }
+  }
+  panels(shape, { length: back - front }, lines, rows);
+}
+
+/** The wall between two arches, one inside the other. It faces the way out of the tunnel, or back to the front. */
+function around(shape, at, inner, outer, depth, paint, out) {
+  for (let i = 0; i + 1 < inner.length; i++) {
+    const corners = [inner[i], inner[i + 1], outer[i + 1], outer[i]].map((p) => at(...p, depth));
+    shape.quad(...(out ? corners : corners.reverse()), shape.shade(paint, inner[i][1], 0.68));
+  }
 }
 
 /** What stops people at a gateway in the wall at z = 0: the wall on both sides, and the shut doors `depth` metres further in. */
@@ -66,8 +155,15 @@ export function box(shape, [x0, x1], [y0, y1], [z0, z1], paint, { at = (...p) =>
   if (under) shape.quad(low[3], low[2], low[1], low[0], shape.shade(paint, y0, light * 0.5));
 }
 
+/** A low block of masonry under a pale cap, to stand on: w by d metres, and y high. */
+export function block(shape, w, d, y, { cap = 0.35, over = 0.14, top = shape.paints.trim } = {}) {
+  const { trim } = shape.paints;
+  sweep(shape, ring(rect(w, d)), [[-1, 0], [y - cap, 0], [y - cap, over, trim], [y, over, trim], [y, -Math.min(w, d) / 2, top]]);
+  shape.solidBox(0, 0, w + 2 * over, d + 2 * over, y);
+}
+
 /** A flat plate in space, `thick` metres deep: corners a, b, c, d counter-clockwise as seen from above. */
-function slab(shape, corners, thick, paint, edge = paint) {
+export function slab(shape, corners, thick, paint, edge = paint) {
   const [a, b, c, d] = corners;
   const between = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
   const width = Math.hypot(...b.map((v, i) => v - a[i]));
@@ -102,6 +198,30 @@ export function stairs(shape, width, y, n, { rise = 0.42, tread = 0.95 } = {}) {
   }
   rows.pop();
   panels(shape, { length: width }, lines, rows);
+}
+
+/**
+ * A long flight of n steps with a wall on its right. It climbs from the front up to height y at z = 0, ends in a landing
+ * `rest` metres long, and stands on masonry.
+ */
+export function flight(shape, width, y, n, { tread = 0.72, rest = 1.6 } = {}) {
+  const { trim } = shape.paints;
+  const rise = y / n;
+  stairs(shape, width, y, n, { rise, tread });
+  floor(shape, [[-width / 2, 0], [width / 2, 0], [width / 2, -rest], [-width / 2, -rest]], y);
+  shape.solidBox(0, -rest / 2, width, rest, y);
+
+  // Its open side: masonry up to a slanting line through the inner corners of the steps, and above it the ends of the steps.
+  const x = -width / 2;
+  const line = (h) => ((y - h) / rise - 1) * tread;
+  const side = (u, h, dent = 0) => (u - rest < line(h) ? [x + dent, h, u - rest] : [x, h, line(h)]);
+  wall(shape, { length: rest + line(0) }, side, -0.5, y - rise);
+  for (let i = 2; i <= n; i++) {
+    const [low, high, front, back] = [y - i * rise, y - (i - 1) * rise, (i - 1) * tread, (i - 2) * tread];
+    shape.tri([x, low, front], [x, high, front], [x, high, back], shape.shade(trim, high, 0.95));
+  }
+  shape.quad([x, y - rise, -rest], [x, y - rise, 0], [x, y, 0], [x, y, -rest], shape.shade(trim, y, 0.95));
+  wall(shape, { length: width }, (u, h, dent = 0) => [width / 2 - u, h, dent - rest], -0.5, y);
 }
 
 // Wall heads -------------------------------------------------------------------------------------------------
@@ -219,7 +339,11 @@ export function tower(shape, corners, {
   if (flag) flagpole(shape, top, ...flag);
   if (!solid) return;
   if (corners.length === 4) shape.solidBox(0, 0, (corners[1][0] + taper + foot) * 2, (corners[0][1] + taper + foot) * 2, top);
-  else shape.solidRound(0, 0, Math.hypot(...corners[0]) + taper + foot, top);
+  else {
+    const r = Math.hypot(...corners[0]) + taper;
+    shape.solidRound(0, 0, r, top);
+    if (foot) shape.solidRound(0, 0, r + foot, slope + 2); // people on the walls beside it only meet its shaft
+  }
 }
 
 /**
@@ -242,6 +366,7 @@ export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick =
   const turn = (Math.atan2(side.out[0], side.out[1]) * 180) / Math.PI;
   shape.place([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2], turn, () => {
     shape.solidBox(0, (foot - thick) / 2, side.length, thick + foot, height);
+    if (!roof) shape.solidBox(0, 0.45, side.length, 0.7, height + 2.5); // as high as the teeth, so nobody jumps out between them
   });
 }
 
@@ -257,6 +382,9 @@ function buttress(shape, side, u, width, section, paint = shape.paints.stone) {
     shape.quad(at(l, y0, -0.3), at(l, y0, out0), at(l, y1, out1), at(l, y1, -0.3), color);
     shape.quad(at(r, y0, out0), at(r, y0, -0.3), at(r, y1, -0.3), at(r, y1, out1), color);
   }
+  const [x, , z] = at(u, 0, 0);
+  const deep = section[0][1];
+  shape.place([x, 0, z], (Math.atan2(...side.out) * 180) / Math.PI, () => shape.solidBox(0, deep / 2, width, deep, section.at(-1)[0]));
 }
 
 // Houses -----------------------------------------------------------------------------------------------------

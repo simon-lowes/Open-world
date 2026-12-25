@@ -1,7 +1,7 @@
 // The shape of the valley: floor, river, lake, streams, paths, castle hills, the climbable peak and the
 // ring of cliffs. Everything here is worked out from the map in src/layout.js.
 
-import { BOUNDS, CASTLES, LAKE, LEDGE, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
+import { BOUNDS, CASTLES, inCastle, LAKE, LEDGE, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
 import { Grid, outlineDistance, smoothCurve, Track, toDistance } from './curves.js';
 import { clamp, fbm, lerp, noise, smooth, smoothMax } from './noise.js';
 
@@ -317,14 +317,17 @@ export function createValley() {
     return best;
   }
 
-  /** Distance from the edge of the nearest path, negative on it. */
+  const yards = CASTLES.filter((c) => c.yard).map((c) => ({ ...c, outline: c.yard.map(([right, front]) => inCastle(c, right, front)) }));
+
+  /** Distance from the edge of the nearest path or castle yard, negative on it. */
   function toTrail(x, z) {
     let best = Infinity;
     for (const t of trails) best = Math.min(best, t.track.nearest(x, z) - t.half);
+    for (const c of yards) if (Math.hypot(x - c.x, z - c.z) < c.radius) best = Math.min(best, outlineDistance(c.outline, x, z));
     return best;
   }
 
-  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim() };
+  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, yards, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim() };
 }
 
 /** The lake shore as a closed line, seen from a point in the middle of the lake. */
