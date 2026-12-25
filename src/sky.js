@@ -10,5 +10,5 @@ export function buildSky() {
   const birds = buildBirds();
   const object = new THREE.Group();
   object.add(buildDome(), buildClouds(), birds.mesh);
-  return { object, update: (dt, time) => birds.update(time) };
+  return { object, update: (dt, time, camera) => birds.update(time, camera.position) };
 }

@@ -35,17 +35,18 @@ vec2 wind( vec2 at ) {
 bool growPlant() {
   int corner = int( position.x );
   int level = int( position.y );
-  float standing = position.z;
+  bool onGround = position.z > 0.0;
   float far = distance( place.xyz, uEye );
 
   // Everything grows up out of nothing at the end of its reach.
   float size = place.w * ( 1.0 - smoothstep( 0.7 * look.z, look.z, far ) );
-  if ( standing > 0.5 ) {
+  if ( onGround ) {
+    size *= smoothstep( 0.7 * position.z, position.z, far );
+    if ( dot( place.xyz - uEye, uForward ) < -3.0 ) return false; // behind our back
+  } else {
     // Trees change to another level of detail by shrinking into it.
     float shown = smoothstep( 0.9 * uSwap[ level ], uSwap[ level ], far ) * ( 1.0 - smoothstep( 0.9 * uSwap[ level + 1 ], uSwap[ level + 1 ], far ) );
     size *= shown > 0.0 ? 0.75 + 0.25 * shown : 0.0;
-  } else if ( dot( place.xyz - uEye, uForward ) < -3.0 ) {
-    return false; // grass behind our back
   }
   if ( size <= 0.0 ) return false;
 
@@ -69,9 +70,9 @@ bool growPlant() {
   plantNormal = n;
   plantColor = paint.rgb * mix( vec3( 1.0 ), color, facing.w );
 
-  // The foot of a tree in a dense wood sees as little of the sky as the ground does.
-  float open = textureLod( uSunGround, ( place.xz - uSunBox.xy ) * uSunBox.zw, 0.0 ).g;
-  vPlant = vec2( standing, mix( open, 1.0, smoothstep( 1.0, 14.0, p.y ) ) );
+  // What stands low in a dense wood sees little of the sky, but more than the ground beneath it.
+  float open = sqrt( textureLod( uSunGround, ( place.xz - uSunBox.xy ) * uSunBox.zw, 0.0 ).g );
+  vPlant = vec2( onGround ? 0.0 : 1.0, mix( open, 1.0, smoothstep( 1.0, 14.0, p.y ) ) );
   return true;
 }
 `;
@@ -84,9 +85,11 @@ const FRAGMENT = {
   if ( vPlant.x > 0.5 && ! gl_FrontFacing ) normal = - normal;
   vec3 nonPerturbedNormal = normal;`,
   // Light bounces about between leaves and off the ground, so trees and rocks are never as dark in the shade as a wall.
+  // More of it comes from the sunny half of the sky, which keeps the facets apart, and boughs let it through.
   '#include <lights_fragment_end>': /* glsl */ `
   #include <lights_fragment_end>
-  reflectedLight.indirectDiffuse *= ( 1.0 + 0.9 * vPlant.x ) * vPlant.y;`,
+  float sunny = dot( normalize( vNormal ), ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz );
+  reflectedLight.indirectDiffuse *= ( 1.0 + ( 1.3 + 0.9 * sunny ) * vPlant.x ) * vPlant.y;`,
 };
 
 /** Make a built-in material draw plants. */
@@ -135,11 +138,11 @@ export function plantMaterials(shapes) {
 
 /**
  * The part of a mesh that is the same for every plant: the numbers of the corners to draw, at one level of detail.
- * `standing` is 1 for things that change their level with distance, and 0 for ground plants, which keep theirs.
+ * Trees and rocks change their level with distance. Ground plants keep theirs, and show `from` so many metres on.
  */
-export function corners(level, triangles, standing) {
+export function corners(level, triangles, from = 0) {
   const numbers = new Float32Array(triangles * 9);
-  for (let i = 0; i < triangles * 3; i++) numbers.set([i, level, standing], i * 3);
+  for (let i = 0; i < triangles * 3; i++) numbers.set([i, level, from], i * 3);
   return new THREE.BufferAttribute(numbers, 3);
 }
 

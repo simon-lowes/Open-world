@@ -23,15 +23,15 @@ export const wallWith = (openings) => (shape, at, { u0, u1, v0, v1, depth }) => 
 
 /** Closes a gateway: two heavy wooden leaves with iron straps, and the points of a raised portcullis above. */
 export function doors(shape, at, { u, u0, u1, v0, v1, depth }) {
-  const { wood, iron, dark } = shape.paints;
+  const { wood, iron } = shape.paints;
   const half = (u1 - u0) / 2;
   const across = [0.08, 0.2, 0.4, 0.6, 0.8, 1].map((t, i) => (i ? t * half : t));
   const lines = [...across.map((x) => u - x).reverse(), ...across.map((x) => u + x)];
   const rows = [0, 0.09, 0.14, 0.36, 0.41, 0.62, 0.67, 1].map((t) => v0 + t * (v1 - v0));
   for (let r = 0; r + 1 < rows.length; r++) {
     for (let i = 0; i + 1 < lines.length; i++) {
-      const paint = i === 5 ? dark : r % 2 ? iron : wood;
-      shape.quad(at(lines[i], rows[r], depth), at(lines[i + 1], rows[r], depth), at(lines[i + 1], rows[r + 1], depth), at(lines[i], rows[r + 1], depth), shape.shade(paint, 20));
+      const color = shape.shade(i === 5 || r % 2 ? iron : wood, 20); // the middle column is the gap between the leaves
+      shape.quad(at(lines[i], rows[r], depth), at(lines[i + 1], rows[r], depth), at(lines[i + 1], rows[r + 1], depth), at(lines[i], rows[r + 1], depth), color);
     }
   }
   const bar = (x, y, o) => at(x, y, -o);
@@ -40,6 +40,13 @@ export function doors(shape, at, { u, u0, u1, v0, v1, depth }) {
     box(shape, [x - 0.13, x + 0.13], [v1 - 2.9 + Math.abs(i) * 0.25, v1], [-1.5, -1.25], iron, { at: bar, under: true });
   }
   box(shape, [u0, u1], [v1 - 2.1, v1 - 1.8], [-1.55, -1.2], iron, { at: bar, under: true });
+}
+
+/** What stops people at a gateway in the wall at z = 0: the wall on both sides, and the shut doors `depth` metres further in. */
+export function solidGate(shape, { width, gap, depth, y1 }) {
+  const side = (width - gap) / 2;
+  for (const x of [-1, 1]) shape.solidBox((x * (gap + side)) / 2, -depth / 2, side, depth, y1);
+  shape.solidBox(0, -depth - 1, width, 2, y1);
 }
 
 // Small solids -----------------------------------------------------------------------------------------------
@@ -60,12 +67,12 @@ export function box(shape, [x0, x1], [y0, y1], [z0, z1], paint, { at = (...p) =>
 }
 
 /** A flat plate in space, `thick` metres deep: corners a, b, c, d counter-clockwise as seen from above. */
-export function slab(shape, corners, thick, paint, edge = paint) {
+function slab(shape, corners, thick, paint, edge = paint) {
   const [a, b, c, d] = corners;
   const between = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
   const width = Math.hypot(...b.map((v, i) => v - a[i]));
   const height = Math.hypot(...d.map((v, i) => v - a[i]));
-  const steps = courses(shape, Math.min(a[1], d[1]), height, 0.8);
+  const steps = courses(shape, Math.max(a[1], d[1]), height, 0.8);
   const lines = [0, ...steps.map(({ v }) => v / height)].map((t) => (u) => between(between(a, b, u / width), between(d, c, u / width), t));
   panels(shape, { length: width }, lines, steps.map(({ size }) => ({ paint, size, light: 1 })));
   const low = corners.map(([x, y, z]) => [x, y - thick, z]);
@@ -82,10 +89,25 @@ export function chimney(shape, w, d, y0, y1) {
   sweep(shape, ring(rect(w, d)), [[y0, 0], [y1 - 0.9, 0], [y1 - 0.9, 0.4, trim], [y1, 0.4, trim], [y1, -0.3, trim], [y1 - 0.5, -Math.min(w, d) / 2, dark]], { fine: 0.6 });
 }
 
+/** A flight of n steps that climbs from the front up to height y at z = 0. People can walk on it. */
+export function stairs(shape, width, y, n, { rise = 0.42, tread = 0.95 } = {}) {
+  const paint = shape.paints.trim;
+  const lines = [];
+  const rows = [];
+  for (let i = n; i > 0; i--) {
+    const [top, front, back] = [y - (i - 1) * rise, (i - 1) * tread, (i - 2) * tread];
+    lines.push((u) => [u - width / 2, top - rise, front], (u) => [u - width / 2, top, front]);
+    rows.push({ paint, size: 4.6, light: 0.88 }, { paint, size: 4.6, light: 1 });
+    if (i > 1) shape.solidBox(0, (front + back) / 2, width, tread, top);
+  }
+  rows.pop();
+  panels(shape, { length: width }, lines, rows);
+}
+
 // Wall heads -------------------------------------------------------------------------------------------------
 
 /** Cross-section of a battlemented wall head: a parapet standing out from the face, and down to the floor behind it. */
-export const parapet = (y, { out = 0.8, rise = 1.1, thick = 0.7 } = {}) => [[y - 0.5, 0], [y - 0.5, out], [y + rise, out], [y + rise, out - thick], [y, out - thick]];
+const parapet = (y, { out = 0.8, rise = 1.1, thick = 0.7 } = {}) => [[y - 0.5, 0], [y - 0.5, out], [y + rise, out], [y + rise, out - thick], [y, out - thick]];
 
 /** Cross-section of a string course, a ledge of pale stone that runs around a wall. */
 export const ledge = (y, out, paint) => [[y, out], [y, out + 0.45, paint], [y + 0.4, out + 0.45, paint], [y + 0.8, out, paint]];
@@ -143,9 +165,10 @@ function finial(shape, y, h) {
   sweep(shape, ring(corners), [[y, -r * 0.6], [y + h * 0.28, 0], [y + h * 0.45, -r * 0.65], [y + h, -r]], { paint: shape.paints.gold, fine: 0.1 });
 }
 
-/** A pole with a flag. */
-export function flagpole(shape, y, height, length = 5.5, width = 2.4) {
-  box(shape, [-0.14, 0.14], [y, y + height], [-0.14, 0.14], shape.paints.wood);
+/** A pole standing at height y, with a flag. */
+export function flagpole(shape, y, height, length, width) {
+  const half = length * 0.028;
+  box(shape, [-half, half], [y, y + height], [-half, half], shape.paints.wood);
   shape.flag([0, y + height - 0.2, 0], length, width, shape.paints.cloth.from);
 }
 
@@ -158,13 +181,13 @@ export function flagpole(shape, y, height, length = 5.5, width = 2.4) {
  *   taper     how much wider it is at the bottom than at the top
  *   ledges    heights of string courses
  *   head      'open' has battlements, 'capped' also a pointed roof inside them, 'eaves' a roof over the whole
- *             tower, and 'timber' a wooden gallery with a roof
+ *             tower, 'timber' a wooden gallery with a roof, and 'flat' only a rim of pale stone
  *   roof      height of that roof, with its `flare` and `tip`
- *   flag      height of a flagpole
+ *   flag      a flag on top: height of its pole, and its length and width
  */
 export function tower(shape, corners, {
   height, from, bracket: grows = 0, foot = 0.8, slope = 4, taper = 0.35, ledges = [], openings = [], head = 'open',
-  roof = 12, flare, tip, flag = 0, battle, paint, fine, solid = from === undefined,
+  roof = 12, flare, tip, flag, battle, paint, fine, solid = from === undefined,
 }) {
   const { floor, wood, trim } = shape.paints;
   const sides = ring(corners);
@@ -176,6 +199,7 @@ export function tower(shape, corners, {
   const section = [...base, [start, taper], ...ledges.flatMap((y) => ledge(y, out(y), trim))];
   if (head === 'open' || head === 'capped') section.push(...parapet(height, battle), [height, middle, floor]);
   else if (head === 'eaves') section.push([height, 0]);
+  else if (head === 'flat') section.push([height - 0.9, 0], [height - 0.9, 0.5, trim], [height, 0.5, trim], [height, middle, floor]);
   else section.push([height, 0], [height, 1.3, wood], [height + 2.7, 1.3, wood]);
   sweep(shape, sides, section, { paint, fine, openings });
 
@@ -191,34 +215,38 @@ export function tower(shape, corners, {
     for (const side of sides) for (const t of [0.25, 0.75]) bracket(shape, (x, y, o) => onSide(side, x, y, o), side.length * t, height, 1.2, wood);
     spire(shape, wide, height + 2.4, roof, { flare, tip });
   }
-  if (flag) flagpole(shape, height, flag);
+  const top = head === 'open' || head === 'flat' ? height : height + roof;
+  if (flag) flagpole(shape, top, ...flag);
   if (!solid) return;
-  const top = height + (head === 'open' ? 2.5 : roof);
   if (corners.length === 4) shape.solidBox(0, 0, (corners[1][0] + taper + foot) * 2, (corners[0][1] + taper + foot) * 2, top);
   else shape.solidRound(0, 0, Math.hypot(...corners[0]) + taper + foot, top);
 }
 
-/** A curtain wall from a to b with a walk along its top. Its ends are open, so let them run into towers. */
-export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick = 3, foot = 0.8, slope = 4, ledges = [], openings, piers = 0, battle }) {
+/**
+ * A curtain wall from a to b with a walk along its top, behind battlements or under a lean-to roof that rises by
+ * `roof` metres. Its ends are open, so let them run into towers.
+ */
+export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick = 3, foot = 0.8, slope = 4, ledges = [], openings, piers = 0, battle, roof, solid = from === undefined }) {
   const { trim, floor } = shape.paints;
   const side = run(a, b);
   const base = from !== undefined ? [[from, 0]] : foot ? [[-shape.deep, (foot * (slope + shape.deep)) / slope], [slope, 0]] : [[-shape.deep, 0]];
-  sweep(shape, [side], [
-    ...base, ...ledges.flatMap((y) => ledge(y, 0, trim)), ...parapet(height, battle), [height, -thick, floor], [inside, -thick],
-  ], { openings });
-  battlements(shape, [side], height, battle);
-  if (from !== undefined) return;
+  const head = roof
+    ? [[height, 0], [height, 0.8, trim], [height + 0.4, 0.8, trim], [height + 0.4 + roof, -thick, shape.paints.roof]]
+    : [...parapet(height, battle), [height, -thick, floor]];
+  sweep(shape, [side], [...base, ...ledges.flatMap((y) => ledge(y, 0, trim)), ...head, [inside, -thick]], { openings });
+  if (!roof) battlements(shape, [side], height, battle);
   for (let i = 0; i < piers; i++) {
     buttress(shape, side, (side.length * (i + 1)) / (piers + 1), 2.4, [[-shape.deep, 2.4], [height * 0.3, 2.2], [height * 0.42, 1.3], [height * 0.6, 1.2], [height * 0.76, 0]]);
   }
+  if (!solid) return;
   const turn = (Math.atan2(side.out[0], side.out[1]) * 180) / Math.PI;
   shape.place([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2], turn, () => {
-    shape.solidBox(0, (foot - thick) / 2, side.length, thick + foot, height + 2.5);
+    shape.solidBox(0, (foot - thick) / 2, side.length, thick + foot, height);
   });
 }
 
 /** A buttress u metres along a side. Its section is a path of [y, out] points from the foot to the wall. */
-export function buttress(shape, side, u, width, section, paint = shape.paints.stone) {
+function buttress(shape, side, u, width, section, paint = shape.paints.stone) {
   const at = (x, y, out) => onSide(side, x, y, out);
   const [l, r] = [u - width / 2, u + width / 2];
   const [a, b] = [at(l, 0, 0), at(r, 0, 0)];
@@ -259,7 +287,7 @@ export function hall(shape, w, d, { eaves, ridge, from = -1, openings = [], step
   for (let i = 0; i < steps; i++) {
     const [x0, x1] = [(w / 2) * (1 - (i + 1) / steps), (w / 2) * (1 - i / steps)];
     const y1 = eaves + ((ridge - eaves) * (i + 1)) / steps + 0.9;
-    const y = [y1 - (ridge - eaves) / steps - 1.6, y1];
+    const y = [Math.max(eaves, y1 - (ridge - eaves) / steps - 1.6), y1];
     for (const z of [[d / 2 - 0.7, d / 2 + 0.45], [-d / 2 - 0.45, 0.7 - d / 2]]) {
       box(shape, [x0, x1], y, z, trim, { under: true });
       box(shape, [-x1, -x0], y, z, trim, { under: true });
@@ -272,7 +300,7 @@ export function hall(shape, w, d, { eaves, ridge, from = -1, openings = [], step
 
 /** A long banner hanging from a rod at y = 0, in front of a wall that lies at z = 0. */
 export function banner(shape, w, h) {
-  const { cloth, gold, wood } = shape.paints;
+  const { cloth, badge, wood } = shape.paints;
   const down = [0, -0.5, -h * 0.2, -h * 0.2 - w * 0.42, -h * 0.2 - w * 0.84, -h];
   const at = (i, j) => [(i / 4 - 0.5) * w, down[j] + (j === 5 ? Math.min(i, 4 - i) * w * 0.24 : 0), i % 2 ? 0.8 : 0.55];
   box(shape, [-w / 2 - 0.4, w / 2 + 0.4], [-0.1, 0.15], [0.5, 0.92], wood, { under: true });
@@ -281,9 +309,9 @@ export function banner(shape, w, h) {
     for (let j = 0; j < 5; j++) {
       const [a, b, c, d] = [at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)];
       const [lower, upper] = (i + j) % 2 ? [[a, b, c], [a, c, d]] : [[d, a, b], [d, b, c]];
-      const badge = i === 1 || i === 2; // four half-gold cells make a diamond
-      shape.tri(...lower, shape.shade(j === 0 || (badge && j === 2) ? gold : cloth, 20, light));
-      shape.tri(...upper, shape.shade(j === 0 || (badge && j === 3) ? gold : cloth, 20, light));
+      const middle = i === 1 || i === 2; // four half-coloured cells make a diamond
+      shape.tri(...lower, shape.shade(j === 0 || (middle && j === 2) ? badge : cloth, 20, light));
+      shape.tri(...upper, shape.shade(j === 0 || (middle && j === 3) ? badge : cloth, 20, light));
     }
     shape.quad(at(i + 1, 5), at(i, 5), at(i, 0), at(i + 1, 0), shape.shade(cloth, 20, 0.7));
   }

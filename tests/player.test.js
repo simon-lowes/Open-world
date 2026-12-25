@@ -301,6 +301,42 @@ describe('in water', () => {
     assert.ok(Math.hypot(p.x - x, p.z - z) > 0.5, 'can walk on');
   });
 
+  each('climbs out onto a rock, even if a low shore lies far behind it', (rate) => {
+    // A rock with steep sides in a wide lake, and a wall along a part of its edge.
+    const rock = (x, z) => 6 - 3 * Math.max(0, Math.hypot(x, z) - 12);
+    const shore = (x, z) => (Math.hypot(x, z) - 90) * 0.466;
+    const heightAt = (x, z) => Math.max(-6, Math.min(6, Math.max(rock(x, z), shore(x, z))));
+    const world = makeWorld(heightAt, { waterAt: () => -0.1, colliders: [box(0, 11, 6, 0.5, 12)] });
+    for (const [x, z, yaw] of [[17, 0, 0], [0, 17.5, 1], [-14, -11, 4]]) {
+      const p = Object.assign(createPlayer(world, { x: 0, z: 0 }), { x, z, y: 5, yaw, vx: 3, grounded: false });
+      let last = p.y;
+      play(world, p, keys(), 9, rate, () => {
+        assert.ok(p.y - last < 0.6, `lifted ${p.y - last} m at once`);
+        last = p.y;
+      });
+      assert.ok(p.grounded && p.y === 6 && p.speed === 0, `at ${p.x}, ${p.y}, ${p.z}`);
+      assert.ok(Math.hypot(p.x, p.z) > 9, 'went through the wall');
+    }
+  });
+
+  each('climbs out of a pool with upright sides', (rate) => {
+    const world = makeWorld((x, z) => (Math.abs(x) < 5 && Math.abs(z) < 5 ? -3 : 1.5), { waterAt: (x, z) => (Math.abs(x) < 5 && Math.abs(z) < 5 ? 0 : -Infinity) });
+    const p = Object.assign(createPlayer(world, { x: 0, z: 9 }), { x: 1, z: 2, y: 4, grounded: false });
+    play(world, p, keys(), 6, rate);
+    assert.ok(p.grounded && p.y === 1.5, `at ${p.x}, ${p.y}, ${p.z}`);
+  });
+
+  each('does not strand anyone on a shoal with deep water around it', (rate) => {
+    const shoal = (x, z) => -0.7 - 0.5 * Math.max(0, Math.hypot(x, z) - 3);
+    const world = { ...pond, heightAt: (x, z) => Math.max(pond.heightAt(x, z), shoal(x, z)) };
+    const p = Object.assign(createPlayer(world, { x: 0, z: 30 }), { x: 5, z: 0, y: 3, grounded: false });
+    play(world, p, keys(), 8, rate);
+    assert.ok(Math.hypot(p.x, p.z) > 16, `brought to ${p.x}, ${p.z}`);
+    Object.assign(p, { x: 0, z: 0, y: -0.7 });
+    play(world, p, keys({ forward: 1, jump: true }), 10, rate);
+    assert.ok(Math.hypot(p.x, p.z) > 16, `got no further than ${p.x}, ${p.z}`);
+  });
+
   each('is not deep under a bridge', (rate) => {
     const world = { ...pond, collidersNear: () => [box(0, 0, 1.5, 30, 0.3, { y0: 0 })] };
     const p = createPlayer(world, { x: 0, z: 33 });

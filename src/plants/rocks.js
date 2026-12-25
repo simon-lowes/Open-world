@@ -40,7 +40,8 @@ function rock(seed, level) {
   cut(0, -1e6, 0.6);
   for (let i = 0; i < 4; i++) cut(((i + (rand() - 0.5) * 0.5) / 4) * Math.PI * 2, 0.02 + rand() * 0.5, i % 2 ? 0.5 + rand() * 0.16 : 0.74 + rand() * 0.2);
   for (let i = 0; i < 13; i++) cut(i * 2.4 + rand(), i < 4 ? rand() * 0.8 : rand() * 2, 0.66 + rand() * 0.24);
-  const faces = cutStone(planes.slice(0, [19, 11, 6][level]));
+  for (let i = 0; i < 16; i++) cut(i * 2.4 + rand(), rand() * 1.6, 0.74 + rand() * 0.12);
+  const faces = cutStone(planes.slice(0, [35, 11, 6][level]));
 
   const all = faces.flat();
   const wide = Math.max(...all.map((p) => Math.hypot(p[0], p[2])));
@@ -56,11 +57,16 @@ function rock(seed, level) {
     const along = cross(n, across);
     const angle = (p) => Math.atan2(dot(add(p, centre, -1), along), dot(add(p, centre, -1), across));
     const rim = face.sort((p, q) => angle(p) - angle(q)).map(place);
-    const tone = 0.86 + rand() * 0.24;
+    const tone = 0.84 + rand() * 0.26;
     const mossy = n[1] > 0.55 && (f === 0 ? rand() < 0.25 : rand() < 0.6);
-    for (let i = 1; i + 1 < rim.length; i++) {
-      shape.facet(rim[0], rim[i], rim[i + 1], n, mossy ? moss.map((v) => v * tone) : [tone, tone, tone], { leaf: mossy ? 0 : 1 });
+    const paint = (light) => (mossy ? moss : [1, 1, 1]).map((v) => v * light);
+    // Up close, the six big faces are not quite flat: a point somewhere on them stands out a little.
+    if (level === 0 && f < 6) {
+      const hub = place(add(add(centre, add(face[0], centre, -1), rand() * 0.5), n, 0.03 + rand() * 0.05));
+      rim.forEach((p, i) => shape.facet(hub, p, rim[(i + 1) % rim.length], n, paint(tone * (0.9 + rand() * 0.2)), { leaf: mossy ? 0 : 1 }));
+      return;
     }
+    for (let i = 1; i + 1 < rim.length; i++) shape.facet(rim[0], rim[i], rim[i + 1], n, paint(tone), { leaf: mossy ? 0 : 1 });
   });
   return shape;
 }

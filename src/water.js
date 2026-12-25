@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { airUniforms } from './air.js';
 import { buildFalls } from './water/falls.js';
 import { bakeMirror } from './water/mirror.js';
+import { createPortrait } from './water/portrait.js';
 import { fallFragment, fallVertex, surfaceFragment, surfaceVertex } from './water/shaders.js';
 import { buildSurface } from './water/surface.js';
 
@@ -12,23 +13,25 @@ export function buildWater(world) {
   const object = new THREE.Group();
   object.name = 'water';
 
-  const { outline } = world.water.lakes[0];
+  const { level, outline } = world.water.lakes[0];
   const middle = [0, 1].map((c) => outline.reduce((sum, p) => sum + p[c], 0) / outline.length);
   const mirror = bakeMirror(world, middle);
   const picture = new THREE.DataTexture(Uint16Array.from(mirror.data, THREE.DataUtils.toHalfFloat), mirror.size, mirror.size, THREE.RGBAFormat, THREE.HalfFloatType);
   picture.magFilter = picture.minFilter = THREE.LinearFilter;
   picture.needsUpdate = true;
+  const portrait = createPortrait(world.castles?.find((c) => c.id === 'lake'), level);
 
   const surface = new THREE.Mesh(
     geometry(buildSurface(world), { position: 3, flow: 4, water: 4, layer: 1 }),
     new THREE.ShaderMaterial({
-      uniforms: { ...airUniforms, uMirror: { value: picture }, uMirrorCentre: { value: new THREE.Vector2(...mirror.centre) } },
+      uniforms: { ...airUniforms, ...portrait.uniforms, uMirror: { value: picture }, uMirrorCentre: { value: new THREE.Vector2(...mirror.centre) } },
       vertexShader: surfaceVertex,
       fragmentShader: surfaceFragment,
       transparent: true,
     }),
   );
   surface.name = 'surface';
+  surface.onBeforeRender = (renderer, scene, camera) => portrait.draw(renderer, camera.position);
   object.add(surface);
 
   const falls = new THREE.Mesh(

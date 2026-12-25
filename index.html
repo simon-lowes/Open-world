@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Open World</title>
+<meta name="claude:search" content="Open World is a first-person game that runs in the web browser. You stand on a high ledge above a wide valley with streams, a river, a lake, woods and three castles, and you can walk anywhere in it. It needs a computer with a keyboard and a mouse.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/style.css">
+<script type="module" src="./src/main.js" onerror="document.body.dataset.state = 'failed'"></script>
+</head>
+
+<!-- One of these screens shows at a time: the one that data-state names. src/ui.js switches between them. -->
+<body data-state="loading">
+<canvas></canvas>
+
+<main>
+  <section class="screen loading">
+    <div class="bar" role="progressbar" aria-label="Loading"><div></div></div>
+    <p>Loading</p>
+    <noscript><p>This game needs JavaScript.</p></noscript>
+  </section>
+
+  <section class="screen ready">
+    <h1>Open World</h1>
+    <button type="button">Click to walk</button>
+    <p class="touch-only">Walking needs a computer with a keyboard.</p>
+    <dl class="keys mouse-only">
+      <div><dt>W A S D or arrows</dt><dd>Move</dd></div>
+      <div><dt>Mouse</dt><dd>Look around</dd></div>
+      <div><dt>Shift</dt><dd>Sprint</dd></div>
+      <div><dt>Space</dt><dd>Jump</dd></div>
+      <div><dt>C</dt><dd>Walk slowly</dd></div>
+      <div><dt>Esc</dt><dd>Pause</dd></div>
+    </dl>
+  </section>
+
+  <section class="screen playing">
+    <div class="dot"></div>
+    <p class="hint when-held mouse-only">W A S D to move, Shift to sprint, Space to jump, Esc to pause</p>
+    <p class="hint when-dragging mouse-only">Drag to look around, W A S D to move, Shift to sprint, Esc to pause</p>
+    <p class="hint touch-only">Drag to look around, tap to pause</p>
+  </section>
+
+  <section class="screen paused" aria-label="Paused">
+    <button type="button" class="continue">Continue</button>
+    <h2 id="go-to">Go to</h2>
+    <ul class="places" aria-labelledby="go-to"></ul>
+    <div class="mouse-only">
+      <h2><label for="sensitivity">Mouse sensitivity</label></h2>
+      <input type="range" id="sensitivity" min="0.2" max="3" step="0.1" value="1">
+    </div>
+  </section>
+
+  <section class="screen failed" role="alert">
+    <p>The game could not be loaded. Reloading the page may help.</p>
+  </section>
+
+  <p class="message" role="status"></p>
+  <p class="stats"></p>
+</main>
+</body>
+</html>

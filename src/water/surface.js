@@ -3,7 +3,8 @@
 // Every corner carries what the shader needs:
 //   position  x, y, z
 //   flow      place in the ripple pattern (along, across), then the downstream direction (x, z), zero on the lake
-//   water     depth, how far ripples are stretched along the flow, white water 0 to 1, fade 0 to 1
+//   water     depth, how far ripples are stretched along the flow, how white it is (1 in rapids, more below a fall),
+//             and how solid, from 0 to 1
 //   layer     where two surfaces overlap, the higher layer is the one you see
 
 /** Speed in m/s at which the ripple pattern moves. Where the water is faster the pattern is stretched to match. */
@@ -91,7 +92,7 @@ function room(points, p, nx, nz) {
     const towards = dx * nx + dz * nz;
     if (towards > 1e-6) least = Math.min(least, (dx * dx + dz * dz) / (2 * towards));
   }
-  return least * 0.95;
+  return least * 0.97;
 }
 
 /** Between 0 and 1, one wet and the other dry, find where the ground meets the water. */
@@ -106,14 +107,21 @@ function shoreBetween(depthAt) {
   return (lo + hi) / 2;
 }
 
-function addChannel(sheet, { points, layer, heightAt, levelBelow, meets, belowFall }) {
+/** A channel that does not come out of other water starts in a round pool, so its surface begins a little further up. */
+function pool([p, q]) {
+  const l = Math.hypot(q.x - p.x, q.z - p.z);
+  return [1.15, 0.8, 0.4].map((k) => ({ ...p, x: p.x - ((q.x - p.x) / l) * p.half * k, z: p.z - ((q.z - p.z) / l) * p.half * k }));
+}
+
+function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, belowFall }) {
+  const points = levelBelow(line[0].x, line[0].z) > -Infinity ? line : [...pool(line), ...line];
   const n = points.length;
   const at = (i) => clamp(i, 0, n - 1);
   const between = (i, j) => Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
 
-  // Never lower than the water it joins, and never rising on the way down.
+  // Never hanging in the air above its bed, never lower than the water it joins, and never rising on the way down.
   const joined = points.map((p) => levelBelow(p.x, p.z));
-  const y = points.map((p, i) => Math.max(p.y, joined[i] + 0.02));
+  const y = points.map((p, i) => Math.max(Math.min(p.y, heightAt(p.x, p.z) + 1.5 * p.depth), joined[i] + 0.02));
   for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1]);
 
   // Where a channel runs into other water, or out of it, it fades over the stretch they share.
@@ -130,7 +138,7 @@ function addChannel(sheet, { points, layer, heightAt, levelBelow, meets, belowFa
     const dir = [(down.x - up.x) / l, (down.z - up.z) / l];
     const slope = Math.max(0, (y[at(i - 3)] - y[at(i + 3)]) / between(at(i - 3), at(i + 3)));
     const stretch = clamp(0.35 + 5.5 * Math.sqrt(slope), 0.5, 2.6);
-    const white = Math.max(smooth(0.012, 0.1, slope), belowFall ? 1 - smooth(8, 34, between(i, 0)) : 0);
+    const white = Math.max(smooth(0.012, 0.1, slope), belowFall ? 2.4 * (1 - smooth(0, 36, Math.hypot(p.x - line[0].x, p.z - line[0].z))) : 0);
     const fade = fadeIn(i) * fadeOut(i);
     if (i) along += between(i, i - 1) / stretch;
 
@@ -139,8 +147,7 @@ function addChannel(sheet, { points, layer, heightAt, levelBelow, meets, belowFa
       const [nx, nz] = [-dir[1] * side, dir[0] * side];
       const depthAt = (w) => y[i] - heightAt(p.x + nx * w, p.z + nz * w);
       const reach = room(points, p, nx, nz);
-      const put = (wanted, fade) => {
-        const w = Math.min(wanted, reach);
+      const put = (w, fade) => {
         const [x, z] = [p.x + nx * w, p.z + nz * w];
         let depth = Math.min(depthAt(w), p.depth * 1.3);
         if (depth < NO_SHORE && meets(x, z)) depth = NO_SHORE;
@@ -155,8 +162,8 @@ function addChannel(sheet, { points, layer, heightAt, levelBelow, meets, belowFa
       let hidden = edge + 0.6;
       while (hidden < edge + UNDER_BANK && (open || depthAt(hidden + 0.4) < -0.05)) hidden += 0.4;
 
-      const half = ACROSS.slice(side < 0 ? 0 : 1).map((f) => put(f * edge, fade));
-      half.push(put(hidden, open ? 0 : fade));
+      const half = ACROSS.slice(side < 0 ? 0 : 1).map((f) => put(f * Math.min(edge, reach * 0.85), fade));
+      half.push(put(Math.min(hidden, reach), open ? 0 : fade));
       row.push(...(side < 0 ? half.reverse() : half));
     }
     if (before) {
@@ -182,6 +189,7 @@ function addLake(sheet, { level, outline }, heightAt, meets) {
     }
   }
   const wet = spots.map((s) => s.depth > 0);
+  spots.forEach((s, k) => (s.near = [0, 1, -1, nx, -nx].some((step) => spots[k + step]?.within))); // in the lake, or one step from it
   spots.forEach((s, k) => {
     let least = 0.5;
     let move = null;
@@ -202,7 +210,7 @@ function addLake(sheet, { level, outline }, heightAt, meets) {
     return s.id;
   };
   const triangle = (a, b, c) => {
-    if (Math.max(a.depth, b.depth, c.depth) >= 0 && (a.within || b.within || c.within)) sheet.index.push(use(a), use(b), use(c));
+    if (Math.max(a.depth, b.depth, c.depth) >= 0 && (a.near || b.near || c.near)) sheet.index.push(use(a), use(b), use(c));
   };
   for (let j = 0; j + 1 < nz; j++) {
     for (let i = 0; i + 1 < nx; i++) {

@@ -9,10 +9,11 @@ import { NEAR_SHADOW, SUN_DIR } from './config.js';
 import { CARPETS, createCarpet } from './plants/cover.js';
 import { corners, plantMaterials, plantMesh } from './plants/material.js';
 import { rockShapes } from './plants/rocks.js';
-import { mix, NUMBERS_PER_TRIANGLE } from './plants/shape.js';
+import { NUMBERS_PER_TRIANGLE } from './plants/shape.js';
 import { arrange, heightOf, NUMBERS_PER_PLANT } from './plants/standing.js';
 import { treeShapes } from './plants/trees.js';
 import { undergrowthShapes } from './plants/undergrowth.js';
+import { lerp } from './world/noise.js';
 
 const MOST_NEAR = 4096; // trees and rocks drawn in full at the same time
 const STEP = 4; // metres walked before they are picked again
@@ -24,7 +25,7 @@ const JUMP = 20; // metres in one frame that no walker can do
 const SHADOW = [-SUN_DIR[0] / SUN_DIR[1] / 2, -SUN_DIR[2] / SUN_DIR[1] / 2];
 
 /** Enough corners for the biggest of these shapes at one level of detail. */
-const cornersFor = (shapes, level, standing) => corners(level, Math.max(...shapes.map((s) => s[level].length)) / NUMBERS_PER_TRIANGLE, standing);
+const cornersFor = (shapes, level, from) => corners(level, Math.max(...shapes.map((s) => s[level].length)) / NUMBERS_PER_TRIANGLE, from);
 
 export function buildPlants(world) {
   const object = new THREE.Group();
@@ -40,7 +41,7 @@ export function buildPlants(world) {
   const all = new THREE.InstancedInterleavedBuffer(data, NUMBERS_PER_PLANT);
   const stretches = [cells, regions].flatMap((list, i) => {
     const level = i + 1;
-    const corner = cornersFor(standing, level, 1);
+    const corner = cornersFor(standing, level);
     return list.map(({ from, to, x, y, z, radius, tall }) => {
       const mesh = plantMesh(all, from, to - from, corner, solid);
       const centre = new THREE.Vector3(x, y + tall / 2, z);
@@ -53,7 +54,7 @@ export function buildPlants(world) {
   // The full versions.
   const picked = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST_NEAR * NUMBERS_PER_PLANT), NUMBERS_PER_PLANT);
   picked.setUsage(THREE.DynamicDrawUsage);
-  const near = plantMesh(picked, 0, 0, cornersFor(standing, 0, 1), solid);
+  const near = plantMesh(picked, 0, 0, cornersFor(standing, 0), solid);
   near.frustumCulled = false;
   near.castShadow = near.receiveShadow = true;
   near.customDepthMaterial = shadow;
@@ -110,13 +111,13 @@ export function buildPlants(world) {
       mesh.geometry.dispose();
     }
     carpets = CARPETS.map((options) => {
-      const carpet = createCarpet(world, { ...options, each: Math.round(options.each * thickness) }, standing.length, (start, count) => {
+      const carpet = createCarpet(world, { ...options, density: options.density * thickness }, standing.length, (start, count) => {
         buffer.addUpdateRange(start, count);
         buffer.needsUpdate = true;
       });
       const buffer = new THREE.InstancedInterleavedBuffer(carpet.numbers, NUMBERS_PER_PLANT);
       buffer.setUsage(THREE.DynamicDrawUsage);
-      const mesh = plantMesh(buffer, 0, carpet.count, cornersFor(undergrowth, options.level, 0), solid);
+      const mesh = plantMesh(buffer, 0, carpet.count, cornersFor(undergrowth, options.level, options.from), solid);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       object.add(mesh);
@@ -130,10 +131,10 @@ export function buildPlants(world) {
   function setDetail(level) {
     if (level === detail) return;
     detail = level;
-    swap[1] = mix(70, 130, level);
-    swap[2] = mix(350, 700, level);
+    swap[1] = lerp(70, 130, level);
+    swap[2] = lerp(350, 700, level);
     pickedAt.x = Infinity;
-    layCarpets(mix(0.4, 1, level));
+    layCarpets(lerp(0.4, 1, level));
   }
   setDetail(1);
 

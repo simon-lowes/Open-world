@@ -5,11 +5,8 @@
 //   normal x, y, z, leaf                leaf is 1 where the plant's own colour applies and 0 where the colour is fixed
 //   colour r, g, b, 0                   in linear light
 
-import Delaunator from '../../vendor/delaunator/delaunator.js';
-
 export const NUMBERS_PER_TRIANGLE = 20;
 
-export const mix = (a, b, t) => a + (b - a) * t;
 export const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -65,56 +62,62 @@ export class Shape {
   }
 }
 
-/** Join directions, given as unit vectors, into a closed skin of triangles: [[i, j, k]]. The first must point straight down. */
-function wrap(directions) {
-  // Seen from its lowest point a ball unrolls onto a plane, where joining neighbours is a solved problem.
-  const flat = directions.slice(1).flatMap(([x, y, z]) => [x / (1 + y), z / (1 + y)]);
-  const { triangles: t, hull } = new Delaunator(Float64Array.from(flat));
+/** The skin around a set of points that all lie on it: every triangle with all other points on one side. */
+function skin(points) {
   const triangles = [];
-  for (let i = 0; i < t.length; i += 3) triangles.push([t[i] + 1, t[i + 1] + 1, t[i + 2] + 1]);
-  hull.forEach((a, i) => triangles.push([0, a + 1, hull[(i + 1) % hull.length] + 1]));
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      for (let k = j + 1; k < points.length; k++) {
+        const n = cross(add(points[j], points[i], -1), add(points[k], points[i], -1));
+        const level = dot(n, points[i]);
+        const above = points.filter((p, q) => q !== i && q !== j && q !== k && dot(n, p) > level).length;
+        if (above === 0 || above === points.length - 3) triangles.push([i, j, k]);
+      }
+    }
+  }
   return triangles;
 }
 
-/** A ball made of `count` points, spread evenly but not in rows. n points give 2n - 4 triangles. */
-export function ball(count, rand) {
-  const directions = [[0, -1, 0]];
-  for (let i = 1; i < count; i++) {
-    const y = 1 - (2 * (i - 0.5 + (rand() - 0.5) * 0.35)) / count;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.399963 + ((rand() - 0.5) * 1.4) / Math.sqrt(count * Math.max(0.1, r * r));
-    directions.push([Math.cos(a) * r, y, Math.sin(a) * r]);
-  }
-  return { directions, triangles: wrap(directions) };
-}
-
-/**
- * A coarser ball: an icosahedron. Of its 20 triangles it leaves out so many as `drop` says, those that look away
- * from `axis` first. `tumble` turns it, from 0 for a corner exactly on top to 1 for any way up.
- */
-export function die(drop, axis, tumble, rand) {
-  const upright = [[0, -1, 0]];
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    upright.push([Math.cos(a) * 0.894, i % 2 ? 0.447 : -0.447, Math.sin(a) * 0.894]);
-  }
-  upright.push([0, 1, 0]);
-  const up = unit([(rand() - 0.5) * tumble, 0.5 - rand() * tumble, (rand() - 0.5) * tumble]);
+/** Turn points about the middle, so that what was up looks in a random direction. */
+function tumble(points, rand) {
+  const up = unit([rand() - 0.5, rand() - 0.5, rand() - 0.5]);
   const side = unit(cross(up, [0.31, 0.2, 0.93]));
   const front = cross(side, up);
-  const directions = upright.map(([x, y, z]) => add(add(side.map((v) => v * x), up, y), front, z));
-  const facing = (t) => dot(axis, middle(t.map((i) => directions[i])));
-  return { directions, triangles: wrap(upright).sort((a, b) => facing(a) - facing(b)).slice(drop) };
+  return points.map(([x, y, z]) => middle([side, up, front].map((v, i) => v.map((c) => c * 3 * [x, y, z][i]))));
 }
 
-/** The coarsest ball: a square above a wider square, ten triangles in all, open underneath. */
-export function gem(rand) {
-  const turn = rand() * Math.PI * 2;
-  const directions = Array.from({ length: 8 }, (_, i) => {
-    const a = turn + ((i >> 1) + (i & 1) / 2 + (rand() - 0.5) * 0.3) * (Math.PI / 2);
-    const [r, y] = i & 1 ? [0.66, i & 2 ? 0.95 : 0.66] : [1, -0.4];
+/** A ring of `count` points, not quite even. */
+const ring = (count, radius, y, turn, rand) =>
+  Array.from({ length: count }, (_, i) => {
+    const a = turn + ((i + (rand() - 0.5) * 0.3) / count) * Math.PI * 2;
+    return [Math.cos(a) * radius, y, Math.sin(a) * radius];
+  });
+
+/** A ball with `count` corners, spread evenly but not in rows. n corners give 2n - 4 triangles. */
+export function ball(count, rand) {
+  const points = Array.from({ length: count }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5 + (rand() - 0.5) * 0.35)) / count;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.399963 + ((rand() - 0.5) * 1.4) / Math.sqrt(count * Math.max(0.1, r * r));
     return [Math.cos(a) * r, y, Math.sin(a) * r];
   });
-  const sides = directions.map((_, i) => [i, (i + 1) % 8, (i + 2) % 8]);
-  return { directions, triangles: [...sides, [1, 3, 7], [3, 5, 7]] };
+  const directions = tumble(points, rand);
+  return { directions, triangles: skin(directions) };
+}
+
+/** The upper side of a coarse ball: an icosahedron without those `drop` triangles that look away from `axis` most. */
+export function dome(drop, axis, rand) {
+  const wide = 2 / Math.sqrt(5);
+  const points = [[0, -1, 0], [0, 1, 0]];
+  for (let i = 0; i < 10; i++) points.push([Math.cos((i * Math.PI) / 5) * wide, i % 2 ? wide / 2 : -wide / 2, Math.sin((i * Math.PI) / 5) * wide]);
+  const directions = tumble(points, rand);
+  const facing = (t) => dot(axis, middle(t.map((i) => directions[i])));
+  return { directions, triangles: skin(directions).sort((a, b) => facing(a) - facing(b)).slice(drop) };
+}
+
+/** The coarsest crown, eleven triangles: narrow and flat underneath, widest halfway up, with a short ridge on top. */
+export function bud(rand) {
+  const turn = rand() * Math.PI * 2;
+  const directions = [...ring(3, 0.72, -0.72, turn, rand), ...ring(3, 1, 0, turn + Math.PI / 3, rand), ...ring(2, 0.5, 0.82, turn + rand(), rand)];
+  return { directions, triangles: skin(directions).filter((t) => t.some((i) => i > 2)) };
 }

@@ -13,20 +13,15 @@ export function buildCastle(site) {
   const shape = new Shape(site, style);
   draw(shape);
 
-  const p = shape.points;
-  const positions = new Float32Array(p);
-  const normals = new Float32Array(p.length);
-  const colors = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i += 9) {
-    const [ux, uy, uz] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
-    const [vx, vy, vz] = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
-    const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const length = Math.hypot(...normal);
-    for (let k = 0; k < 9; k++) {
-      normals[i + k] = normal[k % 3] / length;
-      colors[i + k] = shape.colors[i / 9][k % 3];
-    }
-  }
-  const [x, y, z] = shape.toWorld([0, 0, style.gate + 6]);
-  return { id: site.id, site, positions, normals, colors, colliders: shape.colliders, flags: shape.flags, gate: { x, y, z } };
+  const [x, y, z] = shape.toWorld([0, style.gate.y, style.gate.z + 6]);
+  return {
+    id: site.id,
+    site,
+    positions: new Float32Array(shape.positions),
+    normals: new Float32Array(shape.normals),
+    colors: new Float32Array(shape.colors),
+    colliders: shape.colliders,
+    flags: shape.flags,
+    gate: { x, y, z },
+  };
 }

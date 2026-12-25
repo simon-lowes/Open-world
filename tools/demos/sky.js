@@ -3,12 +3,12 @@
 
 import { CASTLES, MOUNTAINS } from '../../src/layout.js';
 import { buildSky } from '../../src/sky.js';
-import { seeded } from '../../src/sky/cloudshape.js';
+import { random } from '../../src/world/noise.js';
 
 export function demo({ THREE, scene, camera, withAir }) {
   const solid = (color) => withAir(new THREE.MeshLambertMaterial({ color, flatShading: true }));
   const rock = solid(0x66705c);
-  const rand = seeded(4);
+  const rand = random(4);
   for (const [x, z, height, radius] of MOUNTAINS) {
     const cone = new THREE.ConeGeometry(radius, height, 13, 7);
     const p = cone.attributes.position;

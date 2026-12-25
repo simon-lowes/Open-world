@@ -46,6 +46,9 @@ export const surfaceFragment = /* glsl */ `
 ${LIGHT}
 uniform sampler2D uMirror;
 uniform vec2 uMirrorCentre;
+uniform sampler2D uCastle;
+uniform mat4 uCastleView;
+uniform vec2 uCastleAt;
 varying vec3 vPos;
 varying vec4 vFlow;
 varying vec4 vWater;
@@ -99,8 +102,14 @@ vec4 landAt( vec2 spot ) {
   return texture2D( uMirror, 0.5 + 0.5 * d / ( abs( d ) + ${REACH.toFixed(1)} ) );
 }
 
-// What a ray leaving the water at p in direction r meets: hills, woods and castles, or the sky.
-vec3 mirrored( vec3 p, vec3 r, float soft ) {
+// How clearly you see from p along r over a distance t.
+vec3 clearness( vec3 p, vec3 r, float t ) {
+  return exp( - uAirHaze * airAlong( p.y - uAirShape.x, r.y * t, t, uAirShape.y ) );
+}
+
+// What a ray leaving the water at p in direction r meets: hills and woods, the castle, or the sky.
+// "soft" is how much the ripples blur it. "spread" is how far apart the rays of two pixels are after one metre.
+vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
   float t = 4.0;
   float clearAt = 0.0; // the ray is known to be above the land up to here
   float hitAt = t; // and here it comes closest to it, or is inside
@@ -131,12 +140,22 @@ vec3 mirrored( vec3 p, vec3 r, float soft ) {
       }
     }
   }
-  vec3 q = vec3( p.x + r.x * hitAt, hill.a + 2.0, p.z + r.z * hitAt );
+  vec3 air = airColor( r );
+  vec3 q = vec3( p.x + r.x * hitAt, hill.a + 8.0, p.z + r.z * hitAt ); // above the shadows that trees cast on each other
   hill.rgb *= mix( vec3( 0.3, 0.36, 0.45 ), vec3( 1.0 ), bakedSun( q ) * cloudSun( q ) );
-  vec3 clear = exp( - uAirHaze * airAlong( p.y - uAirShape.x, q.y - p.y, hitAt, uAirShape.y ) );
   // The red glow around the sun turns brown on blue water, so here it is white.
   vec3 sky = skyColor( r ) + vec3( 0.0, 1.5, 2.2 ) * pow( max( dot( r, uSunDir ), 0.0 ), 80.0 );
-  return mix( mix( airColor( r ), hill.rgb, clear ), sky, smoothstep( 0.0, 0.02 + soft, open ) );
+  vec3 c = mix( mix( air, hill.rgb, clearness( p, r, hitAt ) ), sky, smoothstep( 0.0, 0.02 + soft, open ) );
+
+  // The castle has a picture of its own, with 4 pixels to the metre. Look it up where the ray passes the castle's middle.
+  t = dot( uCastleAt - p.xz, r.xz ) / dot( r.xz, r.xz );
+  if ( t > 0.0 && ( open > 0.0 || t < hitAt ) ) {
+    vec4 spot = uCastleView * vec4( p + r * t, 1.0 );
+    float blur = soft * t + spread * ( t + distance( p, cameraPosition ) );
+    vec4 castle = textureLod( uCastle, 0.5 + 0.5 * spot.xy / spot.w, log2( max( 1.0, 4.0 * blur ) ) );
+    c = c * ( 1.0 - castle.a ) + mix( air * castle.a, castle.rgb, clearness( p, r, t ) );
+  }
+  return c;
 }
 
 void main() {
@@ -157,12 +176,12 @@ void main() {
   vec2 loose = uneven( p / 2.1 ) * 2.1;
 
   // Ripples in three sizes, each fitting exactly into the next. A size fades out before its triangles get too small.
-  // Wind ruffles the lake in broad patches, which from afar mirror more of the bright sky.
-  float wind = smoothstep( 0.44, 0.6, texture2D( uCloudTex, p / vec2( 2400.0, 1000.0 ) + uTime * vec2( 0.001, 0.0 ), 3.0 ).r );
+  // Wind ruffles the lake in broad, pale patches, which from afar mirror more of the bright sky.
+  float wind = flowing ? 0.0 : smoothstep( 0.44, 0.6, texture2D( uCloudTex, p / vec2( 2400.0, 1000.0 ) + uTime * vec2( 0.001, 0.0 ), 3.0 ).r );
   vec2 slope = vec2( 0.0 );
-  float rough = flowing ? 0.0 : 0.07 * wind * smoothstep( 80.0, 500.0, dist );
+  float rough = wind * ( 0.02 * smoothstep( 80.0, 500.0, dist ) + 0.12 * smoothstep( 500.0, 1200.0, dist ) );
   float size = 0.7;
-  float steep = flowing ? 0.036 + 0.08 * white : 0.013 + 0.013 * wind;
+  float steep = flowing ? 0.022 + 0.09 * min( white, 1.0 ) : 0.006 + 0.006 * wind;
   for ( int i = 0; i < 3; i ++ ) {
     float seen = 1.0 - smoothstep( 0.1, 0.35, grain / size );
     if ( seen > 0.0 ) slope += facet( loose / size ).xy * steep * seen;
@@ -176,11 +195,12 @@ void main() {
   float sun = cloudSun( vPos ) * bakedSun( vPos );
   vec3 light = SUNLIGHT * 0.53 * sun + SKYLIGHT;
 
-  // What the surface mirrors, and how strongly.
-  float mirror = 0.02 + 0.98 * pow( 1.0 - max( dot( n, eye ), 0.02 ), 5.0 );
+  // What the surface mirrors, and how strongly: more at a flat angle, less where it runs steep and leans towards you.
+  float facing = max( dot( n, eye ), max( 0.7 * eye.y, 0.02 + 0.4 * white ) );
+  float mirror = 0.02 + 0.98 * pow( 1.0 - facing, flowing ? 5.0 : 4.0 );
   vec3 r = reflect( - eye, n );
-  r.y = abs( r.y ) + 0.02 + rough;
-  vec3 seen = mirrored( vPos, normalize( r ), rough * 0.5 );
+  r.y = abs( r.y ) + 0.01 + rough;
+  vec3 seen = mirrored( vPos, normalize( r ), rough * 0.5, length( dFdx( eye ) ) );
 
   // The path of glitter towards the sun. "need" is the slope a ripple must have to throw the sun at the eye.
   vec3 h = normalize( eye + uSunDir );
@@ -198,28 +218,26 @@ void main() {
   float streak = mix( texture2D( uCloudTex, p / vec2( 90.0, 16.0 ) ).g, texture2D( uCloudTex, p / vec2( 34.0, 4.6 ) - uTime * vec2( 0.012, 0.0 ) ).g, 0.42 );
   float cut = mix( 0.7, 0.47, white );
   float foam = smoothstep( cut - 0.2 * blur, cut + 0.02 + 0.2 * blur, streak ) * smoothstep( 0.0, 0.1, white );
-  float thick = max( blur, smoothstep( cut + 0.03, cut + 0.05, streak ) );
+  float thick = max( blur, smoothstep( 0.03, 0.05, streak - max( cut, 0.62 - 0.15 * white ) ) );
 
-  // Along the shore a broken line of foam that breathes, and further out a thinner one that drifts in.
+  // And a thin broken line that breathes along the shore.
   float patches = texture2D( uCloudTex, loose / 40.0 + uTime * 0.004 ).g;
   float edge = 0.13 * smoothstep( 0.36, 0.62, patches ) * ( 0.65 + 0.35 * sin( uTime * 0.8 + patches * 30.0 ) );
   float pixel = max( fwidth( depth ), 0.01 );
   float shore = clamp( ( edge - depth ) / pixel + 0.5, 0.0, 1.0 );
-  float wash = abs( fract( depth * 2.5 + patches * 1.5 + uTime * 0.06 ) - 0.5 );
-  shore = max( shore, clamp( ( 0.03 - wash ) / ( 2.5 * pixel ) + 0.5, 0.0, 1.0 ) * smoothstep( 0.46, 0.56, patches ) * smoothstep( 0.45, 0.2, depth ) * smoothstep( 0.1, 0.03, pixel ) );
   foam = max( foam, shore );
   thick = max( thick, shore );
 
   // Sunlight gathered by the ripples plays over a shallow bed.
-  float murk = 1.0 - exp( - depth * 1.3 );
+  float murk = 1.0 - exp( - depth * 2.0 );
   float play = 0.0;
   if ( dist < 60.0 && murk < 0.9 ) {
-    vec2 bed = p - vec2( dot( eye.xz, along ), dot( eye.xz, across ) ) * depth * 0.7;
-    float spark = facet( uneven( bed / 1.2 ) * 1.6 ).z;
+    vec2 below = p - vec2( dot( eye.xz, along ), dot( eye.xz, across ) ) * depth * 0.7;
+    float spark = facet( uneven( below / 1.2 ) * 1.6 ).z;
     play = smoothstep( 0.4, 1.0, sin( uTime * ( 0.8 + spark ) + spark * 50.0 ) ) * ( 1.0 - dist / 60.0 );
   }
 
-  vec3 body = mix( SHALLOW, DEEP, smoothstep( 0.1, 2.6, depth ) ) * light * vec3( 1.7, 1.9, 1.7 );
+  vec3 body = mix( SHALLOW * vec3( 1.4, 2.0, 1.9 ), DEEP * vec3( 3.2, 2.0, 1.7 ), smoothstep( 0.1, 4.5, depth ) ) * light * ( 1.0 + 0.3 * wind );
   vec3 bed = BED * light * smoothstep( 70.0, 150.0, dist );
   float cover = mix( murk, 1.0, smoothstep( 70.0, 150.0, dist ) );
 
@@ -239,6 +257,30 @@ void main() {
 }
 `;
 
+/** For the picture of the castle in portrait.js. */
+export const castleVertex = /* glsl */ `
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main() {
+  vPos = position;
+  vNormal = normal;
+  vColor = color;
+  gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 );
+}
+`;
+
+export const castleFragment = /* glsl */ `
+${LIGHT}
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main() {
+  float sun = max( dot( vNormal, uSunDir ), 0.0 ) * bakedSun( vPos + vNormal ) * cloudSun( vPos );
+  gl_FragColor = vec4( vColor * ( SUNLIGHT * sun + SKYLIGHT ), 1.0 );
+}
+`;
+
 export const fallVertex = /* glsl */ `
 uniform float uTime;
 attribute vec2 side;
@@ -254,13 +296,14 @@ void main() {
   vSide = side;
   vMist = mist;
   if ( mist > 0.5 ) {
-    // A puff grows and thins as it rises.
-    float age = fract( uTime * 0.14 + water.y );
-    p.y += age * water.w * 0.9;
+    // A puff grows and thins as it rises. Small ones are quicker.
+    float age = fract( uTime * 1.7 / water.w + water.y );
+    p.y += water.w * ( 0.15 + age );
     vec2 reach = side * water.w * ( 0.5 + 0.8 * age );
     p += vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) * reach.x;
     p += vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] ) * reach.y;
-    vWater.z *= sin( age * 3.1416 );
+    vWater.x = ( p.y - position.y ) / water.w; // height above the water
+    vWater.z = sin( age * 3.1416 );
   } else {
     // Keep far falls at least a pixel or two wide.
     float least = distance( p, cameraPosition ) * 0.0022 / projectionMatrix[ 1 ][ 1 ];
@@ -288,15 +331,15 @@ void main() {
   float a;
   if ( vMist > 0.5 ) {
     float cloud = texture2D( uCloudTex, vSide * 0.09 + vWater.y * 7.0 + vec2( 0.0, - uTime * 0.01 ) ).g;
-    a = vWater.z * 0.5 * smoothstep( 1.0, 0.1, length( vSide ) + 0.9 * ( cloud - 0.5 ) );
+    a = vWater.z * 0.75 * smoothstep( 1.0, 0.2, length( vSide ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud );
   } else {
     // Strands that stretch as they speed up, because the pattern runs in seconds, not metres.
     vec2 q = vec2( vWater.x * vWater.w, vWater.y - uTime );
     float broad = texture2D( uCloudTex, q / vec2( 26.0, 13.0 ) ).g;
     float fine = texture2D( uCloudTex, q / vec2( 8.0, 9.0 ) + 0.4 ).g;
-    c *= mix( vec3( 0.62, 0.76, 0.88 ), vec3( 1.0 ), smoothstep( 0.44, 0.52, fine ) );
+    c *= mix( vec3( 0.62, 0.76, 0.88 ), vec3( 1.0 ), max( smoothstep( 0.44, 0.52, fine ), 0.7 * ( vWater.z - 1.0 ) ) );
     float edge = 1.0 - abs( vWater.x ) + 1.6 * ( broad - 0.5 );
-    a = vWater.z * smoothstep( 0.02, 0.3, edge ) * mix( 0.55, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) );
+    a = min( 1.0, vWater.z * mix( 0.55, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) ) ) * smoothstep( 0.02, 0.3, edge );
   }
   gl_FragColor = vec4( applyAir( c, vPos ), a );
   #include <tonemapping_fragment>

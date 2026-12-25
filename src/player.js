@@ -28,7 +28,8 @@ const SLIDE_DRAG = 0.8;
 const HELD = 0.3; // seconds after which someone held up on steep land has found a footing, and can jump
 const ABOVE_WATER = 0.6; // from any higher, such as a bridge, the player may walk off into deep water
 const LONGEST_SWIM = 4; // seconds until someone in deep water is simply put on the shore
-const CLIMB_OUT = MOVE.wade + 0.6; // highest bank, measured from the feet, that a swimmer climbs out over
+const CLIMB_OUT = 4; // metres per second that a swimmer rises in front of a steep bank
+const WAY_ON = 5; // metres of open ground that make a place a shore, and not just a ledge
 
 const HEAD_SPRING = 18;
 const HEAD_LOW = -0.45;
@@ -62,10 +63,11 @@ export function createPlayer(world, { x, z, yaw = 0, pitch = 0 }) {
     slopeX: 0, slopeZ: 0, // rise over run of the land underfoot
     swimTime: 0, // seconds spent in water too deep to stand in
     shoreX: x, shoreZ: z, // where deep water carries the player
+    bankY: 0, // height of the land just ahead of a swimmer
     stride: 0, // footsteps taken, for the bob of the head
     sag: 0, sagSpeed: 0, // the head's spring
   };
-  findPlace(world, player, Infinity);
+  findPlace(world, player, canStand, Infinity);
   player.x = player.shoreX;
   player.z = player.shoreZ;
   player.y = world.heightAt(player.x, player.z);
@@ -114,12 +116,13 @@ function step(p, input, dt, world) {
   y = setDown(p, world, near, feet, y, dt);
   moveHead(p, y - freeY, p.vy - free, dt);
   p.y = y;
+  p.wading = world.waterAt(p.x, p.z) - y > 0.1;
 }
 
 /** Ease the velocity towards what the keys ask for. */
 function steer(p, input, dt, world) {
   if (p.swimTime > 0) {
-    swim(p, dt);
+    swim(p, dt, world);
     return;
   }
   const sin = Math.sin(p.yaw);
@@ -169,17 +172,22 @@ function steer(p, input, dt, world) {
   if (asked === 0 && p.vx * p.vx + p.vz * p.vz < 1e-4) p.vx = p.vz = 0;
 }
 
-/** Deep water carries the player to the shore, slower towards the end. */
-function swim(p, dt) {
+/** Deep water carries the player to the shore, slower towards the end and in front of a steep bank. */
+function swim(p, dt, world) {
   p.swimTime += dt;
   if (p.swimTime > LONGEST_SWIM) {
     p.x = p.shoreX;
     p.z = p.shoreZ;
+    p.y = world.heightAt(p.x, p.z);
+    p.vx = p.vz = p.swimTime = 0;
+    return;
   }
   const dx = p.shoreX - p.x;
   const dz = p.shoreZ - p.z;
-  const far = Math.sqrt(dx * dx + dz * dz);
-  const pace = far > 0 ? clamp(1.1 * far, 2.2, 12) / far : 0;
+  const far = Math.sqrt(dx * dx + dz * dz) || 1;
+  p.bankY = world.heightAt(p.x + (dx / far) * REACH, p.z + (dz / far) * REACH);
+  const climb = Math.max(0.1, (p.bankY - world.heightAt(p.x, p.z)) / REACH);
+  const pace = Math.min(clamp(1.1 * far, 2.2, 12), CLIMB_OUT / climb) / far;
   const keep = Math.exp(-4 * dt);
   p.vx = dx * pace + (p.vx - dx * pace) * keep;
   p.vz = dz * pace + (p.vz - dz * pace) * keep;
@@ -229,8 +237,7 @@ function moveAcross(p, world, near, feet, dx, dz) {
       }
     }
     if (hit) continue;
-    const step = p.swimTime > 0 ? CLIMB_OUT : STEP_UP;
-    if (!world.inside(x, z) || world.heightAt(x, z) > feet + step || (p.grounded && tooDeep(world, near, x, z, feet))) break;
+    if (!world.inside(x, z) || world.heightAt(x, z) > feet + STEP_UP || (p.grounded && tooDeep(world, near, x, z, feet))) break;
     p.x = x;
     p.z = z;
     return;
@@ -243,18 +250,19 @@ function setDown(p, world, near, feet, y, dt) {
   const land = world.heightAt(p.x, p.z);
   const floor = floorAt(near, p.x, p.z, land, feet + STEP_UP);
   const afloat = world.waterAt(p.x, p.z) - MOVE.wade;
-  if (afloat > floor && y <= afloat) {
-    if (p.swimTime === 0) {
-      if (!findPlace(world, p, afloat + CLIMB_OUT)) findPlace(world, p, Infinity);
-      p.swimTime = dt;
-    }
+  if (p.swimTime === 0 && afloat > floor && y <= afloat) {
+    findPlace(world, p, isShore, afloat);
+    p.swimTime = dt;
+    p.bankY = afloat;
+  }
+  if (p.swimTime > 0 && !isShore(world, p.x, p.z)) {
     p.grounded = p.sliding = false;
-    p.wading = true;
-    p.vy = 0;
-    return afloat;
+    const lowest = Math.min(Math.max(floor, afloat, p.bankY), p.y + CLIMB_OUT * dt);
+    if (y > lowest) return y;
+    p.vy = Math.max(0, (lowest - p.y) / dt);
+    return lowest;
   }
   p.swimTime = 0;
-  p.wading = world.waterAt(p.x, p.z) - Math.max(y, floor) > 0.1;
 
   // Feet stay on the ground over small drops, unless the land falls away like a cliff.
   let follows = p.grounded && y - floor < STEP_UP;
@@ -419,10 +427,11 @@ function tooSteep(world, x, y, z) {
   return Math.min(rise, fall) > MOVE.maxClimb * REACH;
 }
 
+/** True on open, dry ground. */
 function canStand(world, x, z) {
   if (!world.inside(x, z)) return false;
   const y = world.heightAt(x, z);
-  if (world.waterAt(x, z) - y > 0.8 * MOVE.wade || tooSteep(world, x, y, z)) return false;
+  if (world.waterAt(x, z) > y || tooSteep(world, x, y, z)) return false;
   const near = world.collidersNear(x, z);
   for (let i = 0; i < near.length; i++) {
     if (stands(near[i], y, y + MOVE.height) && gapTo(near[i], x, z) < MOVE.radius) return false;
@@ -430,23 +439,35 @@ function canStand(world, x, z) {
   return true;
 }
 
+/** True on dry ground that leads on in some direction, so that deep water cannot keep the player there. */
+function isShore(world, x, z) {
+  if (!canStand(world, x, z)) return false;
+  for (let i = 0; i < 8; i++) {
+    let r = 1;
+    while (r <= WAY_ON && canStand(world, x + AROUND_X[i] * r, z + AROUND_Z[i] * r)) r++;
+    if (r > WAY_ON) return true;
+  }
+  return false;
+}
+
 /**
- * Set the player's shore to the nearest place to stand that is no higher than `highest`. Searches in growing circles.
- * Returns false if there is none.
+ * Set the player's shore to the nearest place that passes `test`. A metre up from `level` counts like three metres
+ * along, so a low shore can win against a high one. Searches in growing circles.
  */
-function findPlace(world, p, highest) {
-  for (let r = 0; r < 500; r += 0.5 + 0.06 * r) {
+function findPlace(world, p, test, level) {
+  let best = 500;
+  for (let r = 0; r < best; r += 0.5 + 0.06 * r) {
     const spots = r === 0 ? 1 : Math.min(64, Math.ceil(8 + 2 * r));
     for (let i = 0; i < spots; i++) {
       const x = p.x + r * Math.cos((i / spots) * 2 * Math.PI);
       const z = p.z + r * Math.sin((i / spots) * 2 * Math.PI);
-      if (world.heightAt(x, z) > highest || !canStand(world, x, z)) continue;
+      const way = r + 3 * Math.max(0, world.heightAt(x, z) - level);
+      if (way >= best || !test(world, x, z)) continue;
+      best = way;
       p.shoreX = x;
       p.shoreZ = z;
-      return true;
     }
   }
-  return false;
 }
 
 /** Free space between the body and the nearest wall, ceiling or cliff, as seen from the eyes; at most 3 m. */

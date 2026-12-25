@@ -13,15 +13,17 @@ import { lin } from '../config.js';
 export const paint = (from, to = from, spread = 0.05, boards) => ({ from: lin(from), to: lin(to), spread, boards });
 
 export class Shape {
-  /** `deep` is how far the foundations reach below the ground. */
-  constructor(site, { paints, seed, deep }) {
+  /** `deep` is how far the foundations reach below the ground. `fine` below 1 builds with larger blocks of stone. */
+  constructor(site, { paints, seed, deep, fine = 1 }) {
     const length = Math.hypot(...site.gate);
     this.frame = { x: site.x, y: site.y, z: site.z, sin: site.gate[0] / length, cos: site.gate[1] / length };
     this.ground = site.y;
     this.deep = deep;
+    this.fine = fine;
     this.seed = seed;
     this.paints = paints;
-    this.points = [];
+    this.positions = [];
+    this.normals = [];
     this.colors = [];
     this.colliders = [];
     this.flags = [];
@@ -64,19 +66,24 @@ export class Shape {
   shade(paint, y, light = 1) {
     const mix = this.random();
     const k = light * (1 + (this.random() * 2 - 1) * paint.spread) * (1 - 0.36 * Math.exp(-Math.max(0, this.above(y)) / 4.5));
-    return paint.from.map((c, i) => (c + (paint.to[i] - c) * mix) * k);
+    const { from, to } = paint;
+    return [(from[0] + (to[0] - from[0]) * mix) * k, (from[1] + (to[1] - from[1]) * mix) * k, (from[2] + (to[2] - from[2]) * mix) * k];
   }
 
   /** A triangle, corners counter-clockwise as seen from outside. Those without any area are left out. */
   tri(a, b, c, color) {
-    const p = this.toWorld(a);
-    const q = this.toWorld(b);
-    const r = this.toWorld(c);
-    const [ux, uy, uz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-    const [vx, vy, vz] = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
-    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-3) return;
-    this.points.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
-    this.colors.push(color);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const size = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (size < 1e-3) return;
+    const { x, y, z, sin, cos } = this.frame;
+    const wx = (nx * cos + nz * sin) / size, wy = ny / size, wz = (nz * cos - nx * sin) / size;
+    for (const p of [a, b, c]) {
+      this.positions.push(x + p[0] * cos + p[2] * sin, y + p[1], z - p[0] * sin + p[2] * cos);
+      this.normals.push(wx, wy, wz);
+      this.colors.push(color[0], color[1], color[2]);
+    }
   }
 
   quad(a, b, c, d, color) {

@@ -1,4 +1,4 @@
-// Storks. Loose flocks circle over the castles, and one keeps travelling round the valley, past the ledge.
+// Storks. Small groups wheel over the castles, and one flock keeps travelling round the valley, past the ledge.
 //
 // Each flock follows a closed loop drawn smoothly through a few waypoints. Its birds trail along that loop, each
 // a little behind, aside and above. How far a bird leans comes from the turn it is flying, and its wings bend in
@@ -7,17 +7,17 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { withAir } from '../air.js';
 import { CASTLES } from '../layout.js';
-import { seeded } from './cloudshape.js';
+import { random, smooth } from '../world/noise.js';
 
 const GRAVITY = 9.8;
 const [NEAR, LAKE, HIGH] = CASTLES;
 
-/** Waypoints in a rough circle around a castle, `height` metres above its courtyard. */
-const around = ({ x, y, z }, radius, height, turn) =>
+/** Waypoints in a rough circle beside a castle: `offset` is [x, height above its courtyard, z] of the middle. */
+const circle = (castle, offset, radius, turn) =>
   Array.from({ length: 8 }, (_, i) => {
     const a = (turn * i * Math.PI) / 4;
-    const r = radius * (1 + 0.16 * Math.sin(2 * a + x));
-    return [x + Math.cos(a) * r, y + height + 7 * Math.sin(a + z), z + Math.sin(a) * r];
+    const r = radius * (1 + 0.1 * Math.sin(2 * a + castle.x));
+    return [castle.x + offset[0] + Math.cos(a) * r, castle.y + offset[1] + 6 * Math.sin(a), castle.z + offset[2] + Math.sin(a) * r];
   });
 
 /** loop: waypoints [x, y, z]. speed in metres per second. spread: how loose the flock is along, across and up. */
@@ -25,14 +25,15 @@ const FLOCKS = [
   {
     // Crosses in front of the ledge from right to left, glides out over the lake and comes back past the near castle.
     loop: [
-      [385, 210, 1190], [225, 224, 1290], [30, 230, 1335], [-160, 220, 1285], [-315, 204, 1150], [-425, 190, 965], [-480, 182, 765],
+      [385, 214, 1190], [225, 234, 1290], [30, 238, 1335], [-160, 226, 1285], [-315, 206, 1150], [-425, 190, 965], [-480, 182, 765],
       [-450, 178, 575], [-310, 179, 465], [-120, 186, 450], [60, 195, 520], [225, 205, 640], [365, 210, 800], [435, 210, 995],
     ],
-    count: 17, speed: 11, spread: [64, 30, 9], start: 0.4,
+    count: 17, speed: 11, spread: [64, 30, 9], start: 0.9,
   },
-  { loop: around(NEAR, 105, 78, 1), count: 8, speed: 9, spread: [170, 40, 22], start: 5 },
-  { loop: around(LAKE, 150, 72, -1), count: 11, speed: 9.5, spread: [230, 60, 26], start: 2 },
-  { loop: around(HIGH, 135, 118, 1), count: 9, speed: 9, spread: [210, 50, 24], start: 0 },
+  // Three groups wheel upwards on warm air: over the near castle, beside the lake castle and over the high castle.
+  { loop: circle(NEAR, [10, 92, 10], 58, 1), count: 10, speed: 9.5, spread: [290, 16, 26], start: 5 },
+  { loop: circle(LAKE, [-150, 64, 70], 66, -1), count: 9, speed: 9.5, spread: [330, 16, 30], start: 2 },
+  { loop: circle(HIGH, [-20, 138, 30], 66, 1), count: 9, speed: 9.5, spread: [330, 16, 30], start: 0 },
 ];
 
 /** Point on a closed loop, `along` counted in waypoints. A cubic B-spline, so even the turning changes smoothly. */
@@ -52,7 +53,7 @@ function onLoop(loop, along, out) {
 
 /** One list of birds for all flocks, each with its place in its flock. */
 function gather() {
-  const rand = seeded(12);
+  const rand = random(12);
   return FLOCKS.flatMap(({ loop, count, speed, spread, start }) => {
     const step = loop.reduce((sum, p, i) => sum + Math.hypot(...p.map((v, a) => v - loop[(i + 1) % loop.length][a])), 0) / loop.length;
     return Array.from({ length: count }, (_, i) => ({
@@ -103,9 +104,9 @@ function stork() {
   };
   for (const s of [1, -1]) {
     // Wing, front to back: root, wrist and tip.
-    const root = [[SHOULDER * s, 0.06, -0.36], [SHOULDER * s, 0.07, 0.1], [SHOULDER * s, 0.05, 0.36]];
-    const wrist = [[0.66 * s, 0.06, -0.5], [0.66 * s, 0.07, 0], [0.66 * s, 0.05, 0.26]];
-    const tip = [[1.26 * s, 0.06, -0.3], [1.3 * s, 0.06, -0.12], [1.18 * s, 0.05, 0.1]];
+    const root = [[SHOULDER * s, 0.06, -0.36], [SHOULDER * s, 0.07, 0.22], [SHOULDER * s, 0.05, 0.36]];
+    const wrist = [[0.66 * s, 0.06, -0.5], [0.66 * s, 0.07, 0.08], [0.66 * s, 0.05, 0.26]];
+    const tip = [[1.26 * s, 0.06, -0.3], [1.3 * s, 0.06, -0.1], [1.18 * s, 0.05, 0.1]];
     face(WHITE, root[0], root[1], wrist[1], wrist[0]);
     face(BLACK, root[1], root[2], wrist[2], wrist[1]);
     face(WHITE, wrist[0], wrist[1], tip[1], tip[0]);
@@ -137,11 +138,6 @@ const bendWings = /* glsl */ `
   transformed.y += inner * sin( aWings.x ) + outer * sin( raised );
 `;
 
-const smooth = (a, b, v) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 export function buildBirds() {
   const birds = gather();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
@@ -150,7 +146,7 @@ export function buildBirds() {
     // Feathers let light through, so a bird is never just a dark shape from below.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      'totalEmissiveRadiance += vColor.rgb * vec3( 0.26, 0.28, 0.32 );',
+      'totalEmissiveRadiance += vColor.rgb * vec3( 0.5, 0.52, 0.56 );',
     );
   };
   const mesh = new THREE.InstancedMesh(stork(), withAir(material), birds.length);
@@ -161,19 +157,21 @@ export function buildBirds() {
 
   const [here, before, after, forward, right, up] = Array.from({ length: 6 }, () => new THREE.Vector3());
   const matrix = new THREE.Matrix4();
-  const update = (time) => {
+  const update = (time, eye) => {
+    const step = 0.5; // seconds to look back and ahead for the turn a bird is flying
     birds.forEach((bird, i) => {
-      const h = 0.5;
       whereIs(bird, time, here);
-      whereIs(bird, time - h, before);
-      whereIs(bird, time + h, after);
+      whereIs(bird, time - step, before);
+      whereIs(bird, time + step, after);
       forward.subVectors(after, before).normalize();
-      // A bird leans until its wings carry both its weight and the pull of the turn.
-      up.addVectors(before, after).addScaledVector(here, -2).multiplyScalar(1.6 / (h * h));
+      // A bird leans until its wings carry both its weight and the pull of the turn, which is exaggerated to show from afar.
+      up.addVectors(before, after).addScaledVector(here, -2).multiplyScalar(1.6 / (step * step));
       up.y += GRAVITY;
       right.crossVectors(forward, up).normalize();
       up.crossVectors(right, forward);
-      matrix.makeBasis(right, up, forward.negate()).scale(forward.setScalar(bird.size)).setPosition(here);
+      // Far birds are drawn a little too large, or they would be lost against the valley.
+      const size = bird.size * (1 + 0.9 * smooth(120, 450, here.distanceTo(eye)));
+      matrix.makeBasis(right, up, forward.negate()).scale(forward.setScalar(size)).setPosition(here);
       mesh.setMatrixAt(i, matrix);
       // Long glides with a few slow wingbeats in between, which ripple through the flock from front to back.
       const effort = smooth(-0.1, 0.5, Math.sin(0.55 * time + 7 * bird.start + 0.05 * bird.mood));
@@ -183,6 +181,5 @@ export function buildBirds() {
     mesh.instanceMatrix.needsUpdate = true;
     wings.needsUpdate = true;
   };
-  update(0);
   return { mesh, update };
 }

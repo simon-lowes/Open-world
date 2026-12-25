@@ -2,22 +2,21 @@
 // Neighbours in the valley are neighbours in the list, so any short stretch of it is one patch of land.
 
 import { lin, PALETTE, TREE_KINDS } from '../config.js';
-import { hash } from '../world/noise.js';
+import { hash, lerp } from '../world/noise.js';
 import { ROCKS } from './rocks.js';
-import { mix } from './shape.js';
 import { VARIANTS } from './trees.js';
 
 /** Numbers stored for one plant: x, y, z, size, turn, shape, reach, red, green, blue, slope along x, slope along z. */
 export const NUMBERS_PER_PLANT = 12;
 
 const PATCH = 32; // things looked at together when the full trees around the player are picked
-const CELL = 256; // things drawn together at the middle level of detail
+const CELL = 128; // things drawn together at the middle level of detail
 const REGION = 1024; // things drawn together at the far level
 const ALWAYS = 1e6; // the reach of trees: they never fade away
 const ROCK_REACH = 420; // small stones fade out before they turn into single flickering pixels
 const LEAN = 0.6; // how far a rock on a slope leans with the ground
 
-const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+const blend = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 const tones = (...hex) => hex.map(lin);
 const pick = (list, t) => {
   const at = Math.min(0.9999, Math.max(0, t)) * (list.length - 1);
@@ -103,11 +102,10 @@ export function arrange({ trees, farTrees, rocks, normalAt }) {
   }
 
   // Sort along the curve.
-  const [west, , north] = [0, 1, 2].map((k) => loose.reduce((v, w, o) => (o % NUMBERS_PER_PLANT === k ? Math.min(v, w) : v), Infinity));
-  const [east, , south] = [0, 1, 2].map((k) => loose.reduce((v, w, o) => (o % NUMBERS_PER_PLANT === k ? Math.max(v, w) : v), -Infinity));
-  const square = 1023.99 / Math.max(east - west, south - north, 1);
+  const all = surround(loose, 0, count);
+  const square = (v, middle) => Math.floor(((v - middle) / all.radius + 1) * 511.99);
   const place = Float64Array.from({ length: count }, (_, i) =>
-    alongCurve(Math.floor((loose[i * NUMBERS_PER_PLANT] - west) * square), Math.floor((loose[i * NUMBERS_PER_PLANT + 2] - north) * square)),
+    alongCurve(square(loose[i * NUMBERS_PER_PLANT], all.x), square(loose[i * NUMBERS_PER_PLANT + 2], all.z)),
   );
   const order = Uint32Array.from({ length: count }, (_, i) => i).sort((a, b) => place[a] - place[b]);
   const data = new Float32Array(loose.length);
