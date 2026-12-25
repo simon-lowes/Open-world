@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { CASTLES, inCastle } from '../src/layout.js';
 import { openBrowser } from '../tools/shot.mjs';
 import { serve } from '../tools/serve.mjs';
 
@@ -38,16 +39,20 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       // The game calls quality.frame() once in every frame, so a whole frame lies between two calls.
       window.drawOnce = () => new Promise((done) => {
         const middle = new Uint8Array(4); // the colour in the middle of the picture
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = renderer.getContext();
+        const column = new Uint8Array(4 * height); // the colours down its middle, from the bottom up
         quality.frame = () => {
           renderer.render = (...what) => {
             draw.apply(renderer, what);
             if (renderer.getRenderTarget()) return; // only a part of the picture, such as a mirror image
             const gl = renderer.getContext();
-            gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, middle);
+            gl.readPixels(width / 2, height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, middle);
+            gl.readPixels(width / 2, 0, 1, height, gl.RGBA, gl.UNSIGNED_BYTE, column);
           };
           quality.frame = () => {
             renderer.render = quality.frame = nothing;
-            done({ ...renderer.info.render, middle: [...middle.slice(0, 3)] });
+            const brightness = Array.from({ length: height }, (_, i) => (column[4 * i] + column[4 * i + 1] + column[4 * i + 2]) / 3);
+            done({ ...renderer.info.render, middle: [...middle.slice(0, 3)], column: brightness });
           };
         };
       });
@@ -141,6 +146,37 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     });
     const brightness = (middle[0] + middle[1] + middle[2]) / 3;
     assert.ok(brightness > 60 && brightness < 110, `the wall is ${middle}`);
+  });
+
+  /** What people see in the far castle: from one spot in it, `up` metres high, towards another. */
+  function lookInFarCastle(from, up, to, pitch) {
+    const site = CASTLES.find((c) => c.id === 'high');
+    const [[x, z], [aimX, aimZ]] = [inCastle(site, ...from), inCastle(site, ...to)];
+    return page.evaluate(({ x, y, z, yaw, pitch }) => {
+      const { player, controls } = window.game;
+      Object.assign(player, { x, y, z });
+      Object.assign(controls.look, { yaw, pitch });
+      return window.drawOnce();
+    }, { x, y: site.y + up, z, yaw: Math.atan2(x - aimX, z - aimZ), pitch });
+  }
+
+  it('shows nothing too heavy in the far castle either', async () => {
+    for (const [what, ...view] of [
+      ['the whole valley from the top of the tower', [-44, -4.2], 43, [-64, 60], -0.12],
+      ['the front court', [15, 15], 8.4, [-20, 8], 0.05],
+      ['the way up the stairs', [-39.6, -11], 8.4, [-50, -11], 0.5],
+    ]) {
+      const { calls, triangles } = await lookInFarCastle(...view);
+      assert.ok(calls < MOST_DRAWS, `${what}: ${calls} draws`);
+      assert.ok(triangles < MOST_TRIANGLES, `${what}: ${triangles} triangles`);
+    }
+  });
+
+  it('lets no sunlight slip in behind the foot of a wall', async () => {
+    const { column } = await lookInFarCastle([-36.05, -0.62], 8.4, [-38.18, -0.09], -0.66); // in the shade of the outer wall, two metres from it
+    const [floor, wall] = [column[10], column.at(-10)];
+    assert.ok(Math.max(floor, wall) < 130, `this is not in the shade: ${floor.toFixed(0)} and ${wall.toFixed(0)}`);
+    assert.ok(Math.max(...column) < 1.25 * Math.max(floor, wall), `between a floor of ${floor.toFixed(0)} and a wall of ${wall.toFixed(0)} something shines with ${Math.max(...column).toFixed(0)}`);
   });
 
   it('draws again before the player can see a change of quality', async () => {

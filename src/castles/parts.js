@@ -227,20 +227,20 @@ export function flight(shape, width, y, n, { tread = 0.72, rest = 1.6 } = {}) {
 // Wall heads -------------------------------------------------------------------------------------------------
 
 /** Cross-section of a battlemented wall head: a parapet standing out from the face, and down to the floor behind it. */
-const parapet = (y, { out = 0.8, rise = 1.1, thick = 0.7 } = {}) => [[y - 0.5, 0], [y - 0.5, out], [y + rise, out], [y + rise, out - thick], [y, out - thick]];
+export const parapet = (y, { out = 0.8, rise = 1.1, thick = 0.7 } = {}) => [[y - 0.5, 0], [y - 0.5, out], [y + rise, out], [y + rise, out - thick], [y, out - thick]];
 
 /** Cross-section of a string course, a ledge of pale stone that runs around a wall. */
 export const ledge = (y, out, paint) => [[y, out], [y, out + 0.45, paint], [y + 0.4, out + 0.45, paint], [y + 0.8, out, paint]];
 
-/** The teeth on top of a parapet, and the corbels that carry it. */
-export function battlements(shape, sides, y, { out = 0.8, rise = 1.1, thick = 0.7, tooth = 1.4, pitch = 2.8, corbels = 1.8 } = {}) {
+/** The teeth on top of a parapet, which take up `cover` of its length, and the corbels that carry it. */
+export function battlements(shape, sides, y, { out = 0.8, rise = 1.1, thick = 0.7, tooth = 1.4, pitch = 2.8, cover = 0.62, corbels = 1.8 } = {}) {
   const { stone, trim } = shape.paints;
   for (const side of sides) {
     const [a, b] = [onSide(side, 0, 0, out), onSide(side, side.length, 0, out)];
     const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const at = (x, h, o) => onSide(side, (x / length) * side.length, h, o);
     const teeth = Math.max(1, Math.round(length / pitch));
-    const half = (length / teeth) * 0.31;
+    const half = ((length / teeth) * cover) / 2;
     for (let i = 0; i < teeth; i++) {
       const x = ((i + 0.5) * length) / teeth;
       box(shape, [x - half, x + half], [y + rise, y + rise + tooth], [out - thick, out], stone, { at, slope: 0.3 });
@@ -263,6 +263,33 @@ function bracket(shape, at, x, y, out, paint) {
 export function floor(shape, corners, y, paint = shape.paints.floor) {
   const [first, ...rest] = corners.map(([x, z]) => [x, y, z]);
   for (let i = 0; i + 1 < rest.length; i++) shape.tri(first, rest[i], rest[i + 1], shape.shade(paint, y));
+}
+
+/**
+ * A paved yard at height y between two edges, in rows of large slabs. An edge is a line of [x, z] points from the front to the
+ * back, and both begin and end equally far back. `size` is about how large the slabs are.
+ */
+export function paving(shape, left, right, y, { size = 3.2, paint = shape.paints.paving } = {}) {
+  const edge = (points) => (z) => {
+    const i = Math.max(1, points.findIndex((p) => p[1] <= z));
+    const [[x0, z0], [x1, z1]] = [points[i - 1], points[i]];
+    return x0 + ((x1 - x0) * (z0 - z)) / (z0 - z1);
+  };
+  const [from, to] = [edge(left), edge(right)];
+  const x0 = Math.min(...left.map(([x]) => x));
+  const bends = [...new Set([...left, ...right].map(([, z]) => z))].sort((a, b) => b - a);
+  const lines = [];
+  const rows = [];
+  const line = (z) => lines.push((u) => [Math.min(to(z), Math.max(from(z), x0 + u)), y, z]);
+  line(bends[0]);
+  for (let i = 1; i < bends.length; i++) {
+    const n = Math.max(1, Math.round((bends[i - 1] - bends[i]) / size));
+    for (let k = 1; k <= n; k++) {
+      line(k === n ? bends[i] : bends[i - 1] + ((bends[i] - bends[i - 1]) * k) / n);
+      rows.push({ paint, size: size * 1.2, light: 1.5 }); // a yard is open to the sky: not as dark as the foot of a wall
+    }
+  }
+  panels(shape, { length: Math.max(...right.map(([x]) => x)) - x0 }, lines, rows);
 }
 
 // Roofs ------------------------------------------------------------------------------------------------------
@@ -304,10 +331,13 @@ export function flagpole(shape, y, height, length, width) {
  *             tower, 'timber' a wooden gallery with a roof, and 'flat' only a rim of pale stone
  *   roof      height of that roof, with its `flare` and `tip`
  *   flag      a flag on top: height of its pole, and its length and width
+ *   hollow    how thick its wall is, if people can go inside: only the top of that wall is drawn, and nothing is solid
+ *   skirt     up to which height nobody gets closer than the foot of its sloping base
+ *   exact     true for one with eight sides that people can walk along, at the height of the skirt
  */
 export function tower(shape, corners, {
   height, from, bracket: grows = 0, foot = 0.8, slope = 4, taper = 0.35, ledges = [], openings = [], head = 'open',
-  roof = 12, flare, tip, flag, battle, paint, fine, solid = from === undefined,
+  roof = 12, flare, tip, flag, battle, paint, fine, hollow, solid = from === undefined && !hollow, skirt = slope + 2, exact = false,
 }) {
   const { floor, wood, trim } = shape.paints;
   const sides = ring(corners);
@@ -317,9 +347,9 @@ export function tower(shape, corners, {
   const out = (y) => (taper * (height - y)) / (height - start);
   const base = grounded && foot ? [[-shape.deep, taper + (foot * (slope + shape.deep)) / slope]] : grows ? [[from, middle]] : [];
   const section = [...base, [start, taper], ...ledges.flatMap((y) => ledge(y, out(y), trim))];
-  if (head === 'open' || head === 'capped') section.push(...parapet(height, battle), [height, middle, floor]);
+  if (head === 'open' || head === 'capped') section.push(...parapet(height, battle), [height, hollow ? -hollow : middle, floor]);
   else if (head === 'eaves') section.push([height, 0]);
-  else if (head === 'flat') section.push([height - 0.9, 0], [height - 0.9, 0.5, trim], [height, 0.5, trim], [height, middle, floor]);
+  else if (head === 'flat') section.push([height - 0.9, 0], [height - 0.9, 0.4, trim], [height, 0.4, trim], [height, middle, floor]);
   else section.push([height, 0], [height, 1.3, wood], [height + 2.7, 1.3, wood]);
   sweep(shape, sides, section, { paint, fine, openings });
 
@@ -341,9 +371,17 @@ export function tower(shape, corners, {
   if (corners.length === 4) shape.solidBox(0, 0, (corners[1][0] + taper + foot) * 2, (corners[0][1] + taper + foot) * 2, top);
   else {
     const r = Math.hypot(...corners[0]) + taper;
-    shape.solidRound(0, 0, r, top);
-    if (foot) shape.solidRound(0, 0, r + foot, slope + 2); // people on the walls beside it only meet its shaft
+    if (exact) solidEight(shape, taper - middle, top);
+    else shape.solidRound(0, 0, r, top);
+    if (!grounded || !foot) return;
+    shape.solidRound(0, 0, r + foot, skirt); // people on the walls beside it only meet its shaft
+    if (exact) solidEight(shape, taper - middle + foot * (1 - skirt / slope), slope);
   }
+}
+
+/** A solid with eight equal sides, each `reach` metres from its middle: four boxes across each other fill it exactly. */
+export function solidEight(shape, reach, y1) {
+  for (const turn of [0, 45, 90, 135]) shape.place([0, 0, 0], turn, () => shape.solidBox(0, 0, 2 * reach * Math.tan(Math.PI / 8), 2 * reach, y1));
 }
 
 /**
@@ -367,7 +405,8 @@ export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick =
   const turn = (Math.atan2(side.out[0], side.out[1]) * 180) / Math.PI;
   shape.place([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2], turn, () => {
     shape.solidBox(0, (foot - thick) / 2, side.length, thick + foot, height);
-    if (!roof) shape.solidBox(0, 0.45, side.length, 0.7, height + rise + tooth); // as high as the teeth, so nobody jumps out between them
+    if (roof) return;
+    shape.upon(height - 0.5, 0, () => shape.solidBox(0, 0.45, side.length, 0.7, height + rise + tooth)); // as high as the teeth, so nobody jumps out between them
   });
 }
 

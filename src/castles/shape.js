@@ -1,5 +1,5 @@
 // Collects what makes up a castle: flat triangles with one colour each, the solid bodies people bump into,
-// and the spots where flags fly.
+// and the spots where flags fly and fires burn.
 //
 // Parts are drawn in coordinates of their own: x to the right, y up, z towards whoever stands in front.
 // `place` moves and turns them, and everything ends up in world coordinates.
@@ -27,6 +27,7 @@ export class Shape {
     this.colors = [];
     this.colliders = [];
     this.flags = [];
+    this.fires = [];
   }
 
   /** The next number between 0 and 1. The same seed always builds the same castle. */
@@ -50,6 +51,17 @@ export class Shape {
     };
     draw();
     this.frame = before;
+  }
+
+  /**
+   * Draw something that stands on a floor at height y of the current part instead of on the ground. Its walls darken towards
+   * that floor, and what is solid about it ends `deep` metres below it, so that people can walk underneath.
+   */
+  upon(y, deep, draw) {
+    const before = [this.ground, this.deep];
+    [this.ground, this.deep] = [this.toWorld([0, y, 0])[1], deep];
+    draw();
+    [this.ground, this.deep] = before;
   }
 
   toWorld([x, y, z]) {
@@ -108,5 +120,11 @@ export class Shape {
   flag(at, length, width, color) {
     const [x, y, z] = this.toWorld(at);
     this.flags.push({ x, y, z, length, width, color });
+  }
+
+  /** A flame about `size` metres high that burns at this point. */
+  fire(at, size) {
+    const [x, y, z] = this.toWorld(at);
+    this.fires.push({ x, y, z, size });
   }
 }

@@ -23,6 +23,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
 | `src/castles.js` | Turns castle shapes into meshes; flags | yes |
+| `src/flames.js` | The flames of every fire | yes |
 | `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
@@ -83,14 +84,17 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | File | What it holds |
 | --- | --- |
 | `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
-| `yard.js` | The well, stalls, cart and everything else that stands about in the near castle |
-| `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs |
+| `lookout.js` | The tower in the high castle that people can climb, with its winding stairs |
+| `things.js` | The well, stalls, cart, spears and everything else that stands about |
+| `fires.js`, `glow.js` | What burns, and the warm light that fires and windows throw on the stones around them |
+| `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs, paving |
 | `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
-| `shape.js`, `build.js` | Collects the triangles, the colliders and the flags of one castle |
+| `shape.js`, `build.js` | Collects the triangles, the colliders, the flags and the fires of one castle |
 
 - **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
-- `tests/castles.test.js` runs into every wall from both sides and looks around from wherever a player can stand. It fails when it sees a hole, or a wall from its inside.
-- To open another castle, give it `open: true` and a `yard`, turn its `solidGate` into a `passage`, and build the backs of its walls. The same tests then ask more of it.
+- `tests/castles.test.js` goes wherever a player can get to and looks around from there. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
+- To open another castle, give it `open: true`, turn its `solidGate` into a `passage`, build the backs of its walls, and add it to `OPEN` in that test, with what people should find there. It also needs a `yard`, unless its courts are paved.
+- The light of fires is worked out once, and becomes part of the colours of the stones. So more fires cost nothing while playing.
 - `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
 
 ## Animals
@@ -123,6 +127,7 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 - Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black. Castle walls get it too, most of all those turned away from the sun: `withAir(material, { walls: true })`.
 - Never copy `airUniforms` values. Share the objects, so one change reaches everything.
 - Within about 50 m of the player, shadows are real-time (`castShadow`, `receiveShadow`). Beyond that they come from one baked lookup, which costs nothing extra.
+- A real-time shadow starts 17 cm behind the thing that throws it, or leaves would be full of spots. On walls it starts at once: with that gap, a line of sunlight shows along the foot of a wall on its shady side.
 
 ## The look
 

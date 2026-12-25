@@ -13,7 +13,7 @@ const BIN = 16; // metres; colliders are looked up by square
 const MARGIN = 2.5; // and listed in every square they could be touched from
 
 /** Sorts colliders into squares, so that looking them up around a point costs next to nothing. */
-function indexColliders(colliders) {
+export function indexColliders(colliders) {
   const bins = new Map();
   const none = [];
   for (const c of colliders) {

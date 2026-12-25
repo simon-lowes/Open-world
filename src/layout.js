@@ -22,7 +22,7 @@ export const CASTLES = [
     trees: [[6.5, 4, 0.74], [-16.5, -29, 0.56]],
   },
   { id: 'lake', label: 'Lake castle', x: -330, z: 290, y: 116, gate: [0.985, -0.174], radius: 54, height: 82 },
-  { id: 'high', label: 'High castle', x: 230, z: -870, y: 236, gate: [-0.1, 0.995], radius: 64, height: 104 },
+  { id: 'high', label: 'High castle', x: 230, z: -870, y: 236, gate: [-0.1, 0.995], radius: 64, height: 104, open: true },
 ];
 
 /** Where in the world a spot in a castle is: x metres to the right of its middle and z metres towards its gate. */

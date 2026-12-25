@@ -218,15 +218,24 @@ function install() {
   const start = lights.indexOf('DirectionalLight directionalLight;');
   const end = lights.indexOf('RE_Direct(', start);
   const shadowLine = /directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\([^;]+: 1\.0);/;
+  const slack = 'directionalLightShadow.shadowBias';
   let sun = lights.slice(start, end);
-  if (start < 0 || end < 0 || !shadowLine.test(sun)) {
+  if (start < 0 || end < 0 || !shadowLine.test(sun) || !sun.includes(slack)) {
     throw new Error('three.js changed its sunlight shader; update src/air.js');
   }
-  sun = sun.replace(shadowLine, 'nearShadow = $1;').replace(
+  // Something thin, such as a leaf, would throw spots of shadow on itself, so whatever is close behind a thing counts as lit.
+  // Walls are thick and need no such slack. With it, sunlight would show along their foot on the shady side.
+  sun = sun.replace(slack, 'SHADOW_SLACK').replace(shadowLine, 'nearShadow = $1;').replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n    float nearShadow = 1.0;',
   );
-  chunk.lights_fragment_begin =
+  chunk.lights_fragment_begin = `
+#ifdef WALLS
+  #define SHADOW_SLACK 0.0
+#else
+  #define SHADOW_SLACK ${slack}
+#endif
+` +
     lights.slice(0, start) +
     sun +
     `#ifdef USE_FOG

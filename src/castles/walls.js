@@ -111,10 +111,10 @@ export function sweep(shape, sides, section, { paint = shape.paints.stone, fine 
   });
 }
 
-/** One flat wall from y0 up to y1 with openings. `at(u, y, depth)` gives its points. */
-export function wall(shape, side, at, y0, y1, { paint = shape.paints.stone, light = 1, openings = [] } = {}) {
+/** One flat wall from y0 up to y1 with openings. `at(u, y, depth)` gives its points, `tall` is explained at courses(). */
+export function wall(shape, side, at, y0, y1, { paint = shape.paints.stone, light = 1, fine = 1, tall, openings = [] } = {}) {
   const holes = holesIn(side, openings);
-  const steps = courses(shape, y1, y1 - y0, 1, holes.flatMap((h) => [h.v0, h.spring, h.v1]).map((y) => y - y0));
+  const steps = courses(shape, y1, y1 - y0, fine, holes.flatMap((h) => [h.v0, h.spring, h.v1]).map((y) => y - y0), tall);
   const heights = [y0, ...steps.map(({ v }) => y0 + v)];
   const rows = steps.map(({ size, small }, i) => ({
     paint, light, size, small, corners: true, holes: holes.filter((h) => h.v0 < heights[i + 1] - 0.01 && h.v1 > heights[i] + 0.01),
@@ -126,9 +126,10 @@ export function wall(shape, side, at, y0, y1, { paint = shape.paints.stone, ligh
 /**
  * Split a stretch of wall into courses: at every fixed edge, and in between in an uneven rhythm of tall courses
  * with a thin one of small stones here and there. `height` is measured along the wall and y is where it ends.
+ * Courses grow taller the higher up they lie, unless `even` says how tall they are all the way up.
  * Gives the upper edge v of each course and how wide its panels should be.
  */
-export function courses(shape, y, height, fine, edges = []) {
+export function courses(shape, y, height, fine, edges = [], even = undefined) {
   const list = [];
   const hidden = Math.max(0, height - Math.max(0, shape.above(y))); // the part below the ground, left in one piece
   let from = hidden < height ? hidden : 0;
@@ -136,7 +137,7 @@ export function courses(shape, y, height, fine, edges = []) {
     const span = edge - from;
     if (span < 1e-6) continue;
     const up = Math.max(0, shape.above(y) - height + (from + edge) / 2);
-    const tall = (2.5 + up * 0.1) / (fine * shape.fine);
+    const tall = even ?? (2.5 + up * 0.1) / (fine * shape.fine);
     const parts = [];
     const n = hidden < height ? Math.max(1, Math.round(span / tall)) : 1;
     for (let i = 0; i < n; i++) {
@@ -248,8 +249,9 @@ const holesIn = (side, openings) => openings.map((o) => holeOf(o, side)).sort((a
  *   trim         width of the lighter stones around it
  *   depth        how far its back lies inside the wall
  *   back         what closes it: a paint, or a function that draws it
+ *   sill         false if a floor that is already there runs through it
  */
-function holeOf({ u, y, w, h, arch = 0, bends = 2, trim = 0, depth = 0.8, back }, side) {
+function holeOf({ u, y, w, h, arch = 0, bends = 2, trim = 0, depth = 0.8, back, sill = true }, side) {
   const middle = u + side.length / 2;
   const c = w * (arch ?? 0);
   const spring = arch === null ? h : h - Math.sqrt((w / 2 + c) ** 2 - c * c);
@@ -264,7 +266,7 @@ function holeOf({ u, y, w, h, arch = 0, bends = 2, trim = 0, depth = 0.8, back }
   };
   const [inner, outer] = [loop(0), loop(trim)];
   return {
-    side, arch, trim, depth, back, inner, outer,
+    side, arch, trim, depth, back, sill, inner, outer,
     u: middle, u0: outer[0][0], u1: outer[1][0], v0: y, spring: outer[2][1], v1: Math.max(...outer.map((p) => p[1])),
   };
 }
@@ -281,7 +283,7 @@ export function cut(shape, at, hole, paint, light) {
     const j = (i + 1) % inner.length;
     const q = inner[j];
     if (trim && i > 0) shape.quad(at(...outer[i]), at(...outer[j]), at(...q), at(...p), shape.shade(pale, v0, light));
-    if (i === 0 && shape.above(v0) <= 0) return; // the ground itself is the sill
+    if (i === 0 && (!hole.sill || shape.above(v0) <= 0)) return; // a floor or the ground itself is the sill
     shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)));
   });
   if (typeof back === 'function') back(shape, at, hole);

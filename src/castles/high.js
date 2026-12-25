@@ -2,13 +2,20 @@
 //
 // Only its outline and its largest shapes can be made out from there, so it is built from a few massive tiers.
 // They climb from the left like the ridge of a mountain, up to one great spire, and drop steeply on its right.
+//
+// Its gate leads onto a terrace high above the land. People can walk in the front court, through a lane on its left and in
+// the west court behind that, and up the tower at the far side of it. Everything else is shut.
 
-import { arched, banner, curtain, doors, facing, flagpole, floor, hall, inRow, solidGate, spire, stairs, tower, wallWith } from './parts.js';
+import { brazier, firebowl, forge, torch } from './fires.js';
+import { lookout } from './lookout.js';
+import { arched, banner, block, curtain, facing, flagpole, floor, hall, inRow, leaves, passage, paving, spire, stairs, tower, wallWith } from './parts.js';
 import { paint } from './shape.js';
-import { rect, round } from './walls.js';
+import { anvil, bales, barrel, bench, crate, dummy, logs, rack, sack, target, trough } from './things.js';
+import { rect, round, run, wall } from './walls.js';
 
 const STEPS = 20;
-const TERRACE = STEPS * 0.42; // height of the gate and the outer yard, at the top of the steps
+const TERRACE = STEPS * 0.42; // height of the gate and the courts behind it, at the top of the steps
+const LOOKOUT = [-44, -11]; // the tower people can climb
 
 export const style = {
   seed: 47,
@@ -20,6 +27,7 @@ export const style = {
     trim: paint(0xddcfb8, 0xc8b9a4, 0.04),
     roof: paint(0xab5f30, 0x8c4e2c, 0.08),
     floor: paint(0x857a6e, 0x746a61, 0.05),
+    paving: paint(0xb3a691, 0x988a78, 0.06),
     wood: paint(0x5f4430, 0x4c3626, 0.12, 0.9),
     iron: paint(0x2f2e33),
     dark: paint(0x17161b, 0x201e25),
@@ -33,11 +41,14 @@ const battle = { out: 1.2, rise: 1.6, thick: 1, tooth: 2, pitch: 4.4, corbels: 3
 
 export function draw(shape) {
   outerWard(shape);
-  innerWard(shape);
-  keep(shape);
-  spireTower(shape);
   gate(shape);
   approach(shape);
+  shape.upon(TERRACE, 30, () => {
+    innerWard(shape);
+    keep(shape);
+    spireTower(shape);
+    courts(shape);
+  });
 }
 
 /** An eight-sided tower with a few large windows: [degrees from the front, height]. */
@@ -48,43 +59,61 @@ function octagon(shape, [x, z], r, options, ...windows) {
   }));
 }
 
+/** The point that lies `far` metres from a on the way to b. */
+const along = (a, b, far) => a.map((v, i) => v + ((b[i] - v) * far) / Math.hypot(b[0] - a[0], b[1] - a[1]));
+
 function outerWard(shape) {
-  const [A, B, C, D, E, F] = [[-36, 21], [36, 20], [43.5, -13], [22, -40], [-19, -41], [-44, -11]];
+  const [A, B, C, D, E, F] = [[-36, 21], [36, 20], [43.5, -13], [22, -40], [-19, -41], LOOKOUT];
   const [left, right] = [[-13, 26], [13, 26]];
-  const side = (a, b, height) => curtain(shape, a, b, { height, thick: 4, foot: 1.6, slope: 12, battle });
+  const side = (a, b, height, options) => curtain(shape, a, b, { height, thick: 4, foot: 1.6, slope: 12, battle, inside: TERRACE - 0.6, ...options });
   side(A, left, 21);
   side(right, B, 21);
   side(B, C, 20);
   side(C, D, 21);
   side(D, E, 21);
-  side(E, F, 23);
-  side(F, A, 22);
-  octagon(shape, A, 8.6, { height: 33 }, [0, 21], [-90, 21]);
-  octagon(shape, B, 8, { height: 28 }, [0, 17]);
+  // These two end inside the wall of the tower that people can climb. Their backs are drawn from finer stones.
+  for (const [a, b, height] of [[E, along(F, E, 6.7), 23], [along(F, A, 6.7), A, 22]]) {
+    const back = run(b, a);
+    side(a, b, height, { thick: 3, inside: height });
+    shape.upon(TERRACE, 0, () => {
+      const at = (u, y, dent = 0) => {
+        const [x, z] = along(b, a, u);
+        return [x + back.out[0] * (3 - dent), y, z + back.out[1] * (3 - dent)];
+      };
+      wall(shape, back, at, TERRACE - 0.6, height, { light: 0.85, fine: 1.3 }); // down below the paving, so that no sunlight slips under it
+    });
+  }
+
+  const reachable = { skirt: TERRACE, exact: true };
+  octagon(shape, A, 8.6, { height: 33, ...reachable }, [0, 21], [-90, 21]);
+  octagon(shape, B, 8, { height: 28, ...reachable }, [0, 17]);
   octagon(shape, C, 7.8, { height: 35 }, [45, 24]);
   octagon(shape, D, 7.6, { height: 31 }, [180, 20]);
   octagon(shape, E, 7.6, { height: 33 }, [180, 22]);
-  octagon(shape, F, 8.4, { height: 43, flag: [14, 9, 4] }, [0, 31], [-90, 31], [-45, 18]);
-  floor(shape, [left, right, B, C, D, E, F, A], TERRACE);
-  shape.place([-22, 0, 15.4], -102, () => hall(shape, 7, 13, { from: TERRACE, eaves: 22, ridge: 32 }));
-  shape.place([25, 0, 14.6], 104, () => hall(shape, 7, 14, { from: TERRACE, eaves: 20.5, ridge: 30 }));
+  shape.place([F[0], 0, F[1]], 0, () => lookout(shape, { foot: TERRACE, top: 43, battle: { ...battle, rise: 0.7, tooth: 0.5, cover: 0.34 }, flag: [14, 9, 4] }));
+  // The parts of the terrace that nobody gets to.
+  floor(shape, [[-14.1, -30], [-24.2, 2], [40.1, 2], C, D, E, [-28.2, -30]], TERRACE);
+  floor(shape, [[26, 2], [26, 22.4], B, [40.1, 2]], TERRACE);
 }
 
 /** The second tier: high walls with giant blind arches between their piers. */
 function innerWard(shape) {
   const [A, B, C, D] = [[-26.5, 3], [26.5, 3], [20, -22], [-18, -24]];
-  const side = (a, b, height, arches) => curtain(shape, a, b, {
-    height, thick: 4, from: TERRACE, battle,
-    openings: inRow(arches, 9.4, { side: 0, u: 0, y: 14, w: 6.6, h: height - 19, arch: 0.4, bends: 3, depth: 1.8, back: wallWith([]) }),
+  const side = (a, b, height, arches, { openings = [], ...options } = {}) => curtain(shape, a, b, {
+    height, thick: 4, from: TERRACE, foot: 0, battle, ...options,
+    openings: [...openings, ...inRow(arches, 9.4, { side: 0, u: 0, y: 16, w: 6.6, h: height - 21, arch: 0.4, bends: 3, depth: 1.8, back: wallWith([]) })],
   });
-  side(A, B, 43, 4);
+  const portal = arched(0, 0, TERRACE + 0.84, 4.2, 5.4, { bends: 3, trim: 0.6, depth: 1.2, back: leaves });
+  side(A, B, 43, 4, { solid: true, openings: [portal] });
   side(B, C, 41, 1);
   side(C, D, 42, 2);
-  side(D, A, 45, 1);
-  octagon(shape, A, 8, { height: 57, from: TERRACE }, [0, 45], [-90, 45]);
-  octagon(shape, B, 7.6, { height: 48, from: TERRACE }, [0, 36]);
+  side(D, A, 45, 1, { solid: true });
+  const reachable = { from: TERRACE, solid: true, exact: true };
+  octagon(shape, A, 8, { height: 57, ...reachable }, [0, 45], [-90, 45]);
+  octagon(shape, B, 7.6, { height: 48, ...reachable }, [0, 36]);
   octagon(shape, C, 7.4, { height: 53, from: TERRACE });
-  octagon(shape, D, 7.4, { height: 50, from: TERRACE }, [-90, 38]);
+  octagon(shape, D, 7.4, { height: 50, ...reachable }, [-90, 38]);
+  curtain(shape, [-25.6, -30.3], D, { height: 17, from: TERRACE, foot: 0, thick: 1.6, solid: true }); // shuts the gap behind the west court
 }
 
 /** The third tier: a great hall with three tall windows, and a tower at its shoulder. */
@@ -109,17 +138,25 @@ function spireTower(shape) {
   });
 }
 
-/** One sloping block with a giant arch, and the gate at the back of it. */
+/** One sloping block with a giant arch, and a vaulted way through from the gate at the back of it. */
 function gate(shape) {
-  const gateway = { side: 0, u: 0, y: TERRACE, w: 7, h: 10.5, bends: 4, trim: 1, depth: 2.4, back: doors };
+  const way = { u: 0, y: TERRACE, w: 7, h: 10.5, bends: 4, trim: 1, sill: false };
+  const gateway = { ...way, side: 0, depth: 1, back: passage({ narrow: 3.4, end: 10.4, wide: 9, high: 12.2, spring: 9 }) };
   const arch = { side: 0, u: 0, y: TERRACE, w: 10.6, h: 19, bends: 5, depth: 2, back: wallWith([gateway, ...inRow(3, 2.3, arched(0, 0, TERRACE + 12.4, 1.1, 4, { arch: 0.5, trim: 0 }))]) };
   shape.place([0, 0, 25], 0, () => {
-    tower(shape, rect(27, 14), { height: 32, slope: TERRACE, foot: 1, taper: 0, battle, openings: [arch], solid: false });
+    tower(shape, rect(27, 14), {
+      height: 32, slope: TERRACE, foot: 1, taper: 0, battle, solid: false,
+      openings: [arch, { ...way, side: 2, depth: 1.6, back: () => {} }, ...inRow(3, 6, arched(2, 0, TERRACE + 13.5, 1.6, 4.6))],
+    });
   });
-  shape.place([0, 0, 32], 0, () => {
-    solidGate(shape, { width: 27, gap: 10.6, depth: 4.4, y1: 32 });
-    for (const x of [-9.4, 9.4]) shape.place([x, 28, 0], 0, () => banner(shape, 3.6, 15));
-  });
+  // The walls beside the way in, from the front to the back: how far they stand from its middle, and where they end.
+  for (const side of [-1, 1]) {
+    for (const [from, front, back] of [[5.3, 32, 30], [3.5, 30, 26.6], [4.2, 26.6, 19.6], [3.5, 19.6, 18]]) {
+      shape.solidBox((side * (from + 13.5)) / 2, (front + back) / 2, 13.5 - from, front - back, 32);
+    }
+    shape.solidBox(side * 14, 25, 1, 16, TERRACE); // its sloping foot
+    shape.place([side * 9.4, 28, 32], 0, () => banner(shape, 3.6, 15));
+  }
 }
 
 /** The way up: a long flight of steps between stepped blocks of stone, lined with flags. */
@@ -135,4 +172,63 @@ function approach(shape) {
       });
     }
   }
+}
+
+/** What people find on the terrace: the front court with a great fire in it, a lane, and the west court with the way up. */
+function courts(shape) {
+  // The paving is one piece from the gate to the tower. Where people cannot see it, it runs on under the walls.
+  paving(shape,
+    [[-4.6, 30], [-4.6, 22.6], [-14, 22.4], [-35, 17.6], [-38.4, 3], [-40.2, -3.6], [-41.1, -4], [-37, -8.1], [-37, -13.9], [-37.6, -15.6], [-25.6, -30]],
+    [[4.6, 30], [4.6, 22.6], [14, 22.4], [26, 19.4], [26, 2.2], [-25, 2], [-17, -23.5], [-16.9, -30]],
+    TERRACE);
+  shape.solidBox(0, 23, 9.5, 12, TERRACE);
+  shape.solidBox(-2, 12.25, 70, 20.5, TERRACE);
+  shape.solidBox(-27.5, -6.75, 23, 18.5, TERRACE);
+  shape.place([-27.8, 0, -18.3], 140.2, () => shape.solidBox(0, 0, 12.5, 22, TERRACE));
+
+  shape.place([0, TERRACE, 0], 0, () => {
+    // The great hall behind the giant arches, with its doors shut, and banners on the piers beside them.
+    shape.place([0, 0, 4.25], 0, () => block(shape, 6.6, 2.4, 0.84));
+    shape.place([0, 0, 5.6], 0, () => stairs(shape, 6.6, 0.84, 2));
+    for (const x of [-9.4, 0, 9.4]) shape.place([x, 27, 3], 0, () => banner(shape, 2.2, 15));
+    shape.place([0, 0, 10.6], 0, () => firebowl(shape));
+
+    const door = (side, u) => arched(side, u, 0, 1.9, 3.2, { back: leaves });
+    shape.place([-18, 0, 17.45], -102, () => hall(shape, 5.6, 10.4, {
+      eaves: 11.6, ridge: 20, solid: true, openings: [door(3, 2.6), ...inRow(3, 3, arched(3, 0, 5.2, 1.1, 3.4)), arched(0, 0, 5.2, 1.1, 3.4)],
+    }));
+    shape.place([25, 0, 14.6], 104, () => hall(shape, 7, 14, {
+      eaves: 12.1, ridge: 21.6, solid: true, openings: [door(2, 0), ...inRow(2, 3, arched(2, 0, 5.4, 1.2, 3.8)), ...inRow(3, 3.6, arched(1, 0, 5.4, 1.2, 3.8))],
+    }));
+
+    for (const [x, z] of [[-34.6, -8.4], [-34.6, -13.6], [-19.6, 12.9]]) shape.place([x, 0, z], 0, () => brazier(shape));
+    // A torch where the lane turns, and a banner over the door, show the way to the tower.
+    shape.place([-35.5, 2.6, 10.6], 104, () => torch(shape));
+    shape.place([LOOKOUT[0] + 7.76, 15.4, LOOKOUT[1]], 90, () => banner(shape, 2.4, 9));
+    furnish(shape);
+  });
+}
+
+/** The smithy and the stores in the front court, and the training ground in the west court. */
+function furnish(shape) {
+  const put = (x, z, turn, thing, ...how) => shape.place([x, 0, z], turn, () => thing(shape, ...how));
+  put(13.4, 3, 0, forge);
+  put(11.2, 6.2, 25, anvil);
+  put(16.6, 5, 78, trough);
+  put(10.7, 3.7, 0, barrel);
+  for (const [x, z] of [[17.3, 20.7], [16.2, 21], [17.6, 19.6]]) put(x, z, x * 40, barrel);
+  put(14.6, 20.8, 8, crate, 1);
+  shape.place([14.5, 1, 20.8], 35, () => crate(shape, 0.65));
+  put(14.7, 19.5, 50, sack);
+  put(-12.6, 3.65, 0, logs);
+  put(-7.6, 3.5, 0, bench);
+
+  const right = -107.5; // the way the wall on the right side of the west court faces
+  put(-22.75, -10.2, right, rack);
+  put(-20.5, -16.9, right, bench);
+  put(-24, -24.6, -12, target);
+  put(-27.1, -21.9, -20, target);
+  put(-25.6, -12.6, -70, dummy);
+  put(-26.6, -16, -95, dummy);
+  put(-36.4, -18.4, 120, bales);
 }

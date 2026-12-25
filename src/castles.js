@@ -1,7 +1,9 @@
-// Turns the shapes from src/castles/ into things to look at: one mesh per castle, and all their flags in another.
+// Turns the shapes from src/castles/ into things to look at: one mesh per castle, one for all their flags, and one for all
+// their fires.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { withAir } from './air.js';
+import { makeFlames } from './flames.js';
 
 const WIND = [0.865, 0.502]; // where it blows to, in x and z: the same way as in src/plants/material.js
 const FOLDS = 6; // flat pieces along the length of a flag
@@ -76,7 +78,7 @@ export function makeCastles(castles) {
   };
   const flags = new THREE.Mesh(flagGeometry(castles.flatMap((c) => c.flags)), withAir(cloth));
   flags.receiveShadow = true;
-  object.add(flags);
+  object.add(flags, makeFlames(castles.flatMap((c) => c.fires)));
 
-  return { object, update() {} }; // the flags follow the clock that everything in the air shares
+  return { object, update() {} }; // flags and flames follow the clock that everything in the air shares
 }

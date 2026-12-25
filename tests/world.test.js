@@ -30,6 +30,14 @@ function follow(player, points, dt = 1 / 30, ahead = 4) {
 
 const trail = (id) => world.valley.trails.find((t) => t.id === id).points;
 
+/** Is there nothing of the land between the eye and this place? */
+function clear([ex, ey, ez], [x, y, z]) {
+  for (let t = 0.004; t < 0.97; t += 0.002) {
+    if (world.heightAt(ex + (x - ex) * t, ez + (z - ez) * t) > ey + (y - ey) * t) return false;
+  }
+  return true;
+}
+
 describe('water', () => {
   it('never runs uphill', () => {
     for (const { id, points } of world.water.channels) {
@@ -214,12 +222,15 @@ describe('walking', () => {
   });
 });
 
-describe('the open castle', () => {
-  const site = CASTLES.find((c) => c.open);
-  const spot = ([right, front]) => {
-    const [x, z] = inCastle(site, right, front);
-    return { x, z };
-  };
+/** Turns spots in a castle, [right, front], into places in the world. */
+const spotsIn = (site) => ([right, front]) => {
+  const [x, z] = inCastle(site, right, front);
+  return { x, z };
+};
+
+describe('the nearest castle', () => {
+  const site = CASTLES.find((c) => c.id === 'near');
+  const spot = spotsIn(site);
 
   it('has bare ground where people walk, and grass in its quiet corners', () => {
     const kind = (place) => world.groundAt(spot(place).x, spot(place).z).kind;
@@ -239,21 +250,36 @@ describe('the open castle', () => {
   });
 });
 
-describe('the view from the ledge', () => {
-  /** Is anything of the land or the trees between the eye and this spot? */
-  function clear(x, y, z) {
-    const eye = [LEDGE.x, LEDGE.y + 1.7, LEDGE.z];
-    for (let t = 0.004; t < 0.97; t += 0.002) {
-      if (world.heightAt(eye[0] + (x - eye[0]) * t, eye[2] + (z - eye[2]) * t) > eye[1] + (y - eye[1]) * t) return false;
-    }
-    return true;
-  }
+describe('the far castle', () => {
+  const site = CASTLES.find((c) => c.id === 'high');
+  const spot = spotsIn(site);
+  const tower = [-44, -11];
+  const onStairs = (turn) => [tower[0] + 4.4 * Math.sin((turn * Math.PI) / 180), tower[1] + 4.4 * Math.cos((turn * Math.PI) / 180)];
 
+  it('leads from the path through its courts and up the winding stairs to the top of its tower', () => {
+    const [x, z] = inCastle(site, 0, site.radius);
+    const player = createPlayer(world, { x, z });
+    const way = [[0, 26], [0, 18], [-10, 12], [-30, 12], [-34.5, 9], [-36, 5], [-36.3, 0], [-31, -9], [-34, -11], [-39.6, -11]];
+    for (let turn = 74; turn >= -690; turn -= 8) way.push(onStairs(turn));
+    const time = follow(player, way.map(spot), 1 / 60, 0.6);
+    assert.ok(Math.abs(player.y - site.y - 43) < 0.01, `it ends ${(player.y - site.y).toFixed(1)} m up`);
+    assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
+  });
+
+  it('looks back over the valley from there, to the ledge and the other castles', () => {
+    const { x, z } = spot(tower);
+    const eye = [x, site.y + 43 + CAMERA.eye, z];
+    assert.ok(clear(eye, [LEDGE.x, LEDGE.y + 1, LEDGE.z]), 'the ledge is hidden');
+    for (const c of CASTLES) if (c !== site) assert.ok(clear(eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
+  });
+});
+
+describe('the view from the ledge', () => {
   it('takes in all three castles', () => {
     for (const c of CASTLES) {
       const away = Math.hypot(c.x - LEDGE.x, c.z - LEDGE.z);
       const aside = Math.abs(Math.atan2(c.x - LEDGE.x, LEDGE.z - c.z));
-      assert.ok(clear(c.x, c.y + c.height * 0.25, c.z), `${c.label} is hidden`);
+      assert.ok(clear([LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
       assert.ok(aside < 0.6, `${c.label} is outside the picture`);
       assert.ok(c.height / away > 0.04, `${c.label} looks tiny`);
     }

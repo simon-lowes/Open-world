@@ -2,8 +2,8 @@
 
 import { arched, banner, block, chimney, curtain, facing, flight, floor, halfDoor, hall, inRow, leaves, ledge, passage, slit, spire, stairs, tower, wallWith } from './parts.js';
 import { paint } from './shape.js';
+import { bales, barrel, bench, cart, crate, dummy, kerb, logs, sack, stall, trough, well } from './things.js';
 import { rect, ring, round, sweep } from './walls.js';
-import { furnish } from './yard.js';
 
 export const style = {
   seed: 11,
@@ -156,4 +156,29 @@ function houses(shape) {
     hall(shape, 8, 12, { eaves: 8, ridge: 16, solid: true, openings: [...inRow(3, 3.7, door), ...inRow(3, 3.7, arched(1, 0, 4.6, 1, 1.9))] });
     shape.place([2, 0, -3], 0, () => chimney(shape, 1.4, 1.8, 11, 18));
   });
+}
+
+/** Everything in the yard and in the garden behind the keep. */
+function furnish(shape) {
+  shape.place([0.6, 0, 8.6], 20, () => well(shape));
+  shape.place([6.5, 0, 4], 0, () => kerb(shape));
+
+  // The market, to the left of the gate.
+  shape.place([-16.5, 0, 17.6], 160, () => stall(shape, shape.paints.cloth, 0));
+  shape.place([-10.8, 0, 19.6], 184, () => stall(shape, paint(0x2f5d73, 0x284f63, 0.05), 2));
+  for (const [x, z] of [[-13.7, 20.1], [-14.1, 19.1], [-7.8, 18.3]]) shape.place([x, 0, z], x * 40, () => barrel(shape));
+  shape.place([-7.9, 0, 19.5], 12, () => crate(shape, 0.95));
+  shape.place([-7.9, 0.95, 19.4], 40, () => crate(shape, 0.6));
+  for (const [x, z] of [[-13.1, 18.7], [-19.1, 17.3], [-19.4, 16.4]]) shape.place([x, 0, z], x * 30, () => sack(shape));
+
+  // The stables, to the right of it.
+  shape.place([10.6, 0, 14.6], 58, () => cart(shape));
+  shape.place([18.2, 0, 15.8], 178, () => trough(shape));
+  shape.place([28.2, 0, 15.4], 74, () => bales(shape));
+  shape.place([13, 0, 17.4], 30, () => barrel(shape));
+
+  shape.place([12, 0, 0.4], -102, () => logs(shape));
+  shape.place([13.7, 0, 9.5], -12, () => bench(shape));
+  shape.place([-20.4, 0, 8.8], 25, () => dummy(shape));
+  shape.place([-12.6, 0, -28.4], 160, () => bench(shape));
 }
