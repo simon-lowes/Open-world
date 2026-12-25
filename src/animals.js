@@ -1,6 +1,7 @@
 // The animals of the valley. Birds that never land are part of the sky, in src/sky/birds.js.
 
 import * as THREE from '../vendor/three/three.module.js';
+import { createButterflies } from './animals/butterflies.js';
 import { createDrawing, REACH } from './animals/drawing.js';
 import { createFamily } from './animals/family.js';
 import { createLeaps } from './animals/fish.js';
@@ -14,16 +15,17 @@ const BEYOND = 80; // metres further than an animal can be seen, its herd or fam
 const JUMP = 20; // metres in one frame that no walker can do
 const FLOCKS = 4; // flocks of small birds, always somewhere around the player
 const IN_GRASS = 45; // metres from which a small bird on the ground can be seen
+const TINTS = [0xf6f1e4, 0xf0cf58, 0xf6f1e4, 0x8fb2e0, 0xe08c44, 0xf0cf58]; // of butterflies: white, yellow, blue and orange
 
 /** Follows where the player goes and how fast. */
 function watchPlayer(camera) {
-  const player = { x: Infinity, z: 0, speed: 0, way: 0, gaze: 0 }; // metres per second, and the angles it walks and looks at
+  const player = { x: Infinity, y: 0, z: 0, speed: 0, way: 0, gaze: 0 }; // its eyes, metres per second, and the angles it walks and looks at
   const forward = new THREE.Vector3();
   return {
     player,
     forward,
     update(dt) {
-      const { x, z } = camera.position;
+      const { x, y, z } = camera.position;
       const [dx, dz] = [x - player.x, z - player.z];
       const went = Math.hypot(dx, dz);
       const jumped = !(went < JUMP) || dt <= 0;
@@ -32,8 +34,7 @@ function watchPlayer(camera) {
       player.gaze = Math.atan2(-forward.x, -forward.z);
       if (!jumped && went > 0.4 * dt) player.way = Math.atan2(-dx, -dz);
       else if (jumped) player.way = player.gaze;
-      player.x = x;
-      player.z = z;
+      Object.assign(player, { x, y, z });
     },
   };
 }
@@ -67,7 +68,29 @@ function buildFlocks(world) {
   };
 }
 
-export function buildAnimals(world) {
+function buildButterflies(world, flowers) {
+  const { butterflies, step } = createButterflies(world, flowers, 800);
+  const flight = createFlight('butterfly', butterflies.length);
+  butterflies.forEach((_, i) => flight.mesh.setColorAt(i, new THREE.Color(TINTS[i % TINTS.length])));
+  const place = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  const turn = new THREE.Euler(0, 0, 0, 'YXZ');
+  return {
+    butterflies,
+    mesh: flight.mesh,
+    update(dt, time, player) {
+      step(dt, time, player);
+      butterflies.forEach((b, i) => {
+        place.makeRotationFromEuler(turn.set(b.pitch, b.yaw, 0)).scale(at.setScalar(b.size)).setPosition(b.x, b.y, b.z);
+        flight.place(i, place, b.wings, 0);
+      });
+      flight.done(butterflies.some((b) => b.size > 0) ? butterflies.length : 0);
+    },
+  };
+}
+
+/** @param flowers for butterflies to sit on: part of what buildPlants() returns. Without them there are no butterflies. */
+export function buildAnimals(world, flowers = { look: () => null }) {
   const object = new THREE.Group();
   const ripples = createRipples();
   const herds = HERDS.map((place, i) => createHerd(world, place, 100 + i));
@@ -83,7 +106,8 @@ export function buildAnimals(world) {
   const reflections = kinds.filter(({ animals }) => families.some((f) => f.animals.includes(animals[0]))).map(({ drawing }) => createReflection(drawing));
   const swimmers = families.flatMap((f) => f.animals);
   const small = buildFlocks(world);
-  object.add(...kinds.map((k) => k.drawing.mesh), ...reflections.map((r) => r.mesh), ripples.mesh, small.mesh);
+  const flutter = buildButterflies(world, flowers);
+  object.add(...kinds.map((k) => k.drawing.mesh), ...reflections.map((r) => r.mesh), ripples.mesh, small.mesh, flutter.mesh);
 
   let watch = null;
   return {
@@ -92,6 +116,7 @@ export function buildAnimals(world) {
     families,
     fish: leaps.fish,
     flocks: small.flocks,
+    butterflies: flutter.butterflies,
 
     update(dt, time, camera) {
       watch ??= watchPlayer(camera);
@@ -103,6 +128,7 @@ export function buildAnimals(world) {
       for (const image of reflections) image.update();
       ripples.update(dt, camera.position, swimmers);
       small.update(dt, player);
+      flutter.update(dt, time, player);
     },
   };
 }

@@ -60,7 +60,7 @@ async function start() {
   useSunlight(world.sunlight, renderer);
 
   const plants = buildPlants(world);
-  const parts = [buildSky(), makeCastles(world.castles), plants, buildAnimals(world), buildWater(world)];
+  const parts = [buildSky(), makeCastles(world.castles), plants, buildAnimals(world, plants.flowers), buildWater(world)];
   scene.add(buildLandMeshes(world), ...parts.map((p) => p.object));
 
   const quality = createQuality(renderer, (level) => plants.setDetail(level));

@@ -3,6 +3,7 @@
 // Angles are like the player's: 0 faces north, along -z, and turning left counts up.
 
 import { CASTLES } from '../layout.js';
+import { clamp } from '../world/noise.js';
 
 export const FULL_TURN = Math.PI * 2;
 
@@ -17,6 +18,13 @@ export const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
 
 /** The spot some metres ahead of (x, z) in one direction. */
 export const ahead = (x, z, angle, distance) => [x - Math.sin(angle) * distance, z - Math.cos(angle) * distance];
+
+/** How near the way from (x, z) to (tx, tz) comes to p, in metres. */
+export function passes(x, z, tx, tz, p) {
+  const [dx, dz] = [tx - x, tz - z];
+  const t = clamp(((p.x - x) * dx + (p.z - z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(x + t * dx - p.x, z + t * dz - p.z);
+}
 
 /**
  * Can an animal with these habits be here? It keeps inside the valley, away from castles, trunks, boulders and deep water.

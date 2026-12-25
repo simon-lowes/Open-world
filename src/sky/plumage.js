@@ -1,4 +1,4 @@
-// What each kind of bird looks like, and how all birds of one kind are drawn in one go.
+// What each kind of bird looks like, and how all birds of one kind are drawn in one go. Butterflies are drawn the same way.
 //
 // Every bird faces -z with its wings spread. A wing bends at the shoulder and at the wrist, in the vertex shader.
 
@@ -117,10 +117,20 @@ const SHAPES = {
     ]);
     wing(flap, [[0.03, -0.07, 0, 0.055], [0.11, -0.09, -0.01, 0.045], [0.175, -0.05, 0, 0.03], [0.215, 0, 0.015, 0.025]], 0.014, dark, gold);
   }),
+
+  // Pale wings with dark tips, for each butterfly to give its own colour. Wings 0.12 m, larger than life like the finch.
+  butterfly: () => feathers((face, flap) => {
+    const [dark, pale, warm] = [0x3a322e, 0xffffff, 0xe6ded2].map(shade);
+    body(face, [[-0.024, 0.002, 0.004, 0, dark, dark], [-0.012, 0.004, 0.006, -0.004, dark, dark], [0.026, 0.001, 0.002, -0.001]]);
+    flap(pale, [0.003, 0, -0.016], [0.04, 0, -0.036], [0.047, 0, -0.012], [0.041, 0, 0.001], [0.003, 0, 0.002]);
+    flap(dark, [0.04, 0, -0.036], [0.058, 0, -0.042], [0.06, 0, -0.03], [0.05, 0, 0.002], [0.041, 0, 0.001], [0.047, 0, -0.012]);
+    flap(warm, [0.003, 0, 0.002], [0.041, 0, 0.001], [0.04, 0, 0.022], [0.022, 0, 0.033], [0.006, 0, 0.022]);
+    flap(dark, [0.041, 0, 0.001], [0.05, 0, 0.007], [0.046, 0, 0.028], [0.026, 0, 0.041], [0.022, 0, 0.033], [0.04, 0, 0.022]);
+  }),
 };
 
 /** How far from the middle of the body each wing starts, and how far it is from there to the wrist, in metres. */
-const JOINTS = { stork: [0.1, 0.56], goose: [0.09, 0.35], eagle: [0.1, 0.5], raven: [0.06, 0.27], finch: [0.03, 0.08] };
+const JOINTS = { stork: [0.1, 0.56], goose: [0.09, 0.35], eagle: [0.1, 0.5], raven: [0.06, 0.27], finch: [0.03, 0.08], butterfly: [0.003, 1] };
 
 const BEND = /* glsl */ `
   #include <begin_vertex>

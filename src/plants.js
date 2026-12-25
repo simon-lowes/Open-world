@@ -7,6 +7,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { NEAR_SHADOW, SUN_DIR } from './config.js';
 import { CARPETS, createCarpet } from './plants/cover.js';
+import { createFlowers } from './plants/flowers.js';
 import { corners, plantMaterials, plantMesh } from './plants/material.js';
 import { rockShapes } from './plants/rocks.js';
 import { NUMBERS_PER_TRIANGLE } from './plants/shape.js';
@@ -121,7 +122,7 @@ export function buildPlants(world) {
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       object.add(mesh);
-      return { mesh, plant: carpet.plant };
+      return { ...options, ...carpet, mesh };
     });
     plantedAt.x = Infinity;
   }
@@ -140,6 +141,7 @@ export function buildPlants(world) {
 
   return {
     object,
+    flowers: createFlowers(() => carpets, undergrowth, standing.length),
 
     update(dt, time, camera) {
       eye.copy(camera.position);

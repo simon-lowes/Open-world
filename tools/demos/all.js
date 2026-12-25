@@ -5,7 +5,7 @@ const PARTS = {
   sky: ['../../src/sky.js', (m) => m.buildSky()],
   castles: ['../../src/castles.js', (m, world) => m.makeCastles(world.castles)],
   plants: ['../../src/plants.js', (m, world) => m.buildPlants(world)],
-  animals: ['../../src/animals.js', (m, world) => m.buildAnimals(world)],
+  animals: ['../../src/animals.js', (m, world, { plants }) => m.buildAnimals(world, plants?.flowers)],
   water: ['../../src/water.js', (m, world) => m.buildWater(world)],
 };
 
@@ -22,7 +22,7 @@ export async function demo({ scene, world, query }) {
   const parts = {};
   for (const [name, [path, make]] of Object.entries(PARTS)) {
     if (skip.includes(name)) continue;
-    const part = make(await import(path), world);
+    const part = make(await import(path), world, parts);
     scene.add(part.object);
     parts[name] = part;
     lap(name);
