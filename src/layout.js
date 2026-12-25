@@ -1,0 +1,235 @@
+// Where everything stands. This is the map: change numbers here to move things.
+// Units are metres. x points east, y up, z south. The opening view looks north along -z.
+
+/** Where the player starts: the tip of a rocky ledge at the south end of the valley. */
+export const LEDGE = { x: 0, z: 1430, y: 250, yaw: 0, pitch: -0.07 };
+
+/**
+ * The three castles. The land is level at height `y` for `radius` metres around each one.
+ * `gate` is the direction the main gate faces, as [x, z]. It is shut, unless the castle is `open`.
+ * `yard` is the outline of the ground that people have trodden bare inside, and `trees` are the trees that stand there,
+ * with their size. Both are given as spots for inCastle() below.
+ */
+export const CASTLES = [
+  {
+    id: 'near', label: 'Near castle', x: 170, z: 980, y: 165, gate: [-0.353, 0.935], radius: 56, height: 60, open: true,
+    yard: [
+      [-2, 39], [-4.2, 34.5], [-4.2, 18.4], [-7.6, 19.6], [-12, 22], [-18.6, 20.4], [-24, 17.4], [-29.6, 17], [-31, 13], [-25.5, 11.6],
+      [-22.6, 9.6], [-17.5, 6], [-12.5, 4], [-4, 2], [1.5, 1.2], [5.4, -2.6], [6.2, -12], [6.4, -21], [7.6, -28], [8.8, -33.5],
+      [12.6, -33.7], [12.8, -28], [10.6, -20], [11, -11], [11.6, 0], [10.6, 6.5], [12.5, 9], [20.6, 10.4], [22.6, 12], [25.6, 13.8],
+      [25, 17.6], [14.6, 17.8], [12.6, 19.4], [8.4, 18.2], [4.2, 18.4], [4.2, 34.5], [2, 39],
+    ],
+    trees: [[6.5, 4, 0.74], [-16.5, -29, 0.56]],
+  },
+  { id: 'lake', label: 'Lake castle', x: -330, z: 290, y: 116, gate: [0.985, -0.174], radius: 54, height: 82 },
+  { id: 'high', label: 'High castle', x: 230, z: -870, y: 236, gate: [-0.1, 0.995], radius: 64, height: 104, open: true },
+];
+
+/** Where in the world a spot in a castle is: x metres to the right of its middle and z metres towards its gate. */
+export function inCastle({ x, z, gate }, right, front) {
+  const [sin, cos] = gate.map((v) => v / Math.hypot(...gate));
+  return [x + right * cos + front * sin, z - right * sin + front * cos];
+}
+
+/** The smaller mountain inside the valley that you can climb. */
+export const PEAK = { label: 'The peak', x: -640, z: -420, y: 408, radius: 330 };
+
+/** The ridge that ties the peak to the valley wall: from the peak's shoulder to [x, z], with crest heights at both ends. */
+export const RIDGE = { x: -1180, z: -640, from: 318, to: 372 };
+
+/** The river, from the head of the valley to the gorge: [x, z, water level, half width]. */
+export const RIVER = [
+  [115, -1640, 240, 6],
+  [85, -1500, 224, 7],
+  [55, -1340, 206, 8],
+  [70, -1170, 190, 8.5],
+  [30, -985, 174, 9],
+  [70, -790, 160, 10],
+  [190, -625, 149, 10.5],
+  [265, -470, 140, 11],
+  [215, -310, 131, 12],
+  [70, -205, 124, 12],
+  [-110, -140, 118, 12.5],
+  [-262, -40, 113, 13],
+  [-352, 80, 109.4, 14],
+  [-385, 190, 107, 16],
+  [-330, 420, 107, 20], // under the lake
+  [-215, 560, 107, 17],
+  [-90, 672, 105, 15],
+  [30, 758, 103, 15],
+  [190, 812, 101.2, 15],
+  [370, 818, 99.4, 15],
+  [560, 862, 97.4, 15],
+  [750, 902, 95, 14],
+  [930, 930, 92, 13],
+  [1110, 965, 87, 12],
+  [1330, 1010, 80, 12],
+];
+
+/** The lake around the lake castle, as overlapping ellipses: [x, z, radius x, radius z]. */
+export const LAKE = {
+  level: 107,
+  ellipses: [
+    [-440, 400, 262, 196],
+    [-262, 470, 150, 122],
+    [-560, 330, 150, 120],
+  ],
+};
+
+/** Streams that tumble off the valley walls and run down to the river: [x, z] from source to mouth. */
+export const STREAMS = [
+  { id: 'west', half: 3, points: [[-1250, 10], [-1080, 50], [-900, 90], [-770, 160], [-690, 250], [-640, 330]] },
+  { id: 'northwest', half: 2.8, points: [[-1000, -1330], [-820, -1130], [-690, -1010], [-520, -930], [-350, -860], [-180, -880], [36, -936]] },
+  { id: 'northeast', half: 2.8, points: [[1220, -830], [1010, -690], [810, -560], [660, -500], [520, -470], [390, -440], [262, -440]] },
+  { id: 'east', half: 3.2, points: [[1270, 60], [1060, 180], [870, 260], [720, 370], [600, 480], [500, 610], [430, 730], [385, 818]] },
+];
+
+/** The spot this many metres from the middle of a castle, straight out through its gate. */
+const before = (id, distance) => {
+  const { x, z, y, gate } = CASTLES.find((c) => c.id === id);
+  return [x + gate[0] * distance, z + gate[1] * distance, y];
+};
+
+const aroundPeak = (degrees, distance) => [
+  PEAK.x + distance * Math.cos((degrees * Math.PI) / 180),
+  PEAK.z - distance * Math.sin((degrees * Math.PI) / 180),
+  null,
+];
+
+/**
+ * Paths, from place to place: [x, z, height]. Where the height is null the path follows the land;
+ * where it is given, the land is shaped into a ramp that carries the path.
+ */
+export const TRAILS = [
+  {
+    id: 'ledge to near castle',
+    half: 1.7,
+    points: [[4, 1437, 250], [40, 1453, 248.5], [92, 1446, 241], [138, 1410, 229], [146, 1352, 215], [108, 1300, 203], [62, 1246, 192], [52, 1180, 182], [88, 1122, 173], [134, 1078, 166.5], [150, 1034, 165], before('near', 33)],
+  },
+  {
+    id: 'near castle to lake castle',
+    half: 1.7,
+    points: [[150, 1034, 165], [112, 1034, 163], [82, 988, 156], [68, 925, 143], [56, 860, 124], [44, 805, 107.5], [26, 752, 104], [4, 700, 107], [-22, 600, null], [-55, 480, null], [-108, 345, null], [-160, 272, 111], [-205, 268, 111.5], [-245, 275, 114], before('lake', 54), before('lake', 40)],
+  },
+  {
+    id: 'lake castle to high castle',
+    half: 1.7,
+    points: [[-108, 345, null], [-25, 235, null], [90, 100, null], [190, -40, null], [290, -190, null], [345, -330, null], [374, -460, null], [388, -560, 168], [374, -640, 184], [326, -692, 200], [276, -712, 213], [236, -742, 224], [221, -778, 232.5], before('high', 62), before('high', 55)], // the foot of its steps
+  },
+  {
+    id: 'to the peak',
+    half: 1.3,
+    steepest: 0.44,
+    lookout: true, // up on the peak, the land to the right stays below the path, so there is always a view
+    points: [[90, 100, null], [10, -40, null], [-22, -170, 122], [-110, -240, null], [-230, -292, null], [-340, -326, null], ...[
+      [10, 285], [40, 262], [70, 240], [100, 218], [130, 197], [160, 176], [190, 156], [220, 136], [250, 117], [280, 98], [310, 78], [340, 56], [370, 32], [395, 8],
+    ].map(([degrees, distance]) => aroundPeak(degrees, distance))],
+  },
+];
+
+/** Outline of the ground the player can reach. A ring of cliffs follows it. */
+export const BOUNDS = [
+  [-930, 930], [-1090, 760], [-1060, 590], [-905, 470], [-1000, 300], [-1120, 80], [-1060, -130], [-1020, -270],
+  [-1130, -450], [-1090, -700], [-930, -830], [-960, -1010], [-830, -1200], [-640, -1290], [-560, -1480], [-330, -1500],
+  [-160, -1640], [60, -1690], [250, -1640], [380, -1500], [600, -1530], [800, -1350], [800, -1150], [960, -960],
+  [1080, -740], [960, -560], [880, -380], [1010, -210], [1120, -20], [1010, 190], [1060, 420], [930, 600],
+  [1010, 780], [985, 1010], [860, 1180], [760, 1330], [540, 1360], [420, 1470], [150, 1482], [-60, 1474],
+  [-250, 1370], [-430, 1440], [-640, 1290], [-800, 1180],
+];
+
+/** Big peaks beyond the valley: [x, z, height, radius]. Scenery only. */
+export const MOUNTAINS = [
+  // Far away, straight ahead in the opening view.
+  [-960, -5700, 2350, 2300], // the hero peak, a little left of the middle
+  [1150, -7000, 1850, 2100],
+  [2900, -5400, 1700, 1900],
+  [-3000, -5000, 1650, 1800],
+  [-2300, -8300, 2100, 2300],
+  [3600, -8600, 2150, 2300],
+  // Both sides, framing the valley.
+  [2450, -700, 1080, 1350],
+  [2900, -2700, 1380, 1600],
+  [-2500, -1700, 1000, 1350],
+  [-2900, 300, 820, 1350],
+  [2500, 1500, 900, 1300],
+  [5000, -3300, 1750, 2000],
+  [-5100, -2800, 1600, 2000],
+  [6900, -6500, 1850, 2300],
+  [-6600, -6400, 1850, 2300],
+  // Behind the ledge.
+  [-3400, 2900, 900, 1700],
+  [900, 4400, 1250, 2000],
+  [4500, 3600, 1300, 2000],
+];
+
+/** A few things placed by hand on the ledge, to frame the opening view: rocks as [x, z, size], pines as [x, z, size]. */
+export const LEDGE_ROCKS = [[-3.7, 1425.5, 0.62], [-4.9, 1427, 0.55], [2.9, 1425.3, 0.5], [6.6, 1427.4, 1.3], [7.6, 1429.3, 0.7], [-7.8, 1432.5, 1.1]];
+export const LEDGE_PINES = [[-5.6, 1425.4, 0.42], [-12.5, 1439, 0.75], [11.4, 1432.6, 0.8]];
+
+/**
+ * Where animals live: the middle of their home, how many there are, and how far they wander if not as usual.
+ * Rabbits keep the grass short around theirs; see src/plants/cover.js.
+ */
+export const HERDS = [
+  // Below the ledge, for the opening view.
+  { kind: 'deer', x: 72, z: 1272, count: 6, home: 12 },
+  { kind: 'deer', x: 64, z: 1158, count: 8, home: 14 },
+  { kind: 'deer', x: -70, z: 990, count: 10 },
+  // Along the way through the valley.
+  { kind: 'deer', x: 30, z: 440, count: 9 },
+  { kind: 'deer', x: 60, z: -70, count: 8 },
+  { kind: 'deer', x: 450, z: -620, count: 8 },
+  { kind: 'deer', x: -110, z: -1010, count: 9 },
+  { kind: 'deer', x: -590, z: 760, count: 8 },
+  { kind: 'deer', x: 560, z: 280, count: 8 },
+  // Beside the paths.
+  { kind: 'rabbit', x: 3, z: 1457, count: 6 },
+  { kind: 'rabbit', x: 106, z: 1114, count: 6 },
+  { kind: 'rabbit', x: 20, z: 800, count: 5 },
+  { kind: 'rabbit', x: -20, z: 500, count: 6 },
+  { kind: 'rabbit', x: -200, z: 240, count: 6 },
+  { kind: 'rabbit', x: 60, z: 160, count: 5 },
+  { kind: 'rabbit', x: 20, z: -80, count: 6 },
+  { kind: 'rabbit', x: 320, z: -220, count: 5 },
+  { kind: 'rabbit', x: 400, z: -560, count: 6 },
+  { kind: 'rabbit', x: -740, z: -300, count: 5 },
+  // Along the edges of the woods, where they can be seen from the paths.
+  { kind: 'fox', x: 216, z: 1410, count: 1, home: 30 },
+  { kind: 'fox', x: -72, z: 546, count: 1 },
+  { kind: 'fox', x: -90, z: 258, count: 1 },
+  { kind: 'fox', x: 90, z: 6, count: 1 },
+  { kind: 'fox', x: -252, z: -264, count: 1 },
+  { kind: 'fox', x: 306, z: -300, count: 1 },
+  // On the peak, along the way up.
+  { kind: 'goat', x: -514, z: -654, count: 5 },
+  { kind: 'goat', x: -658, z: -666, count: 6 },
+  { kind: 'goat', x: -742, z: -426, count: 6 },
+  { kind: 'goat', x: -586, z: -306, count: 7 },
+];
+
+/** Swans and ducks: the middle of their home on the water, how many are grown, and how many young follow them. */
+export const FAMILIES = [
+  // On the lake: in the bay beside the castle's gate, along the east shore, and far out.
+  { kind: 'swan', x: -234, z: 305, count: 2, young: 4, home: 9 },
+  { kind: 'swan', x: -125, z: 437, count: 5, home: 11 },
+  { kind: 'swan', x: -420, z: 520, count: 4 },
+  { kind: 'duck', x: -132, z: 474, count: 7 },
+  { kind: 'duck', x: -206, z: 338, count: 6, home: 10 },
+  // On the river, above and below the bridge.
+  { kind: 'duck', x: 2, z: 733, count: 5, home: 9 },
+  { kind: 'duck', x: 52, z: 777, count: 2, young: 6, home: 8 },
+];
+
+/** The angle to turn to at (x, z) to look towards (tx, tz). */
+const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
+
+/** Spots the "Go to" menu offers: where to stand and which way to look. */
+export const PLACES = [
+  { id: 'ledge', label: 'The ledge', x: LEDGE.x, z: LEDGE.z, yaw: LEDGE.yaw, pitch: LEDGE.pitch },
+  ...CASTLES.map((c) => {
+    const x = c.x + c.gate[0] * (c.radius + 26);
+    const z = c.z + c.gate[1] * (c.radius + 26);
+    return { id: c.id, label: c.label, x, z, yaw: facing(x, z, c.x, c.z), pitch: 0.16 };
+  }),
+  { id: 'peak', label: PEAK.label, x: PEAK.x, z: PEAK.z, yaw: facing(PEAK.x, PEAK.z, 0, 700), pitch: -0.1 },
+];

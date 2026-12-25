@@ -1,0 +1,53 @@
+// Take screenshots with a headless browser. Serves the project folder itself, so nothing else has to run.
+//   node tools/shot.mjs <page-and-query> <out.png> [<page-and-query> <out.png> ...] [--size=1280x720] [--scale=1]
+// The page must set window.__ready = true when it is worth looking at. Exits with 1 if the page logged an error.
+
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serve } from './serve.mjs';
+
+export { serve };
+
+export async function openBrowser() {
+  const require = createRequire(import.meta.url);
+  const { chromium } = require('playwright');
+  const drawing = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  return chromium.launch({ args: [...drawing, '--site-per-process'] }); // frames run apart, as in a player's browser
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')));
+  const [width, height] = (opt.size ?? '1280x720').split('x').map(Number);
+  const web = await serve();
+  const browser = await openBrowser();
+  let failed = false;
+  for (let i = 0; i + 1 < args.length; i += 2) {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(opt.scale ?? 1) });
+    const say = (kind, text) => {
+      if (/GPU stall due to ReadPixels|GL Driver Message/.test(text)) return;
+      failed = true;
+      console.log(`[${kind}] ${text}`);
+    };
+    page.on('console', (m) => (['error', 'warning'].includes(m.type()) ? say(m.type(), m.text()) : opt.verbose && console.log(m.text())));
+    page.on('pageerror', (e) => say('page error', e.stack ?? e.message));
+    const start = Date.now();
+    await page.goto(web.url + args[i]);
+    try {
+      await page.waitForFunction('window.__ready === true', null, { timeout: Number(opt.timeout ?? 90000) });
+    } catch {
+      say('timeout', 'the page never set window.__ready');
+    }
+    const out = resolve(args[i + 1]);
+    await mkdir(dirname(out), { recursive: true });
+    await page.screenshot({ path: out });
+    const info = await page.evaluate('window.__info ?? null');
+    console.log(`${args[i + 1]} in ${((Date.now() - start) / 1000).toFixed(1)} s`, info ? JSON.stringify(info) : '');
+    await page.close();
+  }
+  await browser.close();
+  web.close();
+  process.exitCode = failed ? 1 : 0;
+}

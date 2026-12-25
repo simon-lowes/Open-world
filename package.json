@@ -1,0 +1,11 @@
+{
+  "name": "open-world",
+  "private": true,
+  "version": "0.1.0",
+  "description": "An open-world game for the browser: a wide valley with castles, streams and mountains.",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test"
+  }
+}
