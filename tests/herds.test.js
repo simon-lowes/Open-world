@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isOpen } from '../src/animals/ground.js';
 import { createHerd, HABITS, onTheWay } from '../src/animals/herd.js';
+import { MOVE } from '../src/config.js';
 import { HERDS } from '../src/layout.js';
 import { createWorld } from '../src/world/index.js';
 
@@ -77,9 +78,9 @@ describe('every herd', () => {
   it('runs from a player who comes running, over open ground only, and is never caught', () => {
     HERDS.forEach((place, i) => {
       const herd = createHerd(world, place, 100 + i);
-      const player = { x: place.x + 70, z: place.z, speed: 5 };
+      const player = { x: place.x + 70, z: place.z, speed: MOVE.run };
       const name = nameOf(place);
-      const run = chase(herd, player, 5);
+      const run = chase(herd, player, MOVE.run);
       const ran = new Set();
       let closest = Infinity;
       live(herd, 25, player, (step) => {
@@ -104,7 +105,7 @@ for (const kind of KINDS) {
         const player = { x: place.x + 90, z: place.z, speed };
         const walk = chase(herd, player, speed);
         let far = 0;
-        live(herd, 90 / speed, player, (step) => {
+        live(herd, 160 / speed, player, (step) => {
           if (far) return;
           if (herd.animals.some((a) => a.doing === 'run')) far = nearest(herd, player);
           else walk(step);
@@ -112,9 +113,22 @@ for (const kind of KINDS) {
         assert.ok(far, `nobody minds a player who comes at ${speed} m/s`);
         return far;
       };
-      const [slow, fast] = [fright(1.2), fright(5)];
-      assert.ok(slow < 0.65 * fast, `takes fright at ${slow.toFixed(1)} m from a slow player and ${fast.toFixed(1)} m from a fast one`);
+      const [slow, fast] = [fright(MOVE.walk), fright(MOVE.run)];
+      assert.ok(slow < 0.4 * fast, `takes fright at ${slow.toFixed(1)} m from a slow player and ${fast.toFixed(1)} m from a fast one`);
       assert.ok(slow > 1.5);
+    });
+
+    // Rabbits need not: they go to ground.
+    if (!HABITS[kind].hides) it('outruns even a player who sprints', () => {
+      const herd = createHerd(world, place, 7);
+      const player = { x: place.x + 70, z: place.z, speed: MOVE.sprint };
+      const run = chase(herd, player, MOVE.sprint);
+      let closest = Infinity;
+      live(herd, 15, player, (step) => {
+        run(step);
+        closest = Math.min(closest, nearest(herd, player));
+      });
+      assert.ok(closest > 0.5 * HABITS[kind].shy, `the player came within ${closest.toFixed(1)} m`);
     });
 
     it('settles again when the player is gone, and finds the way home', () => {

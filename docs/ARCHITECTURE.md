@@ -76,7 +76,7 @@ A collider is one of:
 
 ## Animals
 
-`HERDS` and `FAMILIES` in `src/layout.js` say where they live. Change a line there to move a herd. Its home must be open ground, or for swans and ducks deep enough water; `npm test` tells you when it is not.
+`HERDS` and `FAMILIES` in `src/layout.js` say where they live. Change a line there to move a herd. Its home must be open ground, or for swans and ducks deep enough water; `npm test` tells you when it is not. Put homes beside paths and banks: an animal 40 m away is only a speck on the screen.
 
 | File | What it holds |
 | --- | --- |

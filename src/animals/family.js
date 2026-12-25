@@ -121,12 +121,12 @@ export function createFamily(world, place, seed, ring = () => {}) {
     if (open(x, z)) Object.assign(b, { x, z });
     else b.speed *= 0.5;
 
-    // Nobody swims into another.
+    // Nobody swims into another: the closer they are, the faster they part.
     for (const other of animals) {
       const d = Math.hypot(b.x - other.x, b.z - other.z);
       const least = 0.42 * habits.room * (b.young || other.young ? 0.45 : 1);
       if (other === b || d >= least || d < 1e-6) continue;
-      const push = Math.min(least - d, 0.4 * dt);
+      const push = Math.min(least - d, (2.2 - (1.8 * d) / least) * dt);
       const [px, pz] = [b.x + ((b.x - other.x) / d) * push, b.z + ((b.z - other.z) / d) * push];
       if (open(px, pz)) Object.assign(b, { x: px, z: pz });
     }

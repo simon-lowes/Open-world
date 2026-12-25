@@ -192,8 +192,8 @@ export const HERDS = [
 /** Swans and ducks: the middle of their home on the water, how many are grown, and how many young follow them. */
 export const FAMILIES = [
   // On the lake: in the bay beside the castle's gate, along the east shore, and far out.
-  { kind: 'swan', x: -252, z: 322, count: 2, young: 4, home: 15 },
-  { kind: 'swan', x: -152, z: 432, count: 5 },
+  { kind: 'swan', x: -234, z: 305, count: 2, young: 4, home: 9 },
+  { kind: 'swan', x: -125, z: 437, count: 5, home: 11 },
   { kind: 'swan', x: -420, z: 520, count: 4 },
   { kind: 'duck', x: -132, z: 474, count: 7 },
   { kind: 'duck', x: -206, z: 338, count: 6, home: 10 },

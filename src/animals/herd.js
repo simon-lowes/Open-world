@@ -6,7 +6,7 @@ import { ahead, facing, FULL_TURN, isOpen, passes, turnBetween } from './ground.
 
 /**
  * walk, run: metres per second. stride: metres covered in one, walking and running. legs: metres from hip to ground.
- * shy: how near a running player may come before they flee, in metres; one who walks slowly or stands gets much closer.
+ * shy: how near a running player may come before they flee, in metres; one who walks slowly or stands gets three times closer.
  * safe: how far they run. home: how far they wander from its middle. rest: seconds before they move on, at least and at
  * most. room: metres between neighbours.
  * steepest, deepest, girth: which ground is open to them; see ground.js. climbs: steeper ground that they pass over but do
@@ -17,11 +17,11 @@ import { ahead, facing, FULL_TURN, isOpen, passes, turnBetween } from './ground.
  */
 export const HABITS = {
   deer: {
-    walk: 1.1, run: 11.5, stride: [1.25, 4.6], legs: 0.87, shy: 42, safe: 105, home: 30, rest: [30, 90], room: 4.5,
+    walk: 1.1, run: 11.5, stride: [1.25, 4.6], legs: 0.87, shy: 32, safe: 105, home: 30, rest: [30, 90], room: 4.5,
     steepest: 0.62, deepest: 0.45, girth: 0.6, nimble: 1, graze: [1.75, -0.35], tail: 1.5,
   },
   goat: {
-    walk: 0.9, run: 7.5, stride: [0.95, 3], legs: 0.62, shy: 30, safe: 65, home: 16, rest: [30, 90], room: 3.2,
+    walk: 0.9, run: 10, stride: [0.95, 3.5], legs: 0.62, shy: 30, safe: 65, home: 16, rest: [30, 90], room: 3.2,
     steepest: 1, climbs: 1.7, deepest: 0.2, girth: 0.5, nimble: 1.3, graze: [1.5, -0.15], tail: 0.4,
   },
   fox: {
@@ -29,7 +29,7 @@ export const HABITS = {
     steepest: 0.7, deepest: 0.12, girth: 0.35, nimble: 1.6, graze: [1.05, 0.1], tail: -0.05,
   },
   rabbit: {
-    walk: 0.8, run: 8, stride: [0.42, 1.5], legs: 0.12, shy: 11, safe: 20, home: 4, rest: [15, 40], room: 1.9,
+    walk: 0.8, run: 10, stride: [0.42, 1.8], legs: 0.12, shy: 11, safe: 20, home: 4, rest: [15, 40], room: 1.9,
     steepest: 0.55, deepest: 0, girth: 0.25, nimble: 2.2, graze: [0.7, 0.25], tail: 0.5, hops: true, rears: 0.75, hides: true,
   },
 };
@@ -313,7 +313,7 @@ export function createHerd(world, place, seed) {
     /** @param player { x, z, speed } with the speed in metres per second */
     step(dt, player) {
       // Someone who creeps up slowly gets much closer than someone who runs.
-      const shy = habits.shy * lerp(0.36, 1, smooth(0.8, 4.8, player.speed)) * lerp(1, 1.25, smooth(5, 8, player.speed));
+      const shy = habits.shy * lerp(0.3, 1, smooth(1.6, 4.8, player.speed)) * lerp(1, 1.25, smooth(5, 8, player.speed));
       for (const a of animals) live(a, dt, player, shy);
       if (animals.some((a) => a.doing === 'run')) {
         middle.fled = true;
