@@ -1,6 +1,6 @@
 // Shows one part of the game on its own, for building and for screenshots.
 //   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real
-// `light=4,1.8` tries another strength for the sun and the sky.
+// `light=4,1.8` tries another strength for the sun and the sky. `above=1` counts the heights in cam and look from the ground.
 // The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time) }.
 
 import * as THREE from '../vendor/three/three.module.js';
@@ -47,6 +47,12 @@ if (q.get('world') === 'real') {
   useSunlight(world.sunlight, renderer);
 } else {
   world = fakeWorld();
+}
+
+if (q.get('above')) {
+  const up = (name) => nums(name, '0,2,0').map((v, i, [x, , z]) => (i === 1 ? v + world.heightAt(x, z) : v));
+  camera.position.set(...up('cam'));
+  camera.lookAt(...up('look'));
 }
 
 const bench = { THREE, scene, camera, renderer, sun, sky, world, query: q, withAir };
@@ -115,7 +121,7 @@ let last = performance.now();
 window.__bench = bench;
 window.__part = part;
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // the first frame can be stamped before `last`
   last = now;
   if (!q.get('time')) airUniforms.uTime.value += dt;
   part?.update?.(dt, airUniforms.uTime.value, camera, renderer);

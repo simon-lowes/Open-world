@@ -148,6 +148,21 @@ export const MOUNTAINS = [
 export const LEDGE_ROCKS = [[-3.7, 1425.5, 0.62], [-4.9, 1427, 0.55], [2.9, 1425.3, 0.5], [6.6, 1427.4, 1.3], [7.6, 1429.3, 0.7], [-7.8, 1432.5, 1.1]];
 export const LEDGE_PINES = [[-5.6, 1425.4, 0.42], [-12.5, 1439, 0.75], [11.4, 1432.6, 0.8]];
 
+/** Where animals live: the middle of each herd's home, how many there are, and how many metres they wander. Their habits are in src/animals/herd.js. */
+export const HERDS = [
+  // Below the ledge, for the opening view.
+  { kind: 'deer', x: 72, z: 1272, count: 6, home: 12 },
+  { kind: 'deer', x: 64, z: 1158, count: 8, home: 14 },
+  { kind: 'deer', x: -70, z: 990, count: 10 },
+  // Along the way through the valley.
+  { kind: 'deer', x: 30, z: 440, count: 9 },
+  { kind: 'deer', x: 60, z: -70, count: 8 },
+  { kind: 'deer', x: 450, z: -620, count: 8 },
+  { kind: 'deer', x: -110, z: -1010, count: 9 },
+  { kind: 'deer', x: -590, z: 760, count: 8 },
+  { kind: 'deer', x: 560, z: 280, count: 8 },
+];
+
 /** The angle to turn to at (x, z) to look towards (tx, tz). */
 const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
 

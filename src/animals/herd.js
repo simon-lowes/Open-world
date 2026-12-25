@@ -1,0 +1,296 @@
+// How animals live: they graze, look up, wander about their home, and run from the player.
+// Nothing here needs a browser, so tests can walk up to a herd and see what it does.
+//
+// Angles are like the player's: 0 faces north, along -z, and turning left counts up.
+
+import { CASTLES } from '../layout.js';
+import { clamp, lerp, random, smooth } from '../world/noise.js';
+
+const FULL_TURN = Math.PI * 2;
+/** The short way round from one angle to another. */
+const turnBetween = (from, to) => {
+  const d = (to - from) % FULL_TURN;
+  return d > Math.PI ? d - FULL_TURN : d < -Math.PI ? d + FULL_TURN : d;
+};
+/** The angle that faces from (x, z) to (tx, tz). */
+const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
+const ahead = (x, z, angle, distance) => [x - Math.sin(angle) * distance, z - Math.cos(angle) * distance];
+
+/**
+ * walk, run: metres per second. stride: metres covered in one, walking and running. legs: metres from hip to ground.
+ * shy: how near a running player may come before they flee, in metres; one who walks slowly or stands gets much closer.
+ * safe: how far they run. home: how far they wander from its middle. room: metres between neighbours.
+ * steepest: rise over run they climb. deepest: water they wade through. girth: metres kept from trunks and boulders.
+ * graze: how far neck and head go down to feed.
+ */
+export const HABITS = {
+  deer: { walk: 1.1, run: 11.5, stride: [1.25, 4.6], legs: 0.87, shy: 42, safe: 105, home: 30, room: 4.5, steepest: 0.62, deepest: 0.45, girth: 0.6, graze: [1.75, -0.35] },
+};
+
+/** Can an animal with these habits stand here? */
+export function canStand(world, habits, x, z) {
+  if (world.valley.edge(x, z) > -14) return false;
+  const up = world.normalAt(x, z)[1];
+  if (Math.sqrt(1 - up * up) > habits.steepest * up) return false;
+  if (world.waterAt(x, z) - world.heightAt(x, z) > habits.deepest) return false;
+  for (const c of CASTLES) if (Math.hypot(x - c.x, z - c.z) < c.radius + 8) return false;
+  for (const c of world.collidersNear(x, z)) if (Math.hypot(x - c.x, z - c.z) < c.r + habits.girth) return false;
+  return true;
+}
+
+/** How far the way is clear in one direction, up to `most` metres. */
+function clearance(world, habits, x, z, angle, most, step) {
+  for (let d = step; d <= most; d += step) {
+    if (!canStand(world, habits, ...ahead(x, z, angle, d))) return d - step;
+  }
+  return most;
+}
+
+/** Turns to try, nearest first, when the straight way is blocked. */
+const DODGES = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5, Math.PI];
+
+/**
+ * One herd. `middle` is where it grazes now.
+ * @param {{ kind: string, x: number, z: number, count: number }} place a line of HERDS in src/layout.js
+ */
+export function createHerd(world, place, seed) {
+  const habits = HABITS[place.kind];
+  const rand = random(seed);
+  const home = place.home ?? habits.home;
+  const middle = { x: place.x, z: place.z };
+  let restless = 15 + 40 * rand(); // seconds until the herd moves on
+
+  /** Free spots around the middle of the herd, one for each animal, with room between them. */
+  function findSpots() {
+    const spots = [];
+    for (let i = 0; i < place.count; i++) {
+      let spot = null;
+      for (let tries = 0; tries < 16 && !spot; tries++) {
+        const angle = i * 2.4 + (rand() - 0.5) * 1.2 + tries;
+        const [x, z] = ahead(middle.x, middle.z, angle, habits.room * Math.sqrt(i + 0.3 + tries / 4) * (0.8 + 0.4 * rand()));
+        if (canStand(world, habits, x, z) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 0.6 * habits.room)) spot = { x, z };
+      }
+      spots.push(spot ?? { ...middle });
+    }
+    return spots;
+  }
+
+  const spots = findSpots();
+  const animals = Array.from({ length: place.count }, (_, i) => {
+    const young = i > 1 && i % 4 === 2;
+    const male = i === 0 || i === 7;
+    const spot = spots[i];
+    const yaw = rand() * FULL_TURN;
+    return {
+      // Where it is and how it holds itself; src/animals/drawing.js shows these.
+      x: spot.x, y: world.heightAt(spot.x, spot.z), z: spot.z, yaw, pitch: 0,
+      size: (young ? 0.72 : i === 0 ? 1.28 : male ? 1.14 : 1.08) * (0.96 + 0.08 * rand()),
+      male: male ? 1 : 0,
+      tone: (young ? 1.1 : 1) * (0.9 + 0.2 * rand()),
+      phase: rand(), swing: 0, run: 0, neck: habits.graze[0], head: habits.graze[1], look: 0, tail: 0,
+      // What it is up to, and for how many more seconds.
+      doing: 'graze', left: 2 + 10 * rand(), speed: 0, zest: 0.92 + 0.12 * rand(), heading: yaw, spot, startled: Infinity, think: rand() * 0.2, far: Infinity,
+    };
+  });
+
+  const start = (a, doing, seconds) => Object.assign(a, { doing, left: seconds });
+
+  /** One animal takes fright, and then the others, those near it first. */
+  function alarm(first) {
+    for (const a of animals) {
+      if (a.doing === 'run') continue;
+      a.startled = Math.min(a.startled, Math.hypot(a.x - first.x, a.z - first.z) / 45 + (a === first ? 0 : 0.1 + 0.3 * rand()));
+    }
+  }
+
+  /** The best way out: away from the player, open for a long way, and where the others are going. */
+  function escape(a, player) {
+    const away = facing(player.x, player.z, a.x, a.z);
+    let [sx, sz, n] = [0, 0, 0];
+    for (const b of animals) {
+      if (b === a || b.doing !== 'run') continue;
+      sx += Math.sin(b.heading);
+      sz += Math.cos(b.heading);
+      n++;
+    }
+    let best = away;
+    let most = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const angle = away + (i * FULL_TURN) / 16;
+      const open = clearance(world, habits, a.x, a.z, angle, 48, 2.4);
+      const together = n ? (sx * Math.sin(angle) + sz * Math.cos(angle)) / n : 0;
+      const score = Math.cos(angle - away) + 1.5 * (open / 48) + 0.6 * together - (open < 7 ? 3 : 0);
+      if (score > most) [best, most] = [angle, score];
+    }
+    return best;
+  }
+
+  /** Turn `wish` into a way that is clear for the next stretch. Returns null when there is none. */
+  function steer(a, wish) {
+    const reach = 1.6 + a.speed * 0.55;
+    for (const dodge of DODGES) {
+      if (clearance(world, habits, a.x, a.z, wish + dodge, reach, 0.8) >= reach - 0.8) return wish + dodge;
+    }
+    return null;
+  }
+
+  /** Keep a little room between neighbours. */
+  function keepApart(a, wish, near) {
+    let x = -Math.sin(wish);
+    let z = -Math.cos(wish);
+    for (const b of animals) {
+      const [dx, dz] = [a.x - b.x, a.z - b.z];
+      const d = Math.hypot(dx, dz);
+      if (b === a || d > near || d < 1e-6) continue;
+      x += (dx / d) * (1 - d / near) * 1.4;
+      z += (dz / d) * (1 - d / near) * 1.4;
+    }
+    return Math.atan2(-x, -z);
+  }
+
+  /** The herd moves on to fresh grass, never far from home. */
+  function moveOn() {
+    restless = 30 + 60 * rand();
+    const away = Math.hypot(middle.x - place.x, middle.z - place.z);
+    const homewards = facing(middle.x, middle.z, place.x, place.z);
+    for (let tries = 0; tries < 10; tries++) {
+      const angle = away > home ? homewards + (rand() - 0.5) * (1 + tries * 0.4) : rand() * FULL_TURN;
+      const distance = away > home ? Math.min(away, 45) : (0.3 + 0.5 * rand()) * home;
+      const [x, z] = ahead(middle.x, middle.z, angle, distance);
+      if (!canStand(world, habits, x, z)) continue;
+      Object.assign(middle, { x, z });
+      findSpots().forEach((spot, i) => {
+        animals[i].spot = spot;
+        if (animals[i].doing !== 'run') animals[i].moving = 6 * rand(); // seconds until it follows
+      });
+      return;
+    }
+  }
+
+  /** Choose what to do next. */
+  function decide(a, player) {
+    if (a.doing === 'run') return start(a, 'look', 3 + 4 * rand());
+    if (Math.hypot(a.x - a.spot.x, a.z - a.spot.z) > habits.room * 2.5) return start(a, 'walk', 40);
+    const dice = rand();
+    if (dice < 0.3) {
+      a.glance = (rand() - 0.5) * 2.2;
+      return start(a, 'look', 2 + 3 * rand());
+    }
+    if (dice < 0.55 && a.doing === 'graze') {
+      const way = a.yaw + (rand() - 0.5) * 1.6;
+      const [x, z] = ahead(a.x, a.z, way, 1.6 * habits.legs);
+      if (animals.every((b) => b === a || Math.hypot(b.x - x, b.z - z) > 0.5 * habits.room)) {
+        a.heading = way;
+        return start(a, 'nibble', 1.5 + 2 * rand());
+      }
+    }
+    return start(a, 'graze', 4 + 9 * rand());
+  }
+
+  function live(a, dt, player, shy) {
+    a.far = Math.hypot(a.x - player.x, a.z - player.z);
+    if (a.doing !== 'run') {
+      if (a.far < shy) alarm(a);
+      a.startled -= dt;
+      if (a.startled <= 0) {
+        start(a, 'run', 30);
+        a.heading = escape(a, player);
+      } else if (a.far < 1.7 * shy && a.doing !== 'look') {
+        start(a, 'look', 2 + 2 * rand());
+        a.glance = null; // at the player
+      }
+    }
+    if (a.doing === 'run') a.startled = Infinity;
+    if (a.moving !== undefined && (a.moving -= dt) < 0) {
+      a.moving = undefined;
+      if (a.doing !== 'run') start(a, 'walk', 40);
+    }
+    a.left -= dt;
+    if (a.left <= 0 || (a.doing === 'run' && a.far > habits.safe)) decide(a, player);
+
+    // Where to, and how fast.
+    let pace = 0;
+    a.think -= dt;
+    const thinks = a.think < 0;
+    if (thinks) a.think += a.doing === 'run' ? 0.12 : 0.3;
+    if (a.doing === 'run') {
+      pace = habits.run * a.zest * lerp(0.35, 1, smooth(habits.safe, habits.safe * 0.8, a.far));
+      if (thinks) {
+        if (rand() < 0.25) a.way = escape(a, player);
+        a.heading = steer(a, keepApart(a, a.way ?? a.heading, 3)) ?? a.heading;
+      }
+    } else if (a.doing === 'walk') {
+      const left = Math.hypot(a.x - a.spot.x, a.z - a.spot.z);
+      if (left < 1) start(a, 'graze', 3 + 8 * rand());
+      else {
+        pace = habits.walk * smooth(0, 2.5, left + 0.6);
+        if (thinks) a.heading = steer(a, keepApart(a, facing(a.x, a.z, a.spot.x, a.spot.z), 1.8)) ?? a.heading;
+      }
+    } else if (a.doing === 'nibble') {
+      pace = 0.42 * habits.walk;
+      if (thinks && steer(a, a.heading) !== a.heading) start(a, 'graze', 3);
+    }
+
+    // Turn, then go where the nose points.
+    const off = turnBetween(a.yaw, a.heading);
+    if (a.doing !== 'graze' && a.doing !== 'look') {
+      const quick = a.doing === 'run' ? 4.2 : 1.6;
+      a.yaw += clamp(off, -quick * dt, quick * dt);
+      pace *= Math.max(0.25, Math.cos(Math.min(Math.abs(off), 1.5)));
+    }
+    a.speed += clamp(pace - a.speed, -(a.doing === 'run' ? 14 : 6) * dt, (a.doing === 'run' ? 16 : 1.6) * dt);
+    if (a.speed > 0.01) {
+      const [x, z] = ahead(a.x, a.z, a.yaw, a.speed * dt);
+      if (canStand(world, habits, x, z)) Object.assign(a, { x, z, y: world.heightAt(x, z) });
+      else {
+        // Blocked. Stop, and look for a way round.
+        a.speed = 0;
+        a.heading = steer(a, a.heading + (rand() - 0.5)) ?? a.heading + 2 * (rand() - 0.5);
+      }
+    }
+    hold(a, dt, player);
+  }
+
+  /** Legs, neck, head and tail, for what it is doing. */
+  function hold(a, dt, player) {
+    const gently = (now, to, rate) => now + (to - now) * (1 - Math.exp(-rate * dt));
+    a.run = smooth(habits.walk * 1.6, habits.walk * 1.6 + 4, a.speed);
+    const stride = lerp(habits.stride[0] * (0.55 + 0.45 * Math.min(1, a.speed / habits.walk)), habits.stride[1], a.run) * a.size;
+    a.phase = (a.phase + (a.speed * dt) / stride) % 1;
+    a.swing = lerp(Math.atan((0.31 * stride) / (habits.legs * a.size)), 0.62, a.run) * smooth(0, 0.3, a.speed);
+    const feeding = a.doing === 'graze' || a.doing === 'nibble';
+    const running = a.doing === 'run';
+    a.neck = gently(a.neck, feeding ? habits.graze[0] : running ? 0.35 : a.doing === 'walk' ? 0.25 : 0, running ? 8 : 2.6);
+    a.head = gently(a.head, feeding ? habits.graze[1] : running ? 0.15 : 0, 3);
+    const at = a.doing === 'look' ? (a.glance ?? turnBetween(a.yaw, facing(a.x, a.z, player.x, player.z))) : 0;
+    a.look = gently(a.look, clamp(at, -1.35, 1.35), 3.5);
+    a.tail = gently(a.tail, running ? 1.5 : 0, 7);
+    const [fx, fz] = ahead(a.x, a.z, a.yaw, 0.6);
+    const [bx, bz] = ahead(a.x, a.z, a.yaw, -0.6);
+    a.pitch = gently(a.pitch, Math.atan2(world.heightAt(fx, fz) - world.heightAt(bx, bz), 1.2), 9);
+  }
+
+  return {
+    kind: place.kind,
+    middle,
+    animals,
+    /** @param player { x, z, speed } with the speed in metres per second */
+    step(dt, player) {
+      // Someone who creeps up slowly gets much closer than someone who runs.
+      const shy = habits.shy * lerp(0.36, 1, smooth(0.8, 4.8, player.speed)) * lerp(1, 1.25, smooth(5, 8, player.speed));
+      for (const a of animals) live(a, dt, player, shy);
+      if (animals.some((a) => a.doing === 'run')) {
+        middle.fled = true;
+      } else if (middle.fled) {
+        // They settle where they came to a stop, and drift home later.
+        middle.fled = false;
+        middle.x = animals.reduce((sum, a) => sum + a.x, 0) / animals.length;
+        middle.z = animals.reduce((sum, a) => sum + a.z, 0) / animals.length;
+        findSpots().forEach((spot, i) => (animals[i].spot = spot));
+        restless = 20 + 20 * rand();
+      }
+      restless -= dt;
+      if (restless < 0) moveOn();
+    },
+  };
+}

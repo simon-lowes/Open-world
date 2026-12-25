@@ -2,6 +2,7 @@
 
 import * as THREE from '../vendor/three/three.module.js';
 import { addDaylight, aimSunShadow, airUniforms } from './air.js';
+import { buildAnimals } from './animals.js';
 import { makeCastles } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
@@ -59,7 +60,7 @@ async function start() {
   useSunlight(world.sunlight, renderer);
 
   const plants = buildPlants(world);
-  const parts = [buildSky(), makeCastles(world.castles), plants, buildWater(world)];
+  const parts = [buildSky(), makeCastles(world.castles), plants, buildAnimals(world), buildWater(world)];
   scene.add(buildLandMeshes(world), ...parts.map((p) => p.object));
 
   const quality = createQuality(renderer, (level) => plants.setDetail(level));
