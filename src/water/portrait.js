@@ -44,15 +44,12 @@ export function createPortrait(castle, level) {
     camera.updateMatrixWorld();
     uniforms.uCastleView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 
-    const { info } = renderer;
-    const before = { target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), autoReset: info.autoReset };
-    info.autoReset = false; // so that this drawing counts towards the frame it belongs to
+    const alpha = renderer.getClearAlpha();
     renderer.setClearAlpha(0);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
-    renderer.setRenderTarget(before.target);
-    renderer.setClearAlpha(before.alpha);
-    info.autoReset = before.autoReset;
+    renderer.setRenderTarget(null);
+    renderer.setClearAlpha(alpha);
   }
   return { uniforms, draw };
 }

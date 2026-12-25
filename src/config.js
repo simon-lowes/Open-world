@@ -14,7 +14,8 @@ export const SUN_DIR = [
   -Math.cos(SUN_LEFT_OF_VIEW) * Math.cos(SUN_HEIGHT),
 ];
 
-export const CAMERA = { fov: 55, near: 0.8, nearIndoors: 0.25, far: 26000, eye: 1.7 };
+/** Nothing nearer than `near` is drawn, or than `nearClose` beside a wall and in the water. */
+export const CAMERA = { fov: 55, near: 0.8, nearClose: 0.25, far: 26000, eye: 1.7 };
 
 /** How far from the player real-time shadows reach before the baked ones take over. */
 export const NEAR_SHADOW = { full: 48, gone: 66 };

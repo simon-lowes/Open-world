@@ -49,7 +49,7 @@ export function demo(bench) {
   const player = createPlayer(yard, { x: YARD.x, z: YARD.z + 14 });
   const controls = createControls(renderer.domElement, { onPlay() {}, onPause() {}, onKey() {} });
   renderer.domElement.addEventListener('click', controls.play);
-  camera.near = CAMERA.nearIndoors;
+  camera.near = CAMERA.nearClose;
   camera.updateProjectionMatrix();
   Object.assign(bench, { player, controls }); // for scripts that drive the page
 

@@ -63,7 +63,7 @@ void main() {
   // The feet of far clouds sink into the haze, and a cloud is gone before it jumps from the west to the east.
   vec3 view = p - cameraPosition;
   float far = length( view );
-  float feet = 0.6 * smoothstep( 0.2, 0.04, view.y / far ) * smoothstep( 4000.0, 11000.0, far );
+  float feet = 0.6 * ( 1.0 - smoothstep( 0.04, 0.2, view.y / far ) ) * smoothstep( 4000.0, 11000.0, far );
   vMelt = vec4( skyColor( view / far ), max( feet, smoothstep( 0.76, 0.98, abs( middle ) / ${SPAN.toFixed(1)} ) ) );
   gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
 }

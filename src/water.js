@@ -8,7 +8,7 @@ import { createPortrait } from './water/portrait.js';
 import { fallFragment, fallVertex, surfaceFragment, surfaceVertex } from './water/shaders.js';
 import { buildSurface } from './water/surface.js';
 
-/** Build all the water of the valley. Returns { object, update(dt, time, camera) }. */
+/** Build all the water of the valley. Returns { object, update(dt, time, camera, renderer) }. */
 export function buildWater(world) {
   const object = new THREE.Group();
   object.name = 'water';
@@ -31,7 +31,6 @@ export function buildWater(world) {
     }),
   );
   surface.name = 'surface';
-  surface.onBeforeRender = (renderer, scene, camera) => portrait.draw(renderer, camera.position);
   object.add(surface);
 
   const falls = new THREE.Mesh(
@@ -43,7 +42,8 @@ export function buildWater(world) {
   falls.frustumCulled = false; // the shader moves the corners
   object.add(falls);
 
-  return { object, update() {} };
+  // The portrait is drawn before the frame begins: many graphics cards slow down when they have to stop halfway for it.
+  return { object, update: (dt, time, camera, renderer) => portrait.draw(renderer, camera.position) };
 }
 
 function geometry(sheet, sizes) {

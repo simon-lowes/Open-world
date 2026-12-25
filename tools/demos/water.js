@@ -7,12 +7,12 @@ import { buildLandMeshes } from '../../src/land.js';
 import { buildSky } from '../../src/sky.js';
 import { buildWater } from '../../src/water.js';
 
-export function demo({ scene, camera, world }) {
+export function demo({ scene, world }) {
   const parts = [buildSky(), buildWater(world)];
   if (!world.fake) {
     scene.add(buildLandMeshes(world));
     parts.push(makeCastles(world.castles));
   }
   scene.add(...parts.map((part) => part.object));
-  return { update: (dt, time) => parts.forEach((part) => part.update(dt, time, camera)) };
+  return { update: (...now) => parts.forEach((part) => part.update(...now)) };
 }

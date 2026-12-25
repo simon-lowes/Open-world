@@ -28,7 +28,7 @@ const { sun, sky } = addDaylight(scene);
 if (q.get('light')) [sun.intensity, sky.intensity] = nums('light');
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0004;
+sun.shadow.bias = -0.0001;
 sun.shadow.normalBias = 0.05;
 if (q.get('time')) airUniforms.uTime.value = Number(q.get('time'));
 
@@ -118,7 +118,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!q.get('time')) airUniforms.uTime.value += dt;
-  part?.update?.(dt, airUniforms.uTime.value);
+  part?.update?.(dt, airUniforms.uTime.value, camera, renderer);
   aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
   renderer.render(scene, camera);
   if (++count === frames) {

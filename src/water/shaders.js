@@ -99,7 +99,7 @@ vec3 facet( vec2 p ) {
 // Sunlit colour and height of the land, from the map made in mirror.js.
 vec4 landAt( vec2 spot ) {
   vec2 d = spot - uMirrorCentre;
-  return texture2D( uMirror, 0.5 + 0.5 * d / ( abs( d ) + ${REACH.toFixed(1)} ) );
+  return textureLod( uMirror, 0.5 + 0.5 * d / ( abs( d ) + ${REACH.toFixed(1)} ), 0.0 );
 }
 
 // How clearly you see from p along r over a distance t.
@@ -197,7 +197,7 @@ void main() {
 
   // What the surface mirrors, and how strongly: more at a flat angle, less where it runs steep and leans towards you.
   float facing = max( dot( n, eye ), max( 0.7 * eye.y, 0.02 + 0.4 * white ) );
-  float mirror = 0.02 + 0.98 * pow( 1.0 - facing, flowing ? 5.0 : 4.0 );
+  float mirror = 0.02 + 0.98 * pow( max( 1.0 - facing, 0.0 ), flowing ? 5.0 : 4.0 );
   vec3 r = reflect( - eye, n );
   r.y = abs( r.y ) + 0.01 + rough;
   vec3 seen = mirrored( vPos, normalize( r ), rough * 0.5, length( dFdx( eye ) ) );
@@ -209,7 +209,7 @@ void main() {
   float path = exp( - dot( need, need ) / 0.0098 );
   float flash = 0.0;
   if ( path > 0.01 ) {
-    float spark = facet( loose / ( 0.03 * exp2( floor( log2( grain * 240.0 ) ) ) ) ).z;
+    float spark = facet( loose / ( 0.03 * exp2( floor( log2( max( grain, 0.0001 ) * 240.0 ) ) ) ) ).z;
     flash = smoothstep( 1.0 - 0.6 * path, 1.01 - 0.6 * path, 0.5 + 0.5 * sin( uTime * ( 1.0 + 2.0 * spark ) + spark * 60.0 ) );
   }
 
@@ -331,7 +331,7 @@ void main() {
   float a;
   if ( vMist > 0.5 ) {
     float cloud = texture2D( uCloudTex, vSide * 0.09 + vWater.y * 7.0 + vec2( 0.0, - uTime * 0.01 ) ).g;
-    a = vWater.z * 0.75 * smoothstep( 1.0, 0.2, length( vSide ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud );
+    a = vWater.z * 0.75 * ( 1.0 - smoothstep( 0.2, 1.0, length( vSide ) ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud );
   } else {
     // Strands that stretch as they speed up, because the pattern runs in seconds, not metres.
     vec2 q = vec2( vWater.x * vWater.w, vWater.y - uTime );

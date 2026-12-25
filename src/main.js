@@ -35,6 +35,7 @@ function createRenderer() {
   renderer.toneMappingExposure = 0.8;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false; // one frame is drawn in several steps, and the numbers are for all of them
   return renderer;
 }
 
@@ -53,7 +54,7 @@ async function start() {
   const { sun } = addDaylight(scene);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.0001;
   sun.shadow.normalBias = 0.05;
   useSunlight(world.sunlight, renderer);
 
@@ -95,7 +96,7 @@ async function start() {
   ui.places(world.places.map(({ id, label }) => ({ id, label })));
 
   function placeCamera() {
-    const near = player.clearance < 1.5 ? CAMERA.nearIndoors : CAMERA.near;
+    const near = player.wading || player.clearance < 1.5 ? CAMERA.nearClose : CAMERA.near;
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -117,13 +118,14 @@ async function start() {
     const dt = Math.min(0.1, passed);
     last = now;
     quality.frame(passed); // before drawing, because a change of size empties the picture
+    renderer.info.reset();
     airUniforms.uTime.value += dt;
     player.yaw = controls.look.yaw;
     player.pitch = controls.look.pitch;
     player.bob = steady.matches ? 0 : 1;
     if (controls.playing) stepPlayer(player, controls.input, dt, world);
     placeCamera();
-    for (const part of parts) part.update(dt, airUniforms.uTime.value, camera);
+    for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
     renderer.render(scene, camera);
     if (showStats && now > statsDue) {

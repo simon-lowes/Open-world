@@ -31,15 +31,18 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     // Without a graphics card, drawing is slow and walking does not need it. So nothing is drawn until drawOnce() asks.
     await page.evaluate(() => {
       const { quality, renderer } = window.game;
-      quality.frame = () => {}; // always the richest picture
       const draw = renderer.render;
-      const skip = () => {};
-      renderer.render = skip;
+      const nothing = () => {};
+      quality.frame = nothing; // always the richest picture
+      renderer.render = nothing;
+      // The game calls quality.frame() once in every frame, so a whole frame lies between two calls.
       window.drawOnce = () => new Promise((done) => {
-        renderer.render = (scene, camera) => {
-          draw.call(renderer, scene, camera);
-          renderer.render = skip;
-          done({ ...renderer.info.render });
+        quality.frame = () => {
+          renderer.render = draw;
+          quality.frame = () => {
+            renderer.render = quality.frame = nothing;
+            done({ ...renderer.info.render });
+          };
         };
       });
     });
@@ -114,14 +117,15 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       const order = [];
       quality.frame = () => order.push('size');
       renderer.render = () => order.push('picture');
-      setTimeout(() => {
+      const look = setInterval(() => { // this runs between two frames, never inside one
+        if (order.length < 8) return;
+        clearInterval(look);
         quality.frame = frame;
         renderer.render = render;
         done(order);
-      }, 300);
+      }, 20);
     }));
     assert.equal(order.at(-1), 'picture', 'a change of size empties the picture, so a new one has to follow');
-    assert.ok(order.length > 2);
   });
 
   it('shows no errors and loads nothing from anywhere else', () => {

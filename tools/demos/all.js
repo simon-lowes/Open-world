@@ -8,7 +8,7 @@ const PARTS = {
   water: ['../../src/water.js', (m, world) => m.buildWater(world)],
 };
 
-export async function demo({ scene, world, query, camera }) {
+export async function demo({ scene, world, query }) {
   let last = performance.now();
   const lap = (name) => {
     const now = performance.now();
@@ -26,5 +26,5 @@ export async function demo({ scene, world, query, camera }) {
     parts.push(part);
     lap(name);
   }
-  return { update: (dt, time) => parts.forEach((p) => p.update(dt, time, camera)) };
+  return { update: (...now) => parts.forEach((p) => p.update(...now)) };
 }
