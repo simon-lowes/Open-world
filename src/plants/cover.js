@@ -5,7 +5,8 @@
 // in the list goes to a new one in front. This file only fills lists of numbers; src/plants.js draws them.
 
 import { GROUND, lin, PALETTE } from '../config.js';
-import { hash, lerp, noise, random } from '../world/noise.js';
+import { HERDS } from '../layout.js';
+import { hash, lerp, noise, random, smooth } from '../world/noise.js';
 import { NUMBERS_PER_PLANT } from './standing.js';
 import { UNDERGROWTH } from './undergrowth.js';
 
@@ -27,6 +28,18 @@ const PETALS = [lin(0xf4efe2), lin(0xe8bf3a), lin(0x9a7bc4)];
 
 function tint(plant, color, t) {
   for (let i = 0; i < 3; i++) plant.color[i] = lerp(plant.color[i], color[i], t);
+}
+
+const WARRENS = HERDS.filter((herd) => herd.kind === 'rabbit');
+
+/** How short rabbits keep the grass: 1 around their burrows, 0 where there are none. */
+export function cropped(x, z) {
+  let most = 0;
+  for (const w of WARRENS) {
+    const far = Math.hypot(x - w.x, z - w.z);
+    if (far < 13) most = Math.max(most, 1 - smooth(5, 10, far + 2.5 * noise(x / 5, z / 5)));
+  }
+  return most;
 }
 
 /** Decide what grows at a spot. Fills in `plant`, or returns false where nothing does. */
@@ -60,6 +73,11 @@ function choose(world, x, z, ground, rand, plant) {
     }
     case GROUND.grass:
     case GROUND.meadow: {
+      const short = cropped(x, z);
+      if (short > 0) {
+        plant.size *= lerp(1, 0.38, short);
+        if (rand() < short) return rand() < 0.5 + 0.5 * patch; // nothing but grass
+      }
       // Flowers grow in drifts of one colour.
       if (noise(x / 11 + 70, z / 11) > 0.32 && rand() < 0.3) {
         const color = Math.floor(hash(Math.floor(x / 26), Math.floor(z / 26)) * PETALS.length);

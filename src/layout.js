@@ -148,7 +148,10 @@ export const MOUNTAINS = [
 export const LEDGE_ROCKS = [[-3.7, 1425.5, 0.62], [-4.9, 1427, 0.55], [2.9, 1425.3, 0.5], [6.6, 1427.4, 1.3], [7.6, 1429.3, 0.7], [-7.8, 1432.5, 1.1]];
 export const LEDGE_PINES = [[-5.6, 1425.4, 0.42], [-12.5, 1439, 0.75], [11.4, 1432.6, 0.8]];
 
-/** Where animals live: the middle of each herd's home, how many there are, and how many metres they wander. Their habits are in src/animals/herd.js. */
+/**
+ * Where animals live: the middle of their home, how many there are, and how far they wander if not as usual.
+ * Rabbits keep the grass short around theirs; see src/plants/cover.js.
+ */
 export const HERDS = [
   // Below the ledge, for the opening view.
   { kind: 'deer', x: 72, z: 1272, count: 6, home: 12 },
@@ -161,6 +164,29 @@ export const HERDS = [
   { kind: 'deer', x: -110, z: -1010, count: 9 },
   { kind: 'deer', x: -590, z: 760, count: 8 },
   { kind: 'deer', x: 560, z: 280, count: 8 },
+  // Beside the paths.
+  { kind: 'rabbit', x: 3, z: 1457, count: 6 },
+  { kind: 'rabbit', x: 106, z: 1114, count: 6 },
+  { kind: 'rabbit', x: 20, z: 800, count: 5 },
+  { kind: 'rabbit', x: -20, z: 500, count: 6 },
+  { kind: 'rabbit', x: -200, z: 240, count: 6 },
+  { kind: 'rabbit', x: 60, z: 160, count: 5 },
+  { kind: 'rabbit', x: 20, z: -80, count: 6 },
+  { kind: 'rabbit', x: 320, z: -220, count: 5 },
+  { kind: 'rabbit', x: 400, z: -560, count: 6 },
+  { kind: 'rabbit', x: -740, z: -300, count: 5 },
+  // Along the edges of the woods, where they can be seen from the paths.
+  { kind: 'fox', x: 216, z: 1410, count: 1, home: 30 },
+  { kind: 'fox', x: -72, z: 546, count: 1 },
+  { kind: 'fox', x: -90, z: 258, count: 1 },
+  { kind: 'fox', x: 90, z: 6, count: 1 },
+  { kind: 'fox', x: -252, z: -264, count: 1 },
+  { kind: 'fox', x: 306, z: -300, count: 1 },
+  // On the peak, along the way up.
+  { kind: 'goat', x: -514, z: -654, count: 5 },
+  { kind: 'goat', x: -658, z: -666, count: 6 },
+  { kind: 'goat', x: -742, z: -426, count: 6 },
+  { kind: 'goat', x: -586, z: -306, count: 7 },
 ];
 
 /** The angle to turn to at (x, z) to look towards (tx, tz). */

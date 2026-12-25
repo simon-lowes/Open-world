@@ -4,7 +4,8 @@
 // The shader in src/animals/drawing.js turns the parts about their joints, so a whole herd needs only one shape.
 //
 // A corner is [x, y, z, part, follow, male]. `follow` is how far it goes along when its part turns, from 0 to 1, which
-// keeps the skin smooth at a joint. `male` is 1 on antlers and manes, which are folded away on all other animals.
+// keeps the skin smooth at a joint. `male` is 1 on what only males have, such as antlers, and -1 on what only the others
+// have; the shader folds that away on the rest.
 
 import { cross, dot, middle, unit } from '../plants/shape.js';
 

@@ -1,13 +1,13 @@
 // The animals of the valley. Birds that never land are part of the sky, in src/sky/birds.js.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { createDrawing } from './animals/drawing.js';
+import { createDrawing, REACH } from './animals/drawing.js';
 import { createFlock } from './animals/flock.js';
 import { createHerd } from './animals/herd.js';
 import { HERDS } from './layout.js';
 import { createFlight } from './sky/plumage.js';
 
-const AWAY = 780; // metres from the player at which a herd stands still, because nobody can see it
+const BEYOND = 80; // metres further than an animal can be seen, its herd stands still
 const JUMP = 20; // metres in one frame that no walker can do
 const FLOCKS = 4; // flocks of small birds, always somewhere around the player
 const IN_GRASS = 45; // metres from which a small bird on the ground can be seen
@@ -85,7 +85,7 @@ export function buildAnimals(world) {
       watch ??= watchPlayer(camera);
       watch.update(dt);
       const { player, forward } = watch;
-      for (const herd of herds) if (Math.hypot(herd.middle.x - player.x, herd.middle.z - player.z) < AWAY) herd.step(dt, player);
+      for (const herd of herds) if (Math.hypot(herd.middle.x - player.x, herd.middle.z - player.z) < REACH[herd.kind] + BEYOND) herd.step(dt, player);
       for (const { animals, drawing } of kinds) drawing.show(animals, camera.position, forward);
       small.update(dt, player);
     },

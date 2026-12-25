@@ -8,7 +8,7 @@ import { smooth } from '../world/noise.js';
 import { GAITS, shapeOf } from './beasts.js';
 
 const POSE = /* glsl */ `
-attribute vec3 aPart; // which part of the body, how far it follows that part's turn, 1 where only males have it
+attribute vec3 aPart; // which part of the body, how far it follows that part's turn, 1 where only males have it, -1 where they lack it
 attribute vec4 aStep; // how far through a stride, how far the legs swing, 0 walking to 1 running, 1 for a male
 attribute vec4 aHold; // how far neck and head are down, how far they look to the left, how far the tail is up
 uniform vec2 uJoint[ 12 ]; // where each part turns: y, z
@@ -35,7 +35,7 @@ vec3 pose( vec3 p ) {
   float follow = aPart.y;
   float run = aStep.z;
   float swing = aStep.y;
-  if ( aPart.z > aStep.w ) return vec3( 0.0, uJoint[ part ] ); // folded away inside the body
+  if ( aPart.z > aStep.w || aPart.z * aStep.w < - 0.5 ) return vec3( 0.0, uJoint[ part ] ); // folded away inside the body
 
   if ( part >= 3 && part <= 10 ) {
     int leg = ( part - 3 ) % 4;
@@ -84,12 +84,14 @@ function posed(material, uniforms) {
   return material;
 }
 
-const REACH = 700; // metres from which animals can be seen
+/** Metres from which they can be seen. */
+export const REACH = { deer: 700, goat: 700, fox: 420, rabbit: 150 };
 
 /** @param most how many animals of this kind there can be */
 export function createDrawing(kind, most) {
   const { body, joints } = shapeOf(kind);
   const gait = GAITS[kind];
+  const reach = REACH[kind];
   const uniforms = {
     uJoint: { value: joints.map(([y, z]) => new THREE.Vector2(y, z)) },
     uBeat: { value: [new THREE.Vector4(...gait.walk), new THREE.Vector4(...gait.run)] },
@@ -127,7 +129,7 @@ export function createDrawing(kind, most) {
   const at = new THREE.Vector3();
   const scale = new THREE.Vector3();
   function put(animal, size) {
-    place.compose(at.set(animal.x, animal.y, animal.z), spin.setFromEuler(turn.set(animal.pitch, animal.yaw, 0)), scale.setScalar(size));
+    place.compose(at.set(animal.x, animal.y + (animal.lift ?? 0), animal.z), spin.setFromEuler(turn.set(animal.pitch, animal.yaw, 0)), scale.setScalar(size));
     mesh.setMatrixAt(shown, place);
     mesh.instanceColor.setXYZ(shown, animal.tone, animal.tone, animal.tone);
     step.setXYZW(shown, animal.phase, animal.swing, animal.run, animal.male);
@@ -147,10 +149,11 @@ export function createDrawing(kind, most) {
           const dz = animal.z - eye.z;
           const far = Math.hypot(dx, dy, dz);
           const casts = far < NEAR_SHADOW.gone + 3;
-          if (casts !== (round === 0) || far > REACH || animal.gone >= 1) continue;
+          if (casts !== (round === 0) || far > reach || animal.gone >= 1) continue;
           if (!casts && dx * forward.x + dy * forward.y + dz * forward.z < 0) continue; // behind our back
           // From far away an animal is drawn a little too large, or it would be lost in the valley.
-          const size = animal.size * (1 + 0.85 * smooth(90, 450, far)) * (1 - smooth(0.9 * REACH, REACH, far)) * (1 - (animal.gone ?? 0));
+          const larger = 1 + 0.85 * smooth(0.13 * reach, 0.64 * reach, far);
+          const size = animal.size * larger * (1 - smooth(0.9 * reach, reach, far)) * (1 - (animal.gone ?? 0));
           put(animal, size);
         }
         if (round === 0) casting = shown;

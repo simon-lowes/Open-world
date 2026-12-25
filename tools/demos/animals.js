@@ -3,6 +3,7 @@
 //   strides  one kind walking and running, caught at eight moments of a stride
 //   birds    every kind of bird, a row for each pose, all drawn with the same wing span
 import { createDrawing } from '../../src/animals/drawing.js';
+import { HABITS } from '../../src/animals/herd.js';
 import { PALETTE } from '../../src/config.js';
 import { createFlight } from '../../src/sky/plumage.js';
 
@@ -23,8 +24,10 @@ const SHOWS = {
   poses(bench) {
     const kind = bench.query.get('kind') ?? 'deer';
     const wide = Number(bench.query.get('wide') ?? 2.6);
+    const { graze, legs, tail, rears = 0 } = HABITS[kind];
     const poses = [
-      { male: 1 }, {}, { neck: 1.75, head: -0.35 }, { look: 0.9 }, { yaw: 0.7 }, { yaw: 2.4, male: 1 }, { yaw: 0, neck: 0.2 }, { yaw: Math.PI, tail: 1.6 },
+      { male: 1 }, { pitch: rears, lift: Math.sin(rears) * legs, neck: 0.8 * rears }, { neck: graze[0], head: graze[1] }, { look: 0.9 },
+      { yaw: 0.7 }, { yaw: 2.4, male: 1 }, { yaw: 0, neck: 0.2 }, { yaw: Math.PI, tail },
     ];
     put(bench, kind, poses.map((p, i) => ({ ...p, x: ((i % 4) - 1.5) * wide, z: -Math.floor(i / 4) * wide * 1.3 })));
   },
@@ -34,7 +37,7 @@ const SHOWS = {
     put(bench, kind, Array.from({ length: 16 }, (_, i) => {
       const run = i < 8 ? 0 : 1;
       const row = Math.floor(i / 4);
-      return { x: ((i % 4) - 1.5) * wide, y: GROUND + (3 - row) * wide * 0.8, phase: (i % 8) / 8, run, swing: run ? 0.62 : 0.44, neck: run ? 0.35 : 0.1, tail: run ? 1.5 : 0 };
+      return { x: ((i % 4) - 1.5) * wide, y: GROUND + (3 - row) * wide * 0.8, phase: (i % 8) / 8, run, swing: run ? 0.62 : 0.44, neck: run ? 0.35 : 0.1, tail: run * HABITS[kind].tail };
     }));
   },
   birds({ THREE, scene }) {
