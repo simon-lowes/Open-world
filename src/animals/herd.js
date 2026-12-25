@@ -2,17 +2,18 @@
 // Nothing here needs a browser, so tests can walk up to a herd and see what it does.
 
 import { clamp, lerp, random, smooth } from '../world/noise.js';
-import { ahead, facing, FULL_TURN, isOpen, turnBetween } from './ground.js';
+import { ahead, facing, FULL_TURN, isOpen, passes, turnBetween } from './ground.js';
 
 /**
  * walk, run: metres per second. stride: metres covered in one, walking and running. legs: metres from hip to ground.
  * shy: how near a running player may come before they flee, in metres; one who walks slowly or stands gets much closer.
  * safe: how far they run. home: how far they wander from its middle. rest: seconds before they move on, at least and at
  * most. room: metres between neighbours.
- * steepest, deepest, girth: which ground is open to them; see ground.js.
+ * steepest, deepest, girth: which ground is open to them; see ground.js. climbs: steeper ground that they pass over but do
+ * not stay on.
  * nimble: how fast they turn. graze: how far neck and head go down to feed. tail: how far it goes up when they run.
- * hops: they bound even when they are slow. rears: radians they sit up to look about. hides: they go to ground when they
- * are safe, and come out again when the player has gone.
+ * hops: they bound even when they are slow. rears: radians they sit up to look about. hides: they run for a few seconds
+ * and go to ground, and come out again when the player has gone.
  */
 export const HABITS = {
   deer: {
@@ -21,7 +22,7 @@ export const HABITS = {
   },
   goat: {
     walk: 0.9, run: 7.5, stride: [0.95, 3], legs: 0.62, shy: 30, safe: 65, home: 16, rest: [30, 90], room: 3.2,
-    steepest: 1.15, deepest: 0.2, girth: 0.5, nimble: 1.3, graze: [1.5, -0.15], tail: 0.4,
+    steepest: 1, climbs: 1.7, deepest: 0.2, girth: 0.5, nimble: 1.3, graze: [1.5, -0.15], tail: 0.4,
   },
   fox: {
     walk: 1.9, run: 10.5, stride: [0.85, 2.4], legs: 0.33, shy: 28, safe: 90, home: 45, rest: [6, 20], room: 3,
@@ -44,10 +45,13 @@ const FAMILY = {
   rabbit: (i) => (i % 4 === 3 ? { size: 0.72, young: true } : { size: 1.12 }),
 };
 
+/** Can an animal with these habits go over this ground? It may be too steep to stay there. */
+export const canPass = (world, habits, x, z) => isOpen(world, habits.climbs ? { ...habits, steepest: habits.climbs } : habits, x, z);
+
 /** How far the way is clear in one direction, up to `most` metres. */
 function clearance(world, habits, x, z, angle, most, step) {
   for (let d = step; d <= most; d += step) {
-    if (!isOpen(world, habits, ...ahead(x, z, angle, d))) return d - step;
+    if (!canPass(world, habits, ...ahead(x, z, angle, d))) return d - step;
   }
   return most;
 }
@@ -107,7 +111,7 @@ export function createHerd(world, place, seed) {
     }
   }
 
-  /** The best way out: away from the player, open for a long way, and where the others are going. */
+  /** The best way out: away from the player and well clear of them, open for a long way, and where the others are going. */
   function escape(a, player) {
     const away = facing(player.x, player.z, a.x, a.z);
     let [sx, sz, n] = [0, 0, 0];
@@ -123,7 +127,9 @@ export function createHerd(world, place, seed) {
       const angle = away + (i * FULL_TURN) / 16;
       const open = clearance(world, habits, a.x, a.z, angle, 48, 2.4);
       const together = n ? (sx * Math.sin(angle) + sz * Math.cos(angle)) / n : 0;
-      const score = Math.cos(angle - away) + 1.5 * (open / 48) + 0.6 * together - (open < 7 ? 3 : 0);
+      const berth = smooth(0.1 * habits.shy, 0.35 * habits.shy, passes(a.x, a.z, ...ahead(a.x, a.z, angle, open), player)); // how well it keeps clear of the player
+      const onward = a.doing === 'run' ? Math.cos(angle - a.heading) : 0; // no dithering
+      const score = Math.cos(angle - away) + 1.5 * (open / 48) + 0.6 * together + 0.8 * onward + 3 * berth - (open < 7 ? 3 : 0);
       if (score > most) [best, most] = [angle, score];
     }
     return best;
@@ -210,7 +216,7 @@ export function createHerd(world, place, seed) {
       if (a.far < shy) alarm(a);
       a.startled -= dt;
       if (a.startled <= 0) {
-        start(a, 'run', 30);
+        start(a, 'run', habits.hides ? 3 + 2 * rand() : 30);
         a.heading = escape(a, player);
       } else if (a.far < 1.7 * shy && a.doing !== 'look') {
         start(a, 'look', 2 + 2 * rand());
@@ -257,10 +263,16 @@ export function createHerd(world, place, seed) {
     }
     a.speed += clamp(pace - a.speed, -(a.doing === 'run' ? 14 : 6) * dt, (a.doing === 'run' ? 16 : 1.6) * dt);
     if (a.speed > 0.01) {
-      const [x, z] = ahead(a.x, a.z, a.yaw, a.speed * dt);
-      if (isOpen(world, habits, x, z)) Object.assign(a, { x, z, y: world.heightAt(x, z) });
-      else {
-        // Blocked. Stop, and look for a way round.
+      // Straight on, or else along the edge of what is in the way.
+      const step = (aside) => ahead(a.x, a.z, a.yaw + aside, a.speed * Math.cos(a.slope ?? 0) * Math.cos(aside) * dt);
+      const aside = DODGES.find((dodge) => Math.abs(dodge) < 1.5 && canPass(world, habits, ...step(dodge)));
+      if (aside !== undefined) {
+        const [x, z] = step(aside);
+        Object.assign(a, { x, z, y: world.heightAt(x, z) });
+        if (aside) a.heading = a.yaw + aside;
+      } else if (habits.hides && a.doing === 'run') {
+        start(a, 'hide', 10 + 14 * rand());
+      } else {
         a.speed = 0;
         a.heading = steer(a, a.heading + (rand() - 0.5)) ?? a.heading + 2 * (rand() - 0.5);
       }
