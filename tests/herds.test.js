@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isOpen } from '../src/animals/ground.js';
-import { canPass, createHerd, HABITS } from '../src/animals/herd.js';
+import { createHerd, HABITS, onTheWay } from '../src/animals/herd.js';
 import { HERDS } from '../src/layout.js';
 import { createWorld } from '../src/world/index.js';
 
@@ -37,9 +37,9 @@ function chase(herd, player, speed) {
 }
 
 /** Every animal is where animals of its kind may be, on the ground, with all its numbers whole. */
-function checkPlaces(herd, name, may = canPass) {
+function checkPlaces(herd, name, habits = onTheWay(HABITS[herd.kind])) {
   for (const a of herd.animals) {
-    assert.ok(may(world, HABITS[herd.kind], a.x, a.z), `${name}: one is where it cannot be, at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+    assert.ok(isOpen(world, habits, a.x, a.z), `${name}: one is where it cannot be, at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
     assert.equal(a.y, world.heightAt(a.x, a.z), `${name}: one is not on the ground`);
     for (const [key, value] of Object.entries(a)) assert.ok(typeof value !== 'number' || !Number.isNaN(value), `${name}: ${key} is broken`);
   }
@@ -52,7 +52,7 @@ describe('every herd', () => {
       const name = nameOf(place);
       assert.equal(herd.animals.length, place.count);
       assert.ok(isOpen(world, HABITS[place.kind], place.x, place.z), `${name}: the middle of its home is not open`);
-      checkPlaces(herd, name, isOpen);
+      checkPlaces(herd, name, HABITS[place.kind]);
       herd.animals.forEach((a, k) => herd.animals.slice(k + 1).forEach((b) => assert.ok(between(a, b) > 0.4 * HABITS[place.kind].room, `${name}: two stand in one place`)));
     });
   });

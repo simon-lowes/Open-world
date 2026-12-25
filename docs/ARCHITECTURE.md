@@ -15,7 +15,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | File | What it does | Needs a browser |
 | --- | --- | --- |
 | `src/config.js` | Sizes, movement speeds, colours, kinds of tree and ground | no |
-| `src/layout.js` | The map: ledge, castles, river, lake, streams, paths, cliffs, mountains | no |
+| `src/layout.js` | The map: ledge, castles, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
 | `src/world/valley.js`, `curves.js`, `noise.js` | The planned shape of the valley, its water and its paths | no |
 | `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
 | `src/world/scatter.js` | Where trees and rocks stand | no |
@@ -27,7 +27,9 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
 | `src/plants.js`, `src/plants/` | Trees, grass, flowers, rocks | yes |
-| `src/sky.js`, `src/sky/` | Sky, clouds, birds | yes |
+| `src/animals/` | How animals live and what they look like. Only `drawing.js` and `ripples.js` need a browser | no |
+| `src/animals.js` | Turns the animals into meshes and moves them | yes |
+| `src/sky.js`, `src/sky/` | Sky, clouds, and birds that never land | yes |
 | `src/player.js` | Walking, jumping, bumping into things | no |
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
 | `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
@@ -37,7 +39,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
 
-Castles, water, plants and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
+Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
 
 Import three.js as `import * as THREE from '../vendor/three/three.module.js'`. It is version 0.187.0. Do not use anything from `three/addons`.
 
@@ -72,6 +74,29 @@ A collider is one of:
 { kind: 'cyl', x, z, r, y0, y1 }
 ```
 
+## Animals
+
+`HERDS` and `FAMILIES` in `src/layout.js` say where they live. Change a line there to move a herd. Its home must be open ground, or for swans and ducks deep enough water; `npm test` tells you when it is not.
+
+| File | What it holds |
+| --- | --- |
+| `herd.js` | Deer, goats, foxes and rabbits. `HABITS` says how fast and how shy each kind is, and how far it wanders |
+| `family.js` | Swans and ducks. The young swim in a line behind the second bird |
+| `flock.js`, `fish.js`, `butterflies.js` | Small birds in the grass, leaping fish, butterflies. They turn up around the player, so a few are enough for the whole valley |
+| `ground.js` | Which ground is open to an animal, and sums with angles |
+| `beasts.js`, `swimmers.js`, `body.js` | Their bodies, made of rings from nose to tail |
+| `drawing.js` | Draws all animals of one kind in one call. The shader bends their legs, necks and tails |
+| `ripples.js` | Rings, wakes, splashes, and the mirror images of what swims |
+| `src/sky/birds.js`, `src/sky/plumage.js` | Birds that never land, and the wings of everything that flies |
+
+- An animal is a plain object with numbers: where it is, which way it looks, how far its neck is down. `step(dt, player)` changes them and `drawing.js` shows them. So a test can chase a herd without a browser, and the same seed always gives the same herd.
+- Animals are never among the colliders. They get out of the way, so the player cannot bump into one.
+- They take fright much later from someone who walks slowly.
+- Herds far from the player stand still, and far animals are drawn a little larger than life, or they would be lost in the valley.
+- Rabbits keep the grass short around their burrows: `cropped()` in `src/plants/cover.js`.
+- `src/plants/flowers.js` finds real flowers for the butterflies. It grows and bends them with the same sums as the shader in `src/plants/material.js`, so change both together.
+- Mirror images and ripples are drawn after the water, a little nearer to the eye: `onWater()` in `ripples.js`.
+
 ## Light
 
 - Use `withAir(new THREE.MeshLambertMaterial({ vertexColors: true }))` for solid things. It adds haze, cloud shadows and baked sun. If you need your own shader change, set `onBeforeCompile` **before** calling `withAir`.
@@ -87,7 +112,7 @@ Simple, stylised, clear shapes, in the spirit of a painted travel poster. **Not 
 - Colours come from `PALETTE`, or close to them. Warm where the sun falls, cool in shade. Nothing neon.
 - Silhouettes matter most, because most things are seen from far away.
 - **Never lay one surface flat on top of another.** From 2 km away the depth buffer cannot tell surfaces apart that are less than about half a metre apart, and they flicker. Cut details into the shape, or let them stand at least 0.4 m proud.
-- Merge things that never move into as few meshes as possible. The whole frame should stay under about 250 draw calls and 1.2 million triangles.
+- Merge things that never move into as few meshes as possible. The whole frame has to stay under 250 draw calls and 1.3 million triangles; `tests/page.test.js` checks it.
 - No random numbers from `Math.random()`. Use a seeded generator, so the world is the same for everyone.
 
 ## Looking at your work
@@ -98,4 +123,4 @@ Simple, stylised, clear shapes, in the spirit of a painted travel poster. **Not 
 node tools/shot.mjs "tools/harness.html?demo=blocks&cam=80,140,120&look=0,100,-60" shots/blocks.png
 ```
 
-Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.
+Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.

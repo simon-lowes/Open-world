@@ -45,13 +45,13 @@ const FAMILY = {
   rabbit: (i) => (i % 4 === 3 ? { size: 0.72, young: true } : { size: 1.12 }),
 };
 
-/** Can an animal with these habits go over this ground? It may be too steep to stay there. */
-export const canPass = (world, habits, x, z) => isOpen(world, habits.climbs ? { ...habits, steepest: habits.climbs } : habits, x, z);
+/** The same habits for ground that an animal only passes over. It may be too steep to stay on. */
+export const onTheWay = (habits) => ({ ...habits, steepest: habits.climbs ?? habits.steepest });
 
 /** How far the way is clear in one direction, up to `most` metres. */
-function clearance(world, habits, x, z, angle, most, step) {
+function clearance(world, passing, x, z, angle, most, step) {
   for (let d = step; d <= most; d += step) {
-    if (!canPass(world, habits, ...ahead(x, z, angle, d))) return d - step;
+    if (!isOpen(world, passing, ...ahead(x, z, angle, d))) return d - step;
   }
   return most;
 }
@@ -65,6 +65,7 @@ const DODGES = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.4, -1.4, 1.9, -1.9, 2.5,
  */
 export function createHerd(world, place, seed) {
   const habits = HABITS[place.kind];
+  const passing = onTheWay(habits);
   const rand = random(seed);
   const home = place.home ?? habits.home;
   const middle = { x: place.x, z: place.z };
@@ -125,7 +126,7 @@ export function createHerd(world, place, seed) {
     let most = -Infinity;
     for (let i = 0; i < 16; i++) {
       const angle = away + (i * FULL_TURN) / 16;
-      const open = clearance(world, habits, a.x, a.z, angle, 48, 2.4);
+      const open = clearance(world, passing, a.x, a.z, angle, 48, 2.4);
       const together = n ? (sx * Math.sin(angle) + sz * Math.cos(angle)) / n : 0;
       const berth = smooth(0.1 * habits.shy, 0.35 * habits.shy, passes(a.x, a.z, ...ahead(a.x, a.z, angle, open), player)); // how well it keeps clear of the player
       const onward = a.doing === 'run' ? Math.cos(angle - a.heading) : 0; // no dithering
@@ -139,7 +140,7 @@ export function createHerd(world, place, seed) {
   function steer(a, wish) {
     const reach = 1.6 + a.speed * 0.55;
     for (const dodge of DODGES) {
-      if (clearance(world, habits, a.x, a.z, wish + dodge, reach, 0.8) >= reach - 0.8) return wish + dodge;
+      if (clearance(world, passing, a.x, a.z, wish + dodge, reach, 0.8) >= reach - 0.8) return wish + dodge;
     }
     return null;
   }
@@ -265,7 +266,7 @@ export function createHerd(world, place, seed) {
     if (a.speed > 0.01) {
       // Straight on, or else along the edge of what is in the way.
       const step = (aside) => ahead(a.x, a.z, a.yaw + aside, a.speed * Math.cos(a.slope ?? 0) * Math.cos(aside) * dt);
-      const aside = DODGES.find((dodge) => Math.abs(dodge) < 1.5 && canPass(world, habits, ...step(dodge)));
+      const aside = DODGES.find((dodge) => Math.abs(dodge) < 1.5 && isOpen(world, passing, ...step(dodge)));
       if (aside !== undefined) {
         const [x, z] = step(aside);
         Object.assign(a, { x, z, y: world.heightAt(x, z) });
