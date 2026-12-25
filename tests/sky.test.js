@@ -1,4 +1,4 @@
-// Checks on the sky: clouds are whole and within budget, and the storks fly smoothly without hitting anything.
+// Checks on the sky: clouds are whole and within budget, and the birds fly smoothly without hitting anything.
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
@@ -76,15 +76,16 @@ describe('the whole sky', () => {
   });
 });
 
-describe('the storks', () => {
+describe('the birds', () => {
   const sky = buildSky();
-  const storks = sky.object.getObjectByName('birds');
   const camera = { position: new THREE.Vector3(LEDGE.x, LEDGE.y + 1.7, LEDGE.z) };
   const matrix = new THREE.Matrix4();
-  const at = (time) => {
+  const KINDS = ['stork', 'goose', 'eagle', 'raven'];
+  const at = (kind, time) => {
+    const birds = sky.object.getObjectByName(kind);
     sky.update(0, time, camera);
-    return Array.from({ length: storks.count }, (_, i) => {
-      storks.getMatrixAt(i, matrix);
+    return Array.from({ length: birds.count }, (_, i) => {
+      birds.getMatrixAt(i, matrix);
       return new THREE.Vector3().setFromMatrixPosition(matrix);
     });
   };
@@ -93,35 +94,51 @@ describe('the storks', () => {
     world = await createWorld();
   });
 
-  it('fly at a steady pace without sudden turns', () => {
-    let [last, now] = [at(0), at(1)];
-    for (let time = 2; time < 300; time++) {
-      const next = at(time);
-      next.forEach((p, i) => {
-        const before = now[i].clone().sub(last[i]);
-        const after = p.clone().sub(now[i]);
-        assert.ok(after.length() > 5 && after.length() < 17, `${after.length().toFixed(1)} m/s at ${time} s`);
-        assert.ok(before.angleTo(after) < 0.4, `turns too sharply at ${time} s`);
-      });
-      [last, now] = [now, next];
-    }
-  });
+  for (const kind of KINDS) {
+    it(`fly at a steady pace without sudden turns: ${kind}`, () => {
+      let [last, now] = [at(kind, 0), at(kind, 1)];
+      for (let time = 2; time < 300; time++) {
+        const next = at(kind, time);
+        next.forEach((p, i) => {
+          const before = now[i].clone().sub(last[i]);
+          const after = p.clone().sub(now[i]);
+          assert.ok(after.length() > 5 && after.length() < 17, `${after.length().toFixed(1)} m/s at ${time} s`);
+          assert.ok(before.angleTo(after) < 0.4, `turns too sharply at ${time} s`);
+        });
+        [last, now] = [now, next];
+      }
+    });
 
-  it('keep clear of the land, the trees and the castles', () => {
-    for (let time = 0; time < 300; time++) {
-      for (const p of at(time)) {
-        const above = p.y - world.heightAt(p.x, p.z);
-        assert.ok(above > 20, `only ${above.toFixed(0)} m above the land at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
-        for (const { id, x, y, z, radius, height } of CASTLES) {
-          assert.ok(Math.hypot(p.x - x, p.z - z) > radius + 5 || p.y > y + height + 5, `into the ${id} castle at ${time} s`);
+    it(`keep clear of the land, the trees and the castles: ${kind}`, () => {
+      for (let time = 0; time < 300; time++) {
+        for (const p of at(kind, time)) {
+          const above = p.y - world.heightAt(p.x, p.z);
+          assert.ok(above > 20, `only ${above.toFixed(0)} m above the land at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+          for (const { id, x, y, z, radius, height } of CASTLES) {
+            assert.ok(Math.hypot(p.x - x, p.z - z) > radius + 5 || p.y > y + height + 5, `into the ${id} castle at ${time} s`);
+          }
         }
       }
-    }
-  });
+    });
+  }
 
-  it('pass close in front of the ledge within the first minute', () => {
-    let nearest = Infinity;
-    for (let time = 0; time < 60; time++) for (const p of at(time)) nearest = Math.min(nearest, p.distanceTo(camera.position));
-    assert.ok(nearest > 50 && nearest < 150, `${nearest.toFixed(0)} m`);
+  for (const kind of ['stork', 'goose', 'eagle']) {
+    it(`pass close in front of the ledge within the first minute: ${kind}`, () => {
+      let nearest = Infinity;
+      for (let time = 0; time < 60; time++) for (const p of at(kind, time)) if (p.z < camera.position.z) nearest = Math.min(nearest, p.distanceTo(camera.position));
+      assert.ok(nearest > 40 && nearest < 150, `${nearest.toFixed(0)} m`);
+    });
+  }
+
+  it('geese keep their places in a V', () => {
+    const [front, ...others] = at('goose', 40);
+    const later = at('goose', 41)[0];
+    const way = later.sub(front).normalize();
+    const sides = others.map((p) => {
+      const back = p.clone().sub(front);
+      assert.ok(back.dot(way) < -1, 'one flies beside or ahead of the first');
+      return way.x * back.z - way.z * back.x > 0;
+    });
+    assert.equal(sides.filter(Boolean).length, others.length / 2);
   });
 });

@@ -1,47 +1,24 @@
 // How animals live: they graze, look up, wander about their home, and run from the player.
 // Nothing here needs a browser, so tests can walk up to a herd and see what it does.
-//
-// Angles are like the player's: 0 faces north, along -z, and turning left counts up.
 
-import { CASTLES } from '../layout.js';
 import { clamp, lerp, random, smooth } from '../world/noise.js';
-
-const FULL_TURN = Math.PI * 2;
-/** The short way round from one angle to another. */
-const turnBetween = (from, to) => {
-  const d = (to - from) % FULL_TURN;
-  return d > Math.PI ? d - FULL_TURN : d < -Math.PI ? d + FULL_TURN : d;
-};
-/** The angle that faces from (x, z) to (tx, tz). */
-const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
-const ahead = (x, z, angle, distance) => [x - Math.sin(angle) * distance, z - Math.cos(angle) * distance];
+import { ahead, facing, FULL_TURN, isOpen, turnBetween } from './ground.js';
 
 /**
  * walk, run: metres per second. stride: metres covered in one, walking and running. legs: metres from hip to ground.
  * shy: how near a running player may come before they flee, in metres; one who walks slowly or stands gets much closer.
  * safe: how far they run. home: how far they wander from its middle. room: metres between neighbours.
- * steepest: rise over run they climb. deepest: water they wade through. girth: metres kept from trunks and boulders.
+ * steepest, deepest, girth: which ground is open to them; see ground.js.
  * graze: how far neck and head go down to feed.
  */
 export const HABITS = {
   deer: { walk: 1.1, run: 11.5, stride: [1.25, 4.6], legs: 0.87, shy: 42, safe: 105, home: 30, room: 4.5, steepest: 0.62, deepest: 0.45, girth: 0.6, graze: [1.75, -0.35] },
 };
 
-/** Can an animal with these habits stand here? */
-export function canStand(world, habits, x, z) {
-  if (world.valley.edge(x, z) > -14) return false;
-  const up = world.normalAt(x, z)[1];
-  if (Math.sqrt(1 - up * up) > habits.steepest * up) return false;
-  if (world.waterAt(x, z) - world.heightAt(x, z) > habits.deepest) return false;
-  for (const c of CASTLES) if (Math.hypot(x - c.x, z - c.z) < c.radius + 8) return false;
-  for (const c of world.collidersNear(x, z)) if (Math.hypot(x - c.x, z - c.z) < c.r + habits.girth) return false;
-  return true;
-}
-
 /** How far the way is clear in one direction, up to `most` metres. */
 function clearance(world, habits, x, z, angle, most, step) {
   for (let d = step; d <= most; d += step) {
-    if (!canStand(world, habits, ...ahead(x, z, angle, d))) return d - step;
+    if (!isOpen(world, habits, ...ahead(x, z, angle, d))) return d - step;
   }
   return most;
 }
@@ -68,7 +45,7 @@ export function createHerd(world, place, seed) {
       for (let tries = 0; tries < 16 && !spot; tries++) {
         const angle = i * 2.4 + (rand() - 0.5) * 1.2 + tries;
         const [x, z] = ahead(middle.x, middle.z, angle, habits.room * Math.sqrt(i + 0.3 + tries / 4) * (0.8 + 0.4 * rand()));
-        if (canStand(world, habits, x, z) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 0.6 * habits.room)) spot = { x, z };
+        if (isOpen(world, habits, x, z) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 0.6 * habits.room)) spot = { x, z };
       }
       spots.push(spot ?? { ...middle });
     }
@@ -157,7 +134,7 @@ export function createHerd(world, place, seed) {
       const angle = away > home ? homewards + (rand() - 0.5) * (1 + tries * 0.4) : rand() * FULL_TURN;
       const distance = away > home ? Math.min(away, 45) : (0.3 + 0.5 * rand()) * home;
       const [x, z] = ahead(middle.x, middle.z, angle, distance);
-      if (!canStand(world, habits, x, z)) continue;
+      if (!isOpen(world, habits, x, z)) continue;
       Object.assign(middle, { x, z });
       findSpots().forEach((spot, i) => {
         animals[i].spot = spot;
@@ -241,7 +218,7 @@ export function createHerd(world, place, seed) {
     a.speed += clamp(pace - a.speed, -(a.doing === 'run' ? 14 : 6) * dt, (a.doing === 'run' ? 16 : 1.6) * dt);
     if (a.speed > 0.01) {
       const [x, z] = ahead(a.x, a.z, a.yaw, a.speed * dt);
-      if (canStand(world, habits, x, z)) Object.assign(a, { x, z, y: world.heightAt(x, z) });
+      if (isOpen(world, habits, x, z)) Object.assign(a, { x, z, y: world.heightAt(x, z) });
       else {
         // Blocked. Stop, and look for a way round.
         a.speed = 0;

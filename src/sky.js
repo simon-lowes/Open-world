@@ -9,6 +9,6 @@ import { buildDome } from './sky/dome.js';
 export function buildSky() {
   const birds = buildBirds();
   const object = new THREE.Group();
-  object.add(buildDome(), buildClouds(), birds.mesh);
+  object.add(buildDome(), buildClouds(), ...birds.meshes);
   return { object, update: (dt, time, camera) => birds.update(time, camera.position) };
 }
