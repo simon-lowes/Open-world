@@ -7,12 +7,15 @@
 //             and how solid, from 0 to 1
 //   layer     where two surfaces overlap, the higher layer is the one you see
 
+import { outlineDistance } from '../world/curves.js';
+
 /** Speed in m/s at which the ripple pattern moves. Where the water is faster the pattern is stretched to match. */
 export const PACE = 1.6;
 
 const UNDER_BANK = 2.2; // how far the surface runs on below the bank, so no gap can show
 const ACROSS = [0, 0.3, 0.6, 0.82, 1]; // corners from the middle of a channel to its edge
 const LAKE_CELL = 4;
+const SKIRT = 6; // how far the edge of other water can reach past its shore, already see-through
 const NO_SHORE = 0.3; // depth given to the edge where two waters meet, enough to keep shore foam away
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -29,12 +32,12 @@ export function buildSurface(world) {
   const wide = (c) => c.points[c.points.length - 1].half;
   const flowing = [...channels].sort((a, b) => wide(b) - wide(a));
 
-  // For every water, a function that gives its level at a spot, or -Infinity on dry land.
+  // For every water, a function that gives its level at a spot, or -Infinity more than `margin` beside it.
   const levels = [
-    ...lakes.map(({ level, outline }) => (x, z) => (inside(outline, x, z) ? level : -Infinity)),
+    ...lakes.map(({ level, outline }) => (x, z, margin) => (outlineDistance(outline, x, z) < margin ? level : -Infinity)),
     ...flowing.map(({ points }) => (x, z, margin) => channelLevel(points, x, z, margin)),
   ];
-  const levelBelow = (own) => (x, z) => levels.slice(0, own).reduce((y, levelAt) => Math.max(y, levelAt(x, z, 0)), -Infinity);
+  const levelBelow = (own) => (x, z, margin) => levels.slice(0, own).reduce((y, levelAt) => Math.max(y, levelAt(x, z, margin)), -Infinity);
   const meets = (own) => (x, z) => levels.some((levelAt, i) => i !== own && levelAt(x, z, 2) > -Infinity);
 
   lakes.forEach((lake, i) => addLake(sheet, lake, heightAt, meets(i)));
@@ -114,28 +117,35 @@ function pool([p, q]) {
 }
 
 function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, belowFall }) {
-  const points = levelBelow(line[0].x, line[0].z) > -Infinity ? line : [...pool(line), ...line];
+  const joins = (p) => levelBelow(p.x, p.z, 0) > -Infinity;
+  const points = joins(line[0]) ? line : [...pool(line), ...line];
   const n = points.length;
   const at = (i) => clamp(i, 0, n - 1);
   const between = (i, j) => Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
+  const dirs = points.map((_, i) => {
+    const [up, down] = [points[at(i - 1)], points[at(i + 1)]];
+    const l = between(at(i - 1), at(i + 1));
+    return [(down.x - up.x) / l, (down.z - up.z) / l];
+  });
+  /** Levels of other water from one bank to the other. */
+  const others = (margin) => points.map((p, i) => [-1, -0.5, 0, 0.5, 1].map((k) => levelBelow(p.x - dirs[i][1] * p.half * k, p.z + dirs[i][0] * p.half * k, margin)));
 
   // Never hanging in the air above its bed, never lower than the water it joins, and never rising on the way down.
-  const joined = points.map((p) => levelBelow(p.x, p.z));
+  const joined = others(SKIRT).map((row) => Math.max(...row));
   const y = points.map((p, i) => Math.max(Math.min(p.y, heightAt(p.x, p.z) + 1.5 * p.depth), joined[i] + 0.02));
   for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1]);
 
-  // Where a channel runs into other water, or out of it, it fades over the stretch they share.
-  const first = joined.findIndex((v) => v === -Infinity);
-  const last = joined.findLastIndex((v) => v === -Infinity);
+  // Where a channel runs into other water, or out of it, it fades over the stretch they share from bank to bank.
+  const shared = others(0).map((row) => Math.min(...row) > -Infinity);
+  const first = Math.max(joins(points[0]) ? 1 : 0, shared.indexOf(false));
+  const last = Math.min(joins(points[n - 1]) ? n - 2 : n - 1, shared.lastIndexOf(false));
   const fadeIn = (i) => (first > 0 ? smooth(0, Math.max(1, first - 1), i) : 1);
   const fadeOut = (i) => (last < n - 1 ? smooth(n - 1, Math.min(n - 2, last + 1), i) : 1);
 
   let along = 0;
   let before = null;
   points.forEach((p, i) => {
-    const [up, down] = [points[at(i - 1)], points[at(i + 1)]];
-    const l = Math.hypot(down.x - up.x, down.z - up.z);
-    const dir = [(down.x - up.x) / l, (down.z - up.z) / l];
+    const dir = dirs[i];
     const slope = Math.max(0, (y[at(i - 3)] - y[at(i + 3)]) / between(at(i - 3), at(i + 3)));
     const stretch = clamp(0.35 + 5.5 * Math.sqrt(slope), 0.5, 2.6);
     const white = Math.max(smooth(0.012, 0.1, slope), belowFall ? 2.4 * (1 - smooth(0, 36, Math.hypot(p.x - line[0].x, p.z - line[0].z))) : 0);

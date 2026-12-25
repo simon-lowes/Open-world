@@ -80,6 +80,38 @@ describe('the water surface', () => {
     }
   });
 
+  it('covers every wet spot in the valley', () => {
+    // Draw the surface on a grid of 1 m, seen from straight above: what is lower than something already drawn is hidden.
+    const world = worlds['the valley'];
+    const { position, water, index } = buildSurface(world);
+    const [x0, z0, nx, nz] = [-1500, -1950, 3000, 3900];
+    const top = new Float32Array(nx * nz).fill(-Infinity);
+    const bare = new Float32Array(nx * nz).fill(1);
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = index.slice(i, i + 3);
+      const [ax, az, bx, bz, cx, cz] = [a, b, c].flatMap((k) => [position[k * 3] - x0, position[k * 3 + 2] - z0]);
+      const all = area([ax, az, bx, bz, cx, cz]);
+      for (let z = Math.ceil(Math.min(az, bz, cz)); z <= Math.max(az, bz, cz); z++) {
+        for (let x = Math.ceil(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) {
+          const [u, v] = [area([cx, cz, ax, az, x, z]) / all, area([ax, az, bx, bz, x, z]) / all];
+          if (u < 0 || v < 0 || u + v > 1) continue;
+          const mix = (list, size, at) => list[a * size + at] * (1 - u - v) + list[b * size + at] * u + list[c * size + at] * v;
+          const y = mix(position, 3, 1);
+          const k = z * nx + x;
+          if (y < top[k]) continue;
+          top[k] = y;
+          bare[k] *= 1 - Math.min(1, mix(water, 4, 3));
+        }
+      }
+    }
+    bare.forEach((much, k) => {
+      const [x, z] = [x0 + (k % nx), z0 + Math.floor(k / nx)];
+      if (much < 0.15 || world.valley.toWater(x, z) > -0.7 || world.valley.edge(x, z) > 0) return;
+      const depth = world.waterAt(x, z) - world.heightAt(x, z);
+      assert.ok(depth < 0.15, `the bed shows through ${depth.toFixed(1)} m of water at ${x}, ${z}`);
+    });
+  });
+
   it('is the same every time', () => {
     const make = () => JSON.stringify([buildSurface(worlds['the valley']), buildFalls(worlds['the valley'])]);
     assert.ok(make() === make());

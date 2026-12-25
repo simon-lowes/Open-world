@@ -125,7 +125,7 @@ export function createValley() {
     const aside = Math.hypot(x - lerp(PEAK.x, RIDGE.x, along), z - lerp(PEAK.z, RIDGE.z, along));
     if (aside < 330) {
       const crest = lerp(RIDGE.from, RIDGE.to, along) + 26 * noise(x / 120, z / 120 + 4) - 0.62 * Math.max(0, aside - 8) * (1 + 0.35 * noise(x / 80, z / 80));
-      h = smoothMax(h, crest, 30);
+      h = lerp(smoothMax(h, crest, 30), h, smooth(230, 330, aside));
     }
     const px = x - PEAK.x;
     const pz = z - PEAK.z;
@@ -141,7 +141,7 @@ export function createValley() {
     if (lakeShore(x, z) < 90) {
       const shore = lakeShore(x, z);
       const bed = shore < 0 ? LAKE.level - Math.min(5.5, -shore * 0.2) : LAKE.level + shore * 0.24;
-      h = shore < 6 ? bed : lerp(bed, Math.max(h, LAKE.level + 1.5), smooth(6, 90, shore));
+      h = shore < 6 ? bed : lerp(bed, Math.max(h, lerp(LAKE.level + 1.5, h, smooth(40, 90, shore))), smooth(6, 90, shore));
     }
 
     // The ledge, with a cliff below its rim.
@@ -157,7 +157,7 @@ export function createValley() {
       } else if (c.id === 'lake') {
         h = Math.max(h, c.y - 15 * smooth(0, 13, u));
       } else if (c.id === 'high') {
-        h = Math.max(h, c.y - 42 * smooth(0, 27, u) - 26 * smooth(16, 105, u));
+        h = Math.max(h, c.y - 42 * smooth(0, 27, u) - 26 * smooth(16, 105, u) - 40 * smooth(105, 195, u));
       } else {
         h = Math.max(h, c.y - 16 * smooth(0, 22, u) - 50 * smooth(8, 150, u));
       }
@@ -167,7 +167,7 @@ export function createValley() {
     if (out > -30) {
       const { tall, wide } = cliff(x, z);
       const u = clamp((out + (1 - nearFalls(x, z)) * 17 * noise(x / 62, z / 62)) / wide, 0, 1);
-      h += tall * (u + 0.06 * Math.sin(u * 4 * Math.PI + 2 * noise(x / 150, z / 150))) + 0.35 * Math.max(0, out - wide);
+      h += tall * (u + 0.06 * smooth(0, 0.12, u) * Math.sin(u * 4 * Math.PI + 2 * noise(x / 150, z / 150))) + 0.35 * Math.max(0, out - wide);
     }
     return h;
   }
@@ -186,7 +186,7 @@ export function createValley() {
       if (d === Infinity) continue;
       const y = trail.track.value('y');
       // Where the map asks for a ramp, raise the land into a natural-looking spur.
-      if (trail.track.value('ramp') > 0.5) h = Math.max(h, y - 0.42 * Math.max(0, d - 6) - 0.0022 * Math.max(0, d - 6) ** 2);
+      if (trail.track.value('ramp') > 0.5) h = lerp(Math.max(h, y - 0.42 * Math.max(0, d - 6) - 0.0022 * Math.max(0, d - 6) ** 2), h, smooth(55, 90, d));
       h = lerp(y, h, smooth(trail.half + 0.6, trail.half + 6.5, d));
     }
     return h;
@@ -195,10 +195,14 @@ export function createValley() {
   // Rivers and streams.
   const channels = [];
   const lakeIn = river.findIndex((p) => lakeShore(p.x, p.z) < -14);
-  const lakeOut = river.findLastIndex((p) => lakeShore(p.x, p.z) < -14);
+  const lakeOut = river.findLastIndex((p) => lakeShore(p.x, p.z) < -30);
   river.forEach((p) => {
     p.depth = lerp(0.9, 4, smooth(870, 950, p.x)); // too deep to follow out through the gorge
   });
+  // The river leaves the lake at the lake's own level, and begins to fall a little further on.
+  for (let i = lakeOut, y = LAKE.level; i < river.length; i++) {
+    y = river[i].y = Math.min(y, lerp(LAKE.level, river[i].y, smooth(25, 90, lakeShore(river[i].x, river[i].z))));
+  }
   channels.push({ id: 'upper river', points: river.slice(0, lakeIn + 1) }, { id: 'lower river', points: river.slice(lakeOut) });
   const riverTrack = new Track(river, 60);
 
@@ -224,6 +228,14 @@ export function createValley() {
       p.depth = 0.45;
     });
     smoothHeights(line, 6);
+    // Come down to the water it joins before reaching its edge, in rapids if need be.
+    let most = low;
+    for (let i = line.length - 1; i >= 0; i--) {
+      const { x, z } = line[i];
+      line[i].y = Math.min(line[i].y, most);
+      const joined = lakeShore(x, z) < 0 || riverTrack.nearest(x, z) < riverTrack.value('half');
+      if (i && !joined) most += 0.3 * Math.hypot(line[i - 1].x - x, line[i - 1].z - z);
+    }
     channels.push({ id, points: line });
   }
 
@@ -251,6 +263,7 @@ export function createValley() {
     const land = withTrails(x, z, base(x, z));
     let lowest = -Infinity; // banks hold the water in
     let highest = Infinity; // and beds are cut out, also where one water runs into another
+    const ashore = lakeShore(x, z) > 0; // the lake needs no banks inside it
     for (const c of channels) {
       const d = c.track.nearest(x, z);
       if (d === Infinity) continue;
@@ -258,14 +271,16 @@ export function createValley() {
       const half = c.track.value('half');
       if (d < half) {
         const depth = c.track.value('depth');
-        highest = Math.min(highest, y - depth * (1 - (d / half) ** (2 + 16 * smooth(1, 3.5, depth)))); // deep water drops off at once
+        const bed = y - depth * (1 - (d / half) ** (2 + 16 * smooth(1, 3.5, depth))); // deep water drops off at once
+        if (ashore) lowest = Math.max(lowest, bed);
+        highest = Math.min(highest, bed);
         continue;
       }
       // Gentle banks in the valley; sheer walls where the river leaves through the gorge, and behind waterfalls.
       const past = d - half;
       const bank = c.track.index < 2 ? 3 : lerp(BANK, 5, smooth(-34, -8, edge(x, z)) * smooth(850, 950, x));
       const low = y + Math.min(past * BANK, 0.9) - Math.max(0, past - 9) * 0.4;
-      lowest = Math.max(lowest, low);
+      if (ashore) lowest = Math.max(lowest, low);
       highest = Math.min(highest, Math.max(low, y + past * bank * (1 + past * 0.02)));
     }
     return Math.min(Math.max(land, lowest), highest);
@@ -273,11 +288,14 @@ export function createValley() {
 
   /** Height of the water surface here, or -Infinity on dry land. */
   function waterAt(x, z) {
-    let y = -Infinity;
-    if (lakeShore(x, z) < 8) y = LAKE.level;
-    for (const c of channels) {
+    const shore = lakeShore(x, z);
+    if (shore < 0) return LAKE.level;
+    let y = shore < 8 ? LAKE.level : -Infinity;
+    for (const c of channels) { // the river comes first, and a stream ends where it meets it
       const d = c.track.nearest(x, z);
-      if (d !== Infinity && d < c.track.value('half') + 3) y = Math.max(y, c.track.value('y'));
+      if (d === Infinity) continue;
+      if (d < c.track.value('half')) return c.track.value('y');
+      if (d < c.track.value('half') + 3) y = Math.max(y, c.track.value('y'));
     }
     return y;
   }

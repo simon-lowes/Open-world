@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { MOVE, TREE_KINDS } from '../src/config.js';
-import { CASTLES, LEDGE, PEAK } from '../src/layout.js';
+import { CASTLES, LAKE, LEDGE, PEAK } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
+import { lakeShore } from '../src/world/valley.js';
 
 let world;
 before(async () => {
@@ -65,6 +66,63 @@ describe('water', () => {
           if (world.waterAt(x, z) > -Infinity) continue;
           assert.ok(world.heightAt(x, z) > p.y - 0.1, `${id} would spill at ${x.toFixed(0)}, ${z.toFixed(0)}`);
         }
+      }
+    }
+  });
+
+  it('can be waded everywhere but in the lake, and where the river leaves the valley', () => {
+    for (const { id, points } of world.water.channels) {
+      for (const p of points) {
+        if (lakeShore(p.x, p.z) < 0 || world.valley.edge(p.x, p.z) > -130) continue;
+        const depth = p.y - world.heightAt(p.x, p.z);
+        assert.ok(depth < MOVE.wade, `${id} is ${depth.toFixed(1)} m deep at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+      }
+    }
+  });
+
+  it('ends every stream inside the lake or the river, and level with it', () => {
+    const rivers = world.valley.channels.filter((c) => c.id.includes('river'));
+    for (const { id, points } of world.valley.channels) {
+      if (id.includes('river')) continue;
+      const end = points.at(-1);
+      const river = rivers.find((c) => c.track.nearest(end.x, end.z) < c.track.value('half'));
+      const level = lakeShore(end.x, end.z) < 0 ? LAKE.level : river?.track.value('y');
+      assert.ok(Math.abs(end.y - level) < 0.02, `${id} ends at ${end.y.toFixed(2)}, the water there is at ${level?.toFixed(2)}`);
+    }
+  });
+
+  it('runs through the lake without a break', () => {
+    // Spread out from the middle of the lake over every square metre that is under water.
+    const [x0, z0, nx, nz] = [-800, 80, 800, 600];
+    const seen = new Uint8Array(nx * nz);
+    const [middleX, middleZ] = LAKE.ellipses[0];
+    const queue = [(middleZ - z0) * nx + middleX - x0];
+    seen[queue[0]] = 1;
+    for (let q = 0; q < queue.length; q++) {
+      for (const k of [queue[q] - 1, queue[q] + 1, queue[q] - nx, queue[q] + nx]) {
+        const [x, z] = [x0 + (k % nx), z0 + Math.floor(k / nx)];
+        if (k < 0 || k >= seen.length || seen[k] || world.waterAt(x, z) - world.heightAt(x, z) < 0.05) continue;
+        seen[k] = 1;
+        queue.push(k);
+      }
+    }
+    const [upper, lower, west] = ['upper river', 'lower river', 'west'].map((id) => world.water.channels.find((c) => c.id === id).points);
+    for (const [name, p] of [['the river comes in', upper.at(-12)], ['the river goes out', lower[12]], ['the west stream comes in', west.at(-6)]]) {
+      assert.ok(lakeShore(p.x, p.z) > 0 && seen[(Math.round(p.z) - z0) * nx + Math.round(p.x) - x0], `land closes off the lake where ${name}`);
+    }
+  });
+});
+
+describe('the land', () => {
+  it('has no sudden steps', () => {
+    const { base, edge } = world.valley;
+    for (let z = -1700; z <= 1500; z += 20) {
+      let last = base(-1150, z);
+      for (let x = -1150; x <= 1150; x += 0.25) {
+        const height = base(x, z);
+        const step = Math.abs(height - last);
+        assert.ok(step < 4.5 || edge(x, z) > 0, `a step of ${step.toFixed(0)} m at ${x}, ${z}`);
+        last = height;
       }
     }
   });
