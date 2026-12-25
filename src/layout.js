@@ -189,6 +189,19 @@ export const HERDS = [
   { kind: 'goat', x: -586, z: -306, count: 7 },
 ];
 
+/** Swans and ducks: the middle of their home on the water, how many are grown, and how many young follow them. */
+export const FAMILIES = [
+  // On the lake: in the bay beside the castle's gate, along the east shore, and far out.
+  { kind: 'swan', x: -252, z: 322, count: 2, young: 4, home: 15 },
+  { kind: 'swan', x: -152, z: 432, count: 5 },
+  { kind: 'swan', x: -420, z: 520, count: 4 },
+  { kind: 'duck', x: -132, z: 474, count: 7 },
+  { kind: 'duck', x: -206, z: 338, count: 6, home: 10 },
+  // On the river, above and below the bridge.
+  { kind: 'duck', x: 2, z: 733, count: 5, home: 9 },
+  { kind: 'duck', x: 52, z: 777, count: 2, young: 6, home: 8 },
+];
+
 /** The angle to turn to at (x, z) to look towards (tx, tz). */
 const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
 

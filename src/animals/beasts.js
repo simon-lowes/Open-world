@@ -4,15 +4,7 @@
 // tail also how far a ring leans back. The lists for legs run down from the hip: [y, z, half width, half depth, x, follow].
 
 import { lin } from '../config.js';
-import { hash, lerp } from '../world/noise.js';
-import { fourLegs } from './body.js';
-
-const blend = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
-/** Neighbouring facets differ by a few per cent. */
-const uneven = (seed) => {
-  let n = 0;
-  return () => 0.96 + 0.08 * hash(seed, n++);
-};
+import { blend, fourLegs, uneven } from './body.js';
 
 function deer() {
   const coat = lin(0x8f6a4c);
@@ -354,4 +346,5 @@ export const GAITS = {
   rabbit: { walk: [0, 0.5, 0, 0.5], run: [0, 0.48, 0.02, 0.54], bend: 0.8, lift: 0.04, rock: 0.3, bounce: 0.09 }, // it hops
 };
 
-export const shapeOf = (kind) => fourLegs(BEASTS[kind](), uneven(kind.length));
+/** @returns { body, joints }, see fourLegs() in body.js */
+export const beast = (kind) => fourLegs(BEASTS[kind](), uneven(kind.length));

@@ -8,6 +8,7 @@
 // have; the shader folds that away on the rest.
 
 import { cross, dot, middle, unit } from '../plants/shape.js';
+import { hash, lerp } from '../world/noise.js';
 
 /** Legs count left hind, left fore, right hind, right fore. The shin is what lies below the knee. */
 export const PART = { body: 0, neck: 1, head: 2, leg: 3, shin: 7, tail: 11 };
@@ -76,15 +77,24 @@ export class Body {
   }
 }
 
+/** A colour between two others. */
+export const blend = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
+
+/** A shade for new Body(): neighbouring facets differ by a few per cent. */
+export function uneven(seed) {
+  let n = 0;
+  return () => 0.96 + 0.08 * hash(seed, n++);
+}
+
 /** Half an outline from the back round one side to the belly, as [across, up]. The mirror image makes it whole. */
-const ROUND = [[0, 1], [0.68, 0.66], [1, -0.02], [0.7, -0.7], [0, -1]];
-const SLIM = [[0, 1], [0.86, 0.5], [0.86, -0.5], [0, -1]];
+export const ROUND = [[0, 1], [0.68, 0.66], [1, -0.02], [0.7, -0.7], [0, -1]];
+export const SLIM = [[0, 1], [0.86, 0.5], [0.86, -0.5], [0, -1]];
 
 /**
  * Half a ring around the middle line of an animal.
  * @param at [y, z] of its centre @param lean how far the ring leans back from upright, in radians
  */
-function halfRing(outline, [y, z], lean, wide, top, low, part, follow, male) {
+export function halfRing(outline, [y, z], lean, wide, top, low, part, follow, male) {
   return outline.map(([across, up]) => {
     const h = up * (up > 0 ? top : low);
     return [across * wide, y + h * Math.cos(lean), z + h * Math.sin(lean), part, follow, male];

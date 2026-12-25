@@ -1,8 +1,9 @@
 // Animals on their own. Add &show= to choose:
-//   poses    one kind in every pose, side by side; &kind=deer
+//   poses    one kind in every pose, side by side; &kind=deer, or any other, also swan, duck and fish
 //   strides  one kind walking and running, caught at eight moments of a stride
 //   birds    every kind of bird, a row for each pose, all drawn with the same wing span
 import { createDrawing } from '../../src/animals/drawing.js';
+import { PADDLERS } from '../../src/animals/family.js';
 import { HABITS } from '../../src/animals/herd.js';
 import { PALETTE } from '../../src/config.js';
 import { createFlight } from '../../src/sky/plumage.js';
@@ -24,12 +25,14 @@ const SHOWS = {
   poses(bench) {
     const kind = bench.query.get('kind') ?? 'deer';
     const wide = Number(bench.query.get('wide') ?? 2.6);
-    const { graze, legs, tail, rears = 0 } = HABITS[kind];
+    const { feed = [0, 0], tips = 0 } = PADDLERS[kind] ?? {};
+    const { graze, legs, tail, rears = 0 } = HABITS[kind] ?? { graze: feed, legs: 0, tail: 0.6, rears: -tips };
     const poses = [
       { male: 1 }, { pitch: rears, lift: Math.sin(rears) * legs, neck: 0.8 * rears }, { neck: graze[0], head: graze[1] }, { look: 0.9 },
       { yaw: 0.7 }, { yaw: 2.4, male: 1 }, { yaw: 0, neck: 0.2 }, { yaw: Math.PI, tail },
     ];
-    put(bench, kind, poses.map((p, i) => ({ ...p, x: ((i % 4) - 1.5) * wide, z: -Math.floor(i / 4) * wide * 1.3 })));
+    const y = GROUND + (kind === 'fish' ? 0.15 : 0);
+    put(bench, kind, poses.map((p, i) => ({ ...p, x: ((i % 4) - 1.5) * wide, y, z: -Math.floor(i / 4) * wide * 1.3 })));
   },
   strides(bench) {
     const kind = bench.query.get('kind') ?? 'deer';

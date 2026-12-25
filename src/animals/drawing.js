@@ -5,9 +5,10 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { withAir } from '../air.js';
 import { NEAR_SHADOW } from '../config.js';
 import { smooth } from '../world/noise.js';
-import { GAITS, shapeOf } from './beasts.js';
+import { beast, GAITS } from './beasts.js';
+import { swimmer } from './swimmers.js';
 
-const POSE = /* glsl */ `
+export const POSE = /* glsl */ `
 attribute vec3 aPart; // which part of the body, how far it follows that part's turn, 1 where only males have it, -1 where they lack it
 attribute vec4 aStep; // how far through a stride, how far the legs swing, 0 walking to 1 running, 1 for a male
 attribute vec4 aHold; // how far neck and head are down, how far they look to the left, how far the tail is up
@@ -85,12 +86,14 @@ function posed(material, uniforms) {
 }
 
 /** Metres from which they can be seen. */
-export const REACH = { deer: 700, goat: 700, fox: 420, rabbit: 150 };
+export const REACH = { deer: 700, goat: 700, fox: 420, rabbit: 150, swan: 600, duck: 260, fish: 120 };
+
+const NO_LEGS = { walk: [0, 0, 0, 0], run: [0, 0, 0, 0], bend: 0, lift: 0, rock: 0, bounce: 0 }; // for all that swims
 
 /** @param most how many animals of this kind there can be */
 export function createDrawing(kind, most) {
-  const { body, joints } = shapeOf(kind);
-  const gait = GAITS[kind];
+  const { body, joints } = kind in GAITS ? beast(kind) : swimmer(kind);
+  const gait = GAITS[kind] ?? NO_LEGS;
   const reach = REACH[kind];
   const uniforms = {
     uJoint: { value: joints.map(([y, z]) => new THREE.Vector2(y, z)) },
@@ -102,14 +105,15 @@ export function createDrawing(kind, most) {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(body.normal, 3)); // only moves the shadow a little off the skin
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(body.color, 3));
   geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(body.part, 3));
-  const perAnimal = (name) => {
-    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
+  const perAnimal = (name, numbers) => {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(most * numbers), numbers);
     attribute.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, attribute);
     return attribute;
   };
-  const step = perAnimal('aStep');
-  const hold = perAnimal('aHold');
+  const step = perAnimal('aStep', 4);
+  const hold = perAnimal('aHold', 4);
+  const level = perAnimal('aLevel', 1); // of the water a bird swims on, for its mirror image in ripples.js
 
   const mesh = new THREE.InstancedMesh(geometry, withAir(posed(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), uniforms)), most);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -134,11 +138,13 @@ export function createDrawing(kind, most) {
     mesh.instanceColor.setXYZ(shown, animal.tone, animal.tone, animal.tone);
     step.setXYZW(shown, animal.phase, animal.swing, animal.run, animal.male);
     hold.setXYZW(shown, animal.neck, animal.head, animal.look, animal.tail);
+    level.setX(shown, animal.y);
     shown++;
   }
 
   return {
     mesh,
+    uniforms,
     /** Draw these animals as seen from `eye`, looking along `forward`. */
     show(animals, eye, forward) {
       shown = casting = 0;
@@ -160,9 +166,9 @@ export function createDrawing(kind, most) {
       }
       mesh.count = shown;
       mesh.visible = shown > 0;
-      mesh.castShadow = casting > 0;
+      mesh.castShadow = casting > 0 && gait !== NO_LEGS; // no shadow shows on water
       if (!shown) return;
-      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, step, hold]) {
+      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, step, hold, level]) {
         attribute.clearUpdateRanges();
         attribute.addUpdateRange(0, shown * attribute.itemSize);
         attribute.needsUpdate = true;
