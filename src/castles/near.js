@@ -36,12 +36,12 @@ export function draw(shape) {
 /** An uneven ring of walls with a round tower at every corner. */
 function walls(shape) {
   const [A, B, C, D, E, F] = [[-32.5, 25.5], [32, 27], [41.3, -8], [17, -39], [-22, -37], [-42, -8]];
-  const side = (a, b, height, piers, slits, gap) => curtain(shape, a, b, { height, piers, ledges: [height - 4], openings: inRow(slits, gap, slit(0, 0, 4)) });
+  const side = (a, b, height, piers, slits, gap, battle) => curtain(shape, a, b, { height, piers, battle, ledges: [height - 4], openings: inRow(slits, gap, slit(0, 0, 4)) });
   side(A, [-6, 27.5], 12.5, 0, 2, 7);
   side([6, 27.5], B, 12.5, 0, 2, 7);
   side(B, C, 12.5, 2, 3, 9);
   side(C, D, 13.5, 2, 3, 10);
-  side(D, E, 13, 2, 3, 10);
+  side(D, E, 13, 2, 3, 10, { rise: 0.75, tooth: 0.65 }); // people can walk on this one: low enough to look over, too high to jump over
   side(E, F, 13.5, 2, 3, 9);
   side(F, A, 12.5, 2, 3, 9);
 

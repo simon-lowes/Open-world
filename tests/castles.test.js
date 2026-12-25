@@ -227,6 +227,19 @@ for (const site of CASTLES) {
         for (const [what, x, z, y] of inside) assert.ok(Math.abs(height(x, z) - y) < 0.02, `${what} is reached at ${(height(x, z) - site.y).toFixed(2)} m`);
       });
 
+      it('gives a wide view over the valley from the walk on top of its wall', () => {
+        let open = 0;
+        for (let i = 0; i < 400; i++) {
+          // Look away from the gate, up to 50 degrees to either side, from the skyline down to 12 degrees below it.
+          const [along, turn, tilt] = [0.6180339887, 0.755, 0.57].map((step) => (i * step) % 1);
+          const [x, z] = inCastle(site, -12 + 18 * along, -37.3);
+          const [a, b] = [Math.atan2(-fz, -fx) + (turn - 0.5) * 1.75, -tilt * 0.21];
+          const { front, back } = look(positions, normals, [x, site.y + 13 + CAMERA.eye, z], [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)]);
+          if (Math.min(front, back) > 30) open++;
+        }
+        assert.ok(open > 360, `the wall leaves only ${(open / 4).toFixed(0)}% of the view open`);
+      });
+
       it('shows neither holes nor the inside of a wall to people in it', () => {
         const spots = [];
         explore(site, colliders, [[startX, startZ]], (x, z, y) => {

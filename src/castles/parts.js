@@ -363,10 +363,11 @@ export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick =
     buttress(shape, side, (side.length * (i + 1)) / (piers + 1), 2.4, [[-shape.deep, 2.4], [height * 0.3, 2.2], [height * 0.42, 1.3], [height * 0.6, 1.2], [height * 0.76, 0]]);
   }
   if (!solid) return;
+  const { rise = 1.1, tooth = 1.4 } = battle ?? {}; // as in battlements()
   const turn = (Math.atan2(side.out[0], side.out[1]) * 180) / Math.PI;
   shape.place([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2], turn, () => {
     shape.solidBox(0, (foot - thick) / 2, side.length, thick + foot, height);
-    if (!roof) shape.solidBox(0, 0.45, side.length, 0.7, height + 2.5); // as high as the teeth, so nobody jumps out between them
+    if (!roof) shape.solidBox(0, 0.45, side.length, 0.7, height + rise + tooth); // as high as the teeth, so nobody jumps out between them
   });
 }
 
