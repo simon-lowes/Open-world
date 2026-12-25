@@ -173,8 +173,13 @@ export function createValley() {
   }
 
   // Paths. Their height follows the land, smoothed, unless the map gives one.
-  const trails = TRAILS.map(({ id, half, steepest = 0.3, points }) => {
-    const pts = smoothCurve(points, 5).map(([x, z, y]) => ({ x, z, y: y ?? base(x, z), ramp: y === null ? 0 : 1 }));
+  const trails = TRAILS.map(({ id, half, steepest = 0.3, lookout = false, points }) => {
+    const pts = smoothCurve(points, 5).map(([x, z, y]) => ({
+      x, z,
+      y: y ?? base(x, z),
+      ramp: y === null ? 0 : 1,
+      open: lookout ? smooth(1, 0.92, Math.hypot(x - PEAK.x, z - PEAK.z) / PEAK.radius) : 0,
+    }));
     limitSlope(pts, steepest);
     smoothHeights(pts, 10);
     return { id, half, points: pts, track: new Track(pts, 90) };
@@ -187,6 +192,8 @@ export function createValley() {
       const y = trail.track.value('y');
       // Where the map asks for a ramp, raise the land into a natural-looking spur.
       if (trail.track.value('ramp') > 0.5) h = lerp(Math.max(h, y - 0.42 * Math.max(0, d - 6) - 0.0022 * Math.max(0, d - 6) ** 2), h, smooth(55, 90, d));
+      const open = trail.track.value('open') * smooth(0, 4, trail.track.side(x, z)) * smooth(90, 55, d);
+      if (open > 0) h = lerp(h, Math.min(h, y - 0.4 * Math.max(0, d - trail.half - 2)), open);
       h = lerp(y, h, smooth(trail.half + 0.6, trail.half + 6.5, d));
     }
     return h;

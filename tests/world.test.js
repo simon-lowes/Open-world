@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { MOVE, TREE_KINDS } from '../src/config.js';
+import { CAMERA, MOVE, TREE_KINDS } from '../src/config.js';
 import { CASTLES, LAKE, LEDGE, PEAK } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
@@ -154,6 +154,27 @@ describe('walking', () => {
     const player = createPlayer(world, path[0]);
     follow(player, path);
     assert.ok(player.y > PEAK.y - 12, `the path ends at ${player.y.toFixed(0)} m`);
+  });
+
+  it('never runs in a trench, so there is always a view', () => {
+    for (const { id, points } of world.valley.trails) {
+      let walled = 0; // metres since the last view
+      for (let i = 1; i + 1 < points.length; i++) {
+        const [a, p, b] = [points[i - 1], points[i], points[i + 1]];
+        const length = distance(a, b);
+        const [aside, along] = [(b.z - a.z) / length, (b.x - a.x) / length];
+        const eyes = world.heightAt(p.x, p.z) + CAMERA.eye;
+        const open = [-1, 1].some((side) => {
+          for (let d = 3; d <= 40; d++) {
+            const land = world.heightAt(p.x + side * aside * d, p.z - side * along * d);
+            if (land > eyes + 0.2 * d) return false; // more than about 11 degrees up
+          }
+          return true;
+        });
+        walled = open ? 0 : walled + distance(a, p);
+        assert.ok(walled < 25, `${id}: no view for ${walled.toFixed(0)} m at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+      }
+    }
   });
 
   it('cannot leave the valley', () => {

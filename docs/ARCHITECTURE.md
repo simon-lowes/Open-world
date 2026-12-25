@@ -101,6 +101,7 @@ A collider is one of:
 
 - Use `withAir(new THREE.MeshLambertMaterial({ vertexColors: true }))` for solid things. It adds haze, cloud shadows and baked sun. If you need your own shader change, set `onBeforeCompile` **before** calling `withAir`.
 - For a `ShaderMaterial`, spread `...airUniforms` into the uniforms, paste `AIR_GLSL` into the fragment shader, finish with `applyAir(color, worldPos)`, and then include `<tonemapping_fragment>` and `<colorspace_fragment>`.
+- Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black.
 - Never copy `airUniforms` values. Share the objects, so one change reaches everything.
 - Within about 50 m of the player, shadows are real-time (`castShadow`, `receiveShadow`). Beyond that they come from one baked lookup, which costs nothing extra.
 

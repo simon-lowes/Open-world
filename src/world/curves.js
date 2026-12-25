@@ -83,6 +83,15 @@ export class Track {
     return this.distance;
   }
 
+  /** How far (x, z) lies to the right of the line, for someone who walks along it past the spot found last. */
+  side(x, z) {
+    const a = this.points[this.index];
+    const b = this.points[this.index + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    return (dx * (z - a.z) - dz * (x - a.x)) / Math.hypot(dx, dz);
+  }
+
   /** A number stored on the points, blended at the spot found last. */
   value(key) {
     const a = this.points[this.index][key];

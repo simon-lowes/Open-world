@@ -37,11 +37,17 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       renderer.render = nothing;
       // The game calls quality.frame() once in every frame, so a whole frame lies between two calls.
       window.drawOnce = () => new Promise((done) => {
+        const middle = new Uint8Array(4); // the colour in the middle of the picture
         quality.frame = () => {
-          renderer.render = draw;
+          renderer.render = (...what) => {
+            draw.apply(renderer, what);
+            if (renderer.getRenderTarget()) return; // only a part of the picture, such as a mirror image
+            const gl = renderer.getContext();
+            gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, middle);
+          };
           quality.frame = () => {
             renderer.render = quality.frame = nothing;
-            done({ ...renderer.info.render });
+            done({ ...renderer.info.render, middle: [...middle.slice(0, 3)] });
           };
         };
       });
@@ -95,6 +101,23 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.deepEqual(await player(), before);
   });
 
+  it('asks again for the mouse when the browser keeps it back for a moment after a pause', async () => {
+    await page.click('.continue');
+    await page.waitForFunction(() => document.pointerLockElement);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.pointerLockElement);
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas');
+      canvas.requestPointerLock = () => { // refuses once
+        delete canvas.requestPointerLock;
+        document.dispatchEvent(new Event('pointerlockerror'));
+      };
+    });
+    await page.click('.continue');
+    await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 3000 });
+    await page.evaluate(() => window.game.controls.pause());
+  });
+
   it('takes the player to every place, and no view is too heavy', async () => {
     const places = await page.evaluate(() => window.game.world.places);
     assert.equal(places.length, 5);
@@ -107,6 +130,17 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       if (!(await page.evaluate(() => window.game.controls.playing))) continue;
       await page.evaluate(() => window.game.controls.pause());
     }
+  });
+
+  it('shows rock in the shade as dark, but not as black', async () => {
+    const { middle } = await page.evaluate(() => {
+      const { player, controls, world } = window.game;
+      Object.assign(player, { x: -502, y: world.heightAt(-502, -628), z: -628 }); // on the path up the peak, facing the wall
+      Object.assign(controls.look, { yaw: 3.76, pitch: 0 });
+      return window.drawOnce();
+    });
+    const brightness = (middle[0] + middle[1] + middle[2]) / 3;
+    assert.ok(brightness > 60 && brightness < 110, `the wall is ${middle}`);
   });
 
   it('draws again before the player can see a change of quality', async () => {
@@ -126,6 +160,43 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       }, 20);
     }));
     assert.equal(order.at(-1), 'picture', 'a change of size empties the picture, so a new one has to follow');
+  });
+
+  // As a chat app shows it: in a frame from another site that may not hold the mouse, beside something to type in.
+  describe('beside a chat', () => {
+    let chat;
+    let game;
+
+    before(async () => {
+      chat = await browser.newPage({ viewport: { width: 660, height: 500 } });
+      await chat.goto(`${web.url}src/style.css`); // any small file: it only has to be on the first site
+      const site = web.url.replace('localhost', '127.0.0.1');
+      const frame = `<iframe src="${site}" width="640" height="400" sandbox="allow-scripts allow-same-origin"></iframe>`;
+      await chat.setContent(`<textarea></textarea>${frame}`, { waitUntil: 'commit' });
+      game = await (await chat.$('iframe')).contentFrame();
+      await game.waitForFunction(() => window.game, null, { timeout: 60_000 });
+      await game.evaluate(() => (window.game.renderer.render = () => {}));
+    });
+
+    it('pauses when the player clicks on the chat, because the keys now go there', async () => {
+      await game.click('.ready button');
+      await game.waitForFunction(() => window.game.controls.playing);
+      await chat.click('textarea');
+      await game.waitForFunction(() => !window.game.controls.playing, null, { timeout: 5000 });
+    });
+
+    it('does not take the keys back from the chat', async () => {
+      await chat.keyboard.type('hello');
+      assert.equal(await chat.inputValue('textarea'), 'hello');
+    });
+
+    it('goes on after a click on Continue, and has the keys again', async () => {
+      await game.click('.continue');
+      await game.waitForFunction(() => window.game.controls.playing);
+      await chat.keyboard.down('KeyW');
+      await game.waitForFunction(() => window.game.controls.input.forward === 1, null, { timeout: 5000 });
+      await chat.keyboard.up('KeyW');
+    });
   });
 
   it('shows no errors and loads nothing from anywhere else', () => {

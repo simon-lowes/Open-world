@@ -238,6 +238,13 @@ function install() {
     lights.slice(end);
   chunk.lights_fragment_end += /* glsl */ `
 #ifdef USE_FOG
+  #ifdef LAND
+    // The valley throws light back at steep rock, so its shady side is not black. The side nearer to the sun gets more.
+    // Far away the haze does this already, and mountains need their dark sides to look like mountains.
+    float bounced = 1.0 - smoothstep( 0.45, 0.8, dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
+    bounced *= 1.0 - 0.85 * smoothstep( 200.0, 1500.0, distance( vAirPos, cameraPosition ) );
+    gSky *= 1.0 + bounced * ( 1.4 + 0.8 * dot( normal, ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) );
+  #endif
   reflectedLight.indirectDiffuse *= gSky;
 #endif
 `;

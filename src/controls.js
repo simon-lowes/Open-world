@@ -97,12 +97,12 @@ export function createControls(element, { onPlay, onPause, onKey }) {
     else release(e.code);
   });
 
-  addEventListener('blur', releaseAll);
+  addEventListener('blur', pause); // the keys now go elsewhere, and the menu shows it
 
   // The mouse, held by the page
 
   let mouseHeld = false;
-  let lostAt = -Infinity; // when the player last took the mouse back
+  let lostAt = -Infinity; // when the page last let go of the mouse
   let lastMove = 0; // pixels
   let wildMoves = 0; // in a row
 
@@ -124,7 +124,7 @@ export function createControls(element, { onPlay, onPause, onKey }) {
       lastMove = 0;
       element.classList.remove('drag');
       if (!playing) document.exitPointerLock(); // it came too late
-    } else if (playing) {
+    } else {
       lostAt = performance.now();
       pause();
     }

@@ -103,6 +103,7 @@ export const TRAILS = [
     id: 'to the peak',
     half: 1.3,
     steepest: 0.44,
+    lookout: true, // up on the peak, the land to the right stays below the path, so there is always a view
     points: [[90, 100, null], [10, -40, null], [-22, -170, 122], [-110, -240, null], [-230, -292, null], [-340, -326, null], ...[
       [10, 285], [40, 262], [70, 240], [100, 218], [130, 197], [160, 176], [190, 156], [220, 136], [250, 117], [280, 98], [310, 78], [340, 56], [370, 32], [395, 8],
     ].map(([degrees, distance]) => aroundPeak(degrees, distance))],
