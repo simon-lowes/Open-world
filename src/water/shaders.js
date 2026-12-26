@@ -328,10 +328,11 @@ void main() {
   float sun = cloudSun( vPos ) * bakedSun( vPos + vec3( 0.0, 2.0, 0.0 ) );
   vec3 light = SUNLIGHT * 0.85 * sun + SKYLIGHT * 1.3;
   vec3 c = FOAM * light;
+  float away = distance( vPos, cameraPosition );
   float a;
   if ( vMist > 0.5 ) {
     float cloud = texture2D( uCloudTex, vSide * 0.09 + vWater.y * 7.0 + vec2( 0.0, - uTime * 0.01 ) ).g;
-    a = vWater.z * 0.75 * ( 1.0 - smoothstep( 0.2, 1.0, length( vSide ) ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud );
+    a = vWater.z * 0.75 * ( 1.0 - smoothstep( 0.2, 1.0, length( vSide ) ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud ) * smoothstep( 0.5, 6.0, away );
   } else {
     // Strands that stretch as they speed up, because the pattern runs in seconds, not metres.
     vec2 q = vec2( vWater.x * vWater.w, vWater.y - uTime );
@@ -339,7 +340,8 @@ void main() {
     float fine = texture2D( uCloudTex, q / vec2( 8.0, 9.0 ) + 0.4 ).g;
     c *= mix( vec3( 0.62, 0.76, 0.88 ), vec3( 1.0 ), max( smoothstep( 0.44, 0.52, fine ), 0.7 * ( vWater.z - 1.0 ) ) );
     float edge = 1.0 - abs( vWater.x ) + 1.6 * ( broad - 0.5 );
-    a = min( 1.0, vWater.z * mix( 0.55, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) ) ) * smoothstep( 0.02, 0.3, edge );
+    float gaps = mix( 0.12, 0.55, smoothstep( 4.0, 45.0, away ) ); // whoever stands right behind it can look out between the strands
+    a = min( 1.0, vWater.z * mix( gaps, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) ) ) * smoothstep( 0.02, 0.3, edge );
   }
   gl_FragColor = vec4( applyAir( c, vPos ), a );
   #include <tonemapping_fragment>

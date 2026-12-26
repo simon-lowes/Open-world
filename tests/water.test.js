@@ -162,6 +162,17 @@ describe('the foot of a fall', () => {
     }
   });
 
+  it('is made of water that shatters only near the ground, so that people can look through a small fall', () => {
+    const world = worlds['the valley'];
+    for (const fall of world.water.falls) {
+      const { position, water, mist } = buildFalls({ ...world, water: { ...world.water, falls: [fall] } });
+      for (let i = 0; i < mist.length; i++) {
+        const up = position[i * 3 + 1] - fall.bottom;
+        if (!mist[i] && up > 0.3 * (fall.top - fall.bottom)) assert.ok(water[i * 4 + 2] <= 1, `a fall of ${(fall.top - fall.bottom).toFixed(0)} m is white foam ${up.toFixed(1)} m up`);
+      }
+    }
+  });
+
   it('turns the stream white, for further below a tall fall than below a small one', () => {
     const world = worlds['the valley'];
     const { position, water, layer } = buildSurface(world);

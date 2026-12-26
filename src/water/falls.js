@@ -15,26 +15,29 @@ const FASTEST = 26; // m/s, where air holds falling water back
 const CLEAR = 0.7; // how far the water keeps off the rock
 const STEP = 0.02; // seconds
 const COLUMNS = 7;
-const ROW = 3; // metres between rows
+const ROW = 3; // metres between rows, at most
+const BEND = 0.2; // how far the water may turn from one row to the next, in radians
 const PUFFS = 10; // large and slow
 const SPLASHES = 20; // small and quick
 
 export function buildFalls(world) {
   const mesh = { position: [], side: [], water: [], mist: [], index: [] };
   const heads = world.water.channels.map((c) => c.points[0]);
+  const ends = world.water.channels.map((c) => c.points[c.points.length - 1]);
   let seed = 5;
   const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   for (const fall of world.water.falls) {
     const away = Math.min(...heads.map((p) => Math.hypot(p.x - fall.x, p.z - fall.z)));
-    const path = tumble(fall, Math.min(away, 120) + 20, world);
-    addSheet(mesh, fall, path);
-    addMist(mesh, fall, path, world.waterAt, random);
+    const small = Math.min(1, (fall.top - fall.bottom) / 40); // everything about a low fall is finer
+    const path = tumble(fall, Math.min(away, 120) + 20, ROW * small, world);
+    addSheet(mesh, fall, path, small, ends.some((p) => Math.hypot(p.x - fall.x, p.z - fall.z) < 0.5));
+    addMist(mesh, fall, path, small, world.waterAt, random);
   }
   return mesh;
 }
 
 /** Follow the water from the lip: it leaps out, falls, and tumbles on over any rock it meets, down to the stream. */
-function tumble({ x, z, dir, top, bottom, width }, reach, { heightAt, waterAt }) {
+function tumble({ x, z, dir, top, bottom, width }, reach, row, { heightAt, waterAt }) {
   // What the water meets below it: the stream, or rock, which it clears by a little across its whole width.
   const floor = (s) => {
     const spot = (u) => [x + dir[0] * s - dir[1] * u * width, z + dir[1] * s + dir[0] * u * width];
@@ -48,6 +51,7 @@ function tumble({ x, z, dir, top, bottom, width }, reach, { heightAt, waterAt })
   let s = 0;
   let fall = 0;
   let landed = false;
+  let heading = 0;
   const path = [{ s, y, seconds: 0, landed }];
   for (let seconds = STEP; s < reach && !landed; seconds += STEP) {
     s += LEAP * STEP;
@@ -58,23 +62,29 @@ function tumble({ x, z, dir, top, bottom, width }, reach, { heightAt, waterAt })
     fall = (before - y) / STEP;
     landed = below.wet && y <= below.y;
     const last = path[path.length - 1];
-    if (landed || Math.hypot(s - last.s, y - last.y) > ROW) path.push({ s, y, seconds, landed });
+    const turned = Math.abs(Math.atan2(last.y - y, s - last.s) - heading);
+    if (!landed && Math.hypot(s - last.s, y - last.y) < row && turned < BEND) continue;
+    heading = Math.atan2(last.y - y, s - last.s);
+    path.push({ s, y, seconds, landed });
   }
   return path;
 }
 
-function addSheet(mesh, { x, z, dir, width }, path) {
+/** `fed`: a stream runs over its lip. Other falls fade in, for want of water above them. */
+function addSheet(mesh, { x, z, dir, width }, path, small, fed) {
   const across = [-dir[1], dir[0]];
   const foot = path[path.length - 1];
   const rows = foot.landed ? [...path, { ...foot, y: foot.y - 1 }] : path; // on into the stream, so no gap shows
+  let gone = 0; // metres since the lip
   rows.forEach(({ s, y, seconds }, i) => {
+    if (i) gone += Math.hypot(s - rows[i - 1].s, y - rows[i - 1].y);
     // The sheet shatters just above the stream. Where it only meets rocks, it fades out.
-    const end = foot.landed ? 1 + Math.max(0, 1 - (y - foot.y) / 8) : Math.min(1, (path.length - 1 - i) / 2);
-    const dense = Math.min(1, (i + 0.5) / 2) * end;
+    const end = foot.landed ? 1 + Math.max(0, 1 - (y - foot.y) / (8 * small)) : Math.min(1, (path.length - 1 - i) / 2);
+    const dense = (fed ? 1 : Math.min(1, 0.25 + gone / (2 * ROW * small))) * end;
     const half = (width / 2) * (0.85 + 0.3 * (i / path.length));
     for (let k = 0; k < COLUMNS; k++) {
       const u = (k / (COLUMNS - 1)) * 2 - 1;
-      const bow = s + 0.12 * width * (1 - u * u) * Math.min(1, i / 4); // the middle leaps further than the sides
+      const bow = s + 0.12 * width * (1 - u * u) * Math.min(1, gone / (4 * ROW * small)); // the middle leaps further than the sides
       mesh.position.push(x + dir[0] * bow, y, z + dir[1] * bow);
       mesh.side.push(...across);
       mesh.water.push(u, seconds, dense, half);
@@ -87,8 +97,7 @@ function addSheet(mesh, { x, z, dir, width }, path) {
 }
 
 /** Mist and splashes rise where the water strikes: at the foot of its longest drop, and where it meets the stream. */
-function addMist(mesh, { x, z, dir, width, top, bottom }, path, waterAt, random) {
-  const small = Math.min(1, (top - bottom) / 40); // a low fall raises little mist
+function addMist(mesh, { x, z, dir, width }, path, small, waterAt, random) {
   const end = path.length - 1;
   let foot = end;
   while (foot > 1 && path[foot - 1].y - path[foot].y < (path[foot].s - path[foot - 1].s) * 1.5) foot--;

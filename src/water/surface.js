@@ -45,7 +45,9 @@ export function buildSurface(world) {
     const own = lakes.length + i;
     const fall = falls.find((f) => Math.hypot(f.x - points[0].x, f.z - points[0].z) < 100);
     const foam = fall ? Math.min(36, 0.9 * (fall.top - fall.bottom)) : 0; // metres of white water below it
-    addChannel(sheet, { points, layer: i + 1, heightAt, levelBelow: levelBelow(own), meets: meets(own), foam });
+    const end = points[points.length - 1];
+    const lip = falls.find((f) => Math.hypot(f.x - end.x, f.z - end.z) < 0.5); // where it falls in its turn
+    addChannel(sheet, { points, layer: i + 1, heightAt, levelBelow: levelBelow(own), meets: meets(own), foam, lip });
   });
   return sheet;
 }
@@ -117,7 +119,7 @@ function pool([p, q]) {
   return [1.15, 0.8, 0.4].map((k) => ({ ...p, x: p.x - ((q.x - p.x) / l) * p.half * k, z: p.z - ((q.z - p.z) / l) * p.half * k }));
 }
 
-function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, foam }) {
+function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, foam, lip }) {
   const joins = (p) => levelBelow(p.x, p.z, 0) > -Infinity;
   const points = joins(line[0]) ? line : [...pool(line), ...line];
   const n = points.length;
@@ -128,12 +130,14 @@ function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, f
     const l = between(at(i - 1), at(i + 1));
     return [(down.x - up.x) / l, (down.z - up.z) / l];
   });
+  if (lip) dirs[n - 1] = lip.dir.map((v) => v / Math.hypot(...lip.dir)); // the last row lies along the edge of the rock
   /** Levels of other water from one bank to the other. */
   const others = (margin) => points.map((p, i) => [-1, -0.5, 0, 0.5, 1].map((k) => levelBelow(p.x - dirs[i][1] * p.half * k, p.z + dirs[i][0] * p.half * k, margin)));
 
   // Never hanging in the air above its bed, never lower than the water it joins, and never rising on the way down.
   const joined = others(SKIRT).map((row) => Math.max(...row));
   const y = points.map((p, i) => Math.max(Math.min(p.y, heightAt(p.x, p.z) + 1.5 * p.depth), joined[i] + 0.02));
+  if (lip) y[n - 1] = lip.top;
   for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1]);
 
   // Where a channel runs into other water, or out of it, it fades over the stretch they share from bank to bank.

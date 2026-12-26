@@ -82,6 +82,7 @@ export function plantTrees(valley, woods, land) {
       const out = valley.edge(x, z);
       const chance = hash(i + 7000, j + 333);
       if (out > -3) continue;
+      if (CLEARINGS.some(([cx, cz, radius]) => Math.hypot(x - cx, z - cz) < radius)) continue; // not even a lone tree
       const wood = woods(x, z);
       const wet = valley.toWater(x, z);
       const byWater = smooth(34, 8, wet);

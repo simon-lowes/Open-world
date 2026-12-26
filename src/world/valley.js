@@ -240,8 +240,9 @@ export function createValley() {
     line.forEach((p, i) => {
       y = Math.min(y - 0.02, withTrails(p.x, p.z, base(p.x, p.z)) - 0.7);
       p.y = Math.max(y, low + 0.03 * (line.length - 1 - i));
-      const narrow = pool ? smooth(3, 17, Math.hypot(p.x - line[0].x, p.z - line[0].z)) : 1;
+      const narrow = pool ? smooth(5, 19, Math.hypot(p.x - line[0].x, p.z - line[0].z)) : 1;
       p.half = lerp(pool, half * lerp(0.75, 1.15, i / line.length) * (1 + 0.16 * noise(i / 5, 4)), narrow);
+      if (over) p.half = lerp(waterfall.lip, p.half, smooth(4, 24, Math.hypot(p.x - mouth.x, p.z - mouth.z)));
       p.depth = lerp(0.95, 0.45, narrow);
     });
     smoothHeights(line, 6);
@@ -254,7 +255,7 @@ export function createValley() {
       if (i && !joined) most += 0.3 * Math.hypot(line[i - 1].x - x, line[i - 1].z - z);
     }
     channels.push({ id, points: line, level: over ? 'above' : from ? 'below' : undefined });
-    if (over) falls.push({ x: mouth.x, z: mouth.z, dir: waterfall.gate, bottom: waterfall.y, top: low, width: mouth.half * 2 });
+    if (over) falls.push({ x: mouth.x, z: mouth.z, dir: waterfall.gate, bottom: waterfall.y, top: low, width: mouth.half * 2.3 });
   }
 
   // Water drops over the cliffs at the head of the river and of every stream.
@@ -341,8 +342,7 @@ export function createValley() {
     return best;
   }
 
-  const stepCorners = step.corners(falls.find((f) => f.x === waterfall.x).width / 2);
-  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, yards, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim(), stepCorners };
+  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, yards, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim(), stepCorners: step.corners() };
 }
 
 /** The lake shore as a closed line, seen from a point in the middle of the lake. */

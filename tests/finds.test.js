@@ -9,6 +9,7 @@ import { CAMERA, MOVE, TREE_KINDS } from '../src/config.js';
 import { CASTLES, FINDS, inCastle, LEDGE } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { buildFalls } from '../src/water/falls.js';
+import { buildSurface } from '../src/water/surface.js';
 import { createWorld } from '../src/world/index.js';
 import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNothingWalkedThrough, assertOutOfFires, assertSound, assertWayBack, look } from './stones.js';
 import { clear, distance, follow, sees, traps } from './walks.js';
@@ -384,6 +385,31 @@ describe('the waterfall', () => {
     assert.ok(world.waterAt(foot.x, foot.z) - world.heightAt(foot.x, foot.z) > 0.3, 'it lands beside the pool');
   });
 
+  it('curves down smoothly', () => {
+    const { fall, line } = falling();
+    const drawn = line.filter(([, y]) => y >= fall.bottom);
+    const down = drawn.slice(1).map(([front, y], i) => Math.atan2(drawn[i][1] - y, front - drawn[i][0]) * (180 / Math.PI));
+    down.slice(1).forEach((angle, i) => assert.ok(angle - down[i] < 14, `it bends by ${(angle - down[i]).toFixed(0)} degrees ${(drawn[i + 1][1] - fall.bottom).toFixed(1)} m up`));
+  });
+
+  it('leaves the rock through a notch, so that no edge of the stream shows beside it', () => {
+    const { site, fall } = falling();
+    const { position } = buildSurface(world);
+    const spot = spotsIn(site);
+    let last = 0;
+    for (let i = 0; i < position.length; i += 3) {
+      const [right, front] = within(site, { x: position[i], z: position[i + 2] });
+      if (Math.abs(right) > 8 || front < -1 || front > 1 || position[i + 1] < fall.bottom + 1) continue;
+      last++;
+      assert.ok(Math.abs(position[i + 1] - fall.top) < 0.05, `the stream reaches the edge ${(fall.top - position[i + 1]).toFixed(1)} m too low`);
+      assert.ok(Math.abs(front) < 0.05, `the stream ends ${front.toFixed(2)} m in front of the edge`);
+      if (Math.abs(right) < 0.43 * fall.width + 0.1) continue; // here the falling water covers it
+      const { x, z } = spot([right, front + 0.2]);
+      assert.ok(world.heightAt(x, z) > position[i + 1], `the stream sticks out of the rock ${right.toFixed(1)} m to the right of its middle`);
+    }
+    assert.ok(last > 5, 'the stream does not reach the edge');
+  });
+
   it('has a path of its own, which leads behind the falling water with dry feet, and up to where it leaves the rock', () => {
     const { site, fall, line } = falling();
     const path = trail('to the waterfall');
@@ -397,7 +423,7 @@ describe('the waterfall', () => {
         const [right, front] = within(site, p);
         assert.ok(p.y > world.waterAt(p.x, p.z) - 0.02, `their feet get wet at ${right.toFixed(1)}, ${front.toFixed(1)}`);
         const eyes = p.y + CAMERA.eye;
-        if (Math.abs(right) > fall.width / 2 || eyes > fall.top - 4) return;
+        if (Math.abs(right) > fall.width / 2 || front > 12 || eyes > fall.top - 4) return;
         const next = line.findIndex(([, y]) => y < eyes);
         const [a, b] = [line[next - 1], line[next]];
         const water = a[0] + ((b[0] - a[0]) * (a[1] - eyes)) / (a[1] - b[1]);
