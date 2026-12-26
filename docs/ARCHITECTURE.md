@@ -1,0 +1,151 @@
+# How the game is put together
+
+The game is a plain web page: `index.html`, JavaScript modules in `src/`, and three.js in `vendor/`. There is no build step. `npm start` serves it and `npm test` checks it.
+
+Everything you see is made by code when the page loads. There are no model files and no pictures.
+
+## Directions and units
+
+Metres. **x is east, y is up, z is south.** The opening view stands on the ledge at z = +1430 and looks north, along −z. A camera or player `yaw` of 0 looks north, and a positive yaw turns left, so forward is `(-sin yaw, 0, -cos yaw)`.
+
+The sun never moves. It stands to the **left of the opening view and a little behind it**, 32 degrees up, so faces turned west and south are lit and shadows fall to the east.
+
+## Files
+
+| File | What it does | Needs a browser |
+| --- | --- | --- |
+| `src/config.js` | Sizes, movement speeds, colours, kinds of tree and ground | no |
+| `src/layout.js` | The map: ledge, castles, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
+| `src/world/valley.js`, `curves.js`, `noise.js` | The planned shape of the valley, its water and its paths | no |
+| `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
+| `src/world/scatter.js` | Where trees and rocks stand | no |
+| `src/world/bake.js` | Where the sun reaches | no |
+| `src/world/index.js` | Makes the whole world and answers questions about it | no |
+| `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
+| `src/castles.js` | Turns castle shapes into meshes; flags | yes |
+| `src/flames.js` | The flames of every fire | yes |
+| `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
+| `src/land.js` | Turns the land into meshes | yes |
+| `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
+| `src/plants.js`, `src/plants/` | Trees, grass, flowers, rocks | yes |
+| `src/animals/` | How animals live and what they look like. Only `drawing.js` and `ripples.js` need a browser | no |
+| `src/animals.js` | Turns the animals into meshes and moves them | yes |
+| `src/sky.js`, `src/sky/` | Sky, clouds, and birds that never land | yes |
+| `src/player.js` | Walking, jumping, bumping into things | no |
+| `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
+| `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
+| `src/main.js` | Puts it all together and draws each frame | yes |
+| `tests/` | Checks on each part, the player and the finished page | only `page.test.js` |
+| `tools/` | A small web server, and pictures of one part at a time | |
+
+"No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
+
+Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
+
+Import three.js as `import * as THREE from '../vendor/three/three.module.js'`. It is version 0.187.0. Do not use anything from `three/addons`.
+
+## The world object
+
+`createWorld(onProgress)` in `src/world/index.js` returns this. `tools/fakeworld.js` returns a small stand-in with the same shape.
+
+```js
+world.heightAt(x, z)        // height of the drawn ground
+world.normalAt(x, z, out)   // [x, y, z] of the ground facet
+world.groundAt(x, z, out)   // { y, normal, color: [r, g, b] in linear light, kind: one of GROUND }
+world.waterAt(x, z)         // height of the water surface, or -Infinity where there is none
+world.inside(x, z)          // false beyond the edge of the playable land
+world.collidersNear(x, z)   // colliders to check around a point
+
+world.trees     // { count, x, y, z, size, turn, kind, tint }  one array entry per tree; kind indexes TREE_KINDS
+world.farTrees  // the same, for slopes nobody can reach
+world.rocks     // { count, x, y, z, size, turn, tint }        size is the rock's radius in metres
+world.castles   // what src/castles/build.js returned, one per castle
+world.places    // spots the player can jump to: [{ id, label, x, z, yaw, pitch }], the opening view first
+world.valley    // the plan behind the land: distances to water and paths, trails, cliffs
+world.water     // { channels: [{ id, points: [{ x, z, y, half, depth }] }], lakes: [{ level, outline: [[x, z]] }],
+                //   falls: [{ x, z, top, bottom, dir: [x, z], width }] }
+```
+
+Channel points run downstream, about 6 m apart. `y` is the water surface and never rises along the way. `half` is half the width of the water. The ground is already cut to hold the water: the bed is `depth` below the surface in the middle, and the banks rise at about 25 degrees from the water's edge. `dir` on a fall is the direction the water leaps.
+
+A collider is one of:
+
+```js
+{ kind: 'box', x, z, hx, hz, cos, sin, y0, y1 } // box turned about y; its own x axis is (cos, sin) in (x, z)
+{ kind: 'cyl', x, z, r, y0, y1 }
+```
+
+## Castles
+
+`CASTLES` in `src/layout.js` says where they stand and which way their gates face. A castle with `open: true` can be entered. It also has a `yard`, the outline of the ground that people have trodden bare, and `trees` that stand inside.
+
+A spot in a castle is given as metres to the right of its middle and metres towards its gate. `inCastle()` turns that into x and z in the world.
+
+| File | What it holds |
+| --- | --- |
+| `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
+| `lookout.js` | The tower in the high castle that people can climb, with its winding stairs |
+| `things.js` | The well, stalls, cart, spears and everything else that stands about |
+| `fires.js`, `glow.js` | What burns, and the warm light that fires and windows throw on the stones around them |
+| `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs, paving |
+| `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
+| `shape.js`, `build.js` | Collects the triangles, the colliders, the flags and the fires of one castle |
+
+- **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
+- `tests/castles.test.js` goes wherever a player can get to and looks around from there. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
+- To open another castle, give it `open: true`, turn its `solidGate` into a `passage`, build the backs of its walls, and add it to `OPEN` in that test, with what people should find there. It also needs a `yard`, unless its courts are paved.
+- The light of fires is worked out once, and becomes part of the colours of the stones. So more fires cost nothing while playing.
+- `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
+
+## Animals
+
+`HERDS` and `FAMILIES` in `src/layout.js` say where they live. Change a line there to move a herd. Its home must be open ground, or for swans and ducks deep enough water; `npm test` tells you when it is not. Put homes beside paths and banks: an animal 40 m away is only a speck on the screen.
+
+| File | What it holds |
+| --- | --- |
+| `herd.js` | Deer, goats, foxes and rabbits. `HABITS` says how fast and how shy each kind is, and how far it wanders |
+| `family.js` | Swans and ducks. The young swim in a line behind the second bird |
+| `flock.js`, `fish.js`, `butterflies.js` | Small birds in the grass, leaping fish, butterflies. They turn up around the player, so a few are enough for the whole valley |
+| `ground.js` | Which ground is open to an animal, and sums with angles |
+| `beasts.js`, `swimmers.js`, `body.js` | Their bodies, made of rings from nose to tail |
+| `drawing.js` | Draws all animals of one kind in one call. The shader bends their legs, necks and tails |
+| `ripples.js` | Rings, wakes, splashes, and the mirror images of what swims |
+| `src/sky/birds.js`, `src/sky/plumage.js` | Birds that never land, and the wings of everything that flies |
+
+- An animal is a plain object with numbers: where it is, which way it looks, how far its neck is down. `step(dt, player)` changes them and `drawing.js` shows them. So a test can chase a herd without a browser, and the same seed always gives the same herd.
+- Animals are never among the colliders. They get out of the way, so the player cannot bump into one.
+- They take fright much later from someone who walks slowly.
+- Herds far from the player stand still, and far animals are drawn a little larger than life, or they would be lost in the valley.
+- Rabbits keep the grass short around their burrows: `cropped()` in `src/plants/cover.js`.
+- `src/plants/flowers.js` finds real flowers for the butterflies. It grows and bends them with the same sums as the shader in `src/plants/material.js`, so change both together.
+- Mirror images and ripples are drawn after the water, a little nearer to the eye: `onWater()` in `ripples.js`.
+
+## Light
+
+- Use `withAir(new THREE.MeshLambertMaterial({ vertexColors: true }))` for solid things. It adds haze, cloud shadows and baked sun. If you need your own shader change, set `onBeforeCompile` **before** calling `withAir`.
+- For a `ShaderMaterial`, spread `...airUniforms` into the uniforms, paste `AIR_GLSL` into the fragment shader, finish with `applyAir(color, worldPos)`, and then include `<tonemapping_fragment>` and `<colorspace_fragment>`.
+- Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black. Castle walls get it too, most of all those turned away from the sun: `withAir(material, { walls: true })`.
+- Never copy `airUniforms` values. Share the objects, so one change reaches everything.
+- Within about 50 m of the player, shadows are real-time (`castShadow`, `receiveShadow`). Beyond that they come from one baked lookup, which costs nothing extra.
+- A real-time shadow starts 17 cm behind the thing that throws it, or leaves would be full of spots. On walls it starts at once: with that gap, a line of sunlight shows along the foot of a wall on its shady side.
+
+## The look
+
+Simple, stylised, clear shapes, in the spirit of a painted travel poster. **Not realistic, and not toy-like.**
+
+- Flat facets with one colour each. No textures. Give neighbouring facets slightly different shades (2 to 5%) so large surfaces are not dead.
+- Colours come from `PALETTE`, or close to them. Warm where the sun falls, cool in shade. Nothing neon.
+- Silhouettes matter most, because most things are seen from far away.
+- **Never lay one surface flat on top of another.** From 2 km away the depth buffer cannot tell surfaces apart that are less than about half a metre apart, and they flicker. Cut details into the shape, or let them stand at least 0.4 m proud.
+- Merge things that never move into as few meshes as possible. The whole frame has to stay under 250 draw calls and 1.3 million triangles; `tests/page.test.js` checks it.
+- No random numbers from `Math.random()`. Use a seeded generator, so the world is the same for everyone.
+
+## Looking at your work
+
+`tools/harness.html` shows one part on its own. Write a small demo in `tools/demos/<name>.js` that exports `demo(bench)`, then:
+
+```sh
+node tools/shot.mjs "tools/harness.html?demo=blocks&cam=80,140,120&look=0,100,-60" shots/blocks.png
+```
+
+Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.
