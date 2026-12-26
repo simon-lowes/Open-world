@@ -51,7 +51,7 @@ function inSight(points, site, [least, most], place) {
 }
 
 /** Whoever picks it in the menu stands on open ground near it, and has it in sight. */
-function assertCanBeVisited(site, up) {
+function assertCanBeVisited(site, foot, top) {
   const place = world.places.find((p) => p.id === site.id);
   assert.ok(place, `the menu does not lead to ${site.id}`);
   const player = createPlayer(world, place);
@@ -60,7 +60,7 @@ function assertCanBeVisited(site, up) {
   const ahead = [-Math.sin(player.yaw), -Math.cos(player.yaw)];
   const towards = [(site.x - player.x) / distance(player, site), (site.z - player.z) / distance(player, site)];
   assert.ok(ahead[0] * towards[0] + ahead[1] * towards[1] > Math.cos(0.4), 'they look the other way');
-  assert.ok(sees(world, [player.x, player.y + CAMERA.eye, player.z], [site.x, site.y + up, site.z]), 'something hides it');
+  for (const up of [foot, top]) assert.ok(sees(world, [player.x, player.y + CAMERA.eye, player.z], [site.x, site.y + up, site.z]), `something hides it ${up} m up`);
 }
 
 describe('the bridge', () => {
@@ -130,7 +130,7 @@ describe('the bridge', () => {
     assert.ok(sees(world, [LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], rail), 'it is hidden from the ledge');
   });
 
-  it('can be visited from the menu', () => assertCanBeVisited(find('bridge').site, 7));
+  it('can be visited from the menu', () => assertCanBeVisited(find('bridge').site, 4, 7));
 
   it('points at the far castle, which stands in full sight beyond its end', () => {
     const { site } = find('bridge');
@@ -267,7 +267,7 @@ describe('the ruined hall', () => {
     assert.ok(Math.min(front, back) > 60 && sees(world, eye, castle), 'they do not see the far castle from there');
   });
 
-  it('can be visited from the menu', () => assertCanBeVisited(find('ruins').site, 12));
+  it('can be visited from the menu', () => assertCanBeVisited(find('ruins').site, 1.2, 12));
 
   it('stands on level ground, kept free of trees, rocks and animals', () => {
     const { site } = find('ruins');
@@ -475,7 +475,7 @@ describe('the waterfall', () => {
     assert.ok(south > 0.7 && north > 0.7, `it is in sight for ${(south * 100).toFixed(0)}% of the way to it from the south, and ${(north * 100).toFixed(0)}% from the north`);
   });
 
-  it('can be visited from the menu', () => assertCanBeVisited(falling().site, 8));
+  it('can be visited from the menu', () => assertCanBeVisited(falling().site, 2, 8));
 
   it('pours over rock that nobody can climb', () => {
     const { site, fall } = falling();

@@ -6,6 +6,8 @@ A first-person walk through a wide valley with castles, woods, streams, mountain
 
 You can walk anywhere in the valley. The gates of two castles are open. In the nearest one, look around the yard and climb the stairs at the back for a view from the wall. The farthest one has a tower with winding stairs: follow the fires to its door, and from the top you look back over the whole valley. The castle by the lake is still shut, and there is nobody to meet yet.
 
+There are three things to find along the paths between the castles: a stone bridge over the river, a ruined hall with a fire still burning in it, and a waterfall. You can walk behind the water, and up to the top of the fall.
+
 ## Play it
 
 You need [Node.js](https://nodejs.org) 20 or newer, and a current Chrome, Edge, Firefox or Safari.
@@ -24,7 +26,7 @@ Then open the address it prints. There is nothing to install or build.
 | C | Walk slowly. Animals let you come closer |
 | Space | Jump |
 | F | Show how fast it is running |
-| Esc | Pause, or go straight to a castle or the peak |
+| Esc | Pause, or go straight to a castle, the peak or one of the things to find |
 
 ## How it is made
 
@@ -36,7 +38,7 @@ Everything you see is made by code while the page loads: the mountains, the tree
 npm test
 ```
 
-This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, in at the open gates and up the tower, that nobody can walk through a wall, fall through a floor or leave the valley, that animals run from the player without getting stuck, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
+This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, in at the open gates, up the tower, over the bridge, into the ruins and behind the waterfall, that nobody can walk through a wall, fall through a floor or leave the valley, that animals run from the player without getting stuck, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
 
 ## Made with
 

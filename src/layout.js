@@ -42,9 +42,9 @@ export const FINDS = [
   // Over the river on the way from the near castle to the lake. It points straight at the high castle.
   { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
   // On a knoll beside the long way to the high castle. Its back wall looks straight at that castle.
-  { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-17, 33], radius: 20, trees: [[3.7, 3.4, 0.62, 'birch']] },
+  { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-14, 22], radius: 20, trees: [[3.7, 3.4, 0.62, 'birch']] },
   // Up the stream that the same way wades through. Its middle is where the water leaves the rock, to `drop` into a pool that
-  // lies at `y`. The step of rock is shaped in src/world/step.js.
+  // lies at `y`. `lip` is half the width of the water there. The step of rock is shaped in src/world/step.js.
   { id: 'waterfall', label: 'The waterfall', x: 452, z: -452, y: 144.4, gate: [-1, -0.06], drop: 12, lip: 2.8, size: [9, 14], glade: 24, visit: [10, 34],
     trees: [[9.6, -6.5, 0.8, 'pine'], [13.5, -8.5, 1.05, 'pine'], [-10.8, -8.8, 0.95, 'pine'], [19, -4.8, 0.9, 'birch'], [-17, -11, 0.85, 'birch'], [27, -9, 1.1, 'pine']],
     rocks: [[4.1, -0.9, 0.95], [-4.2, -0.7, 1.05], [5.2, 12.8, 0.85], [-5, 13.4, 1.15], [3.6, 15.3, 0.55], [-7.4, 9.9, 0.6], [15.5, 12.8, 1.7], [18.6, 14.6, 0.9], [-13.2, 9.6, 0.9], [24, 12.5, 1.3], [31.5, 13.5, 2]] },

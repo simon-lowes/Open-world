@@ -247,7 +247,8 @@ void main() {
   float a = mirror + ( 1.0 - mirror ) * cover;
   c /= max( a, 0.001 );
   c += mix( vec3( 2.4, 1.7, 0.9 ), vec3( 6.0, 5.2, 3.8 ), path ) * flash * sun;
-  c = mix( c, FOAM * light * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
+  float lit = clamp( dot( n, uSunDir ) / uSunDir.y, 0.6, 1.2 ); // every facet of the foam by itself
+  c = mix( c, FOAM * ( SUNLIGHT * 0.53 * sun * lit + SKYLIGHT ) * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
   a = mix( a, 1.0, max( foam, flash ) );
 
   c = applyAir( c, vPos );

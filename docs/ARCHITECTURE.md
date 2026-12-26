@@ -15,14 +15,16 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | File | What it does | Needs a browser |
 | --- | --- | --- |
 | `src/config.js` | Sizes, movement speeds, colours, kinds of tree and ground | no |
-| `src/layout.js` | The map: ledge, castles, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
+| `src/layout.js` | The map: ledge, castles, things to find between them, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
 | `src/world/valley.js`, `curves.js`, `noise.js` | The planned shape of the valley, its water and its paths | no |
 | `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
+| `src/world/step.js` | The step of rock that the waterfall drops from | no |
 | `src/world/scatter.js` | Where trees and rocks stand | no |
 | `src/world/bake.js` | Where the sun reaches | no |
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
-| `src/castles.js` | Turns castle shapes into meshes; flags | yes |
+| `src/finds/` | Builds the bridge and the ruined hall, with the tools of the castles | no |
+| `src/castles.js` | Turns the shapes of castles, bridge and ruins into meshes; flags | yes |
 | `src/flames.js` | The flames of every fire | yes |
 | `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
@@ -35,7 +37,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
 | `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
 | `src/main.js` | Puts it all together and draws each frame | yes |
-| `tests/` | Checks on each part, the player and the finished page | only `page.test.js` |
+| `tests/` | Checks on each part, the player and the finished page. `stones.js` and `walks.js` hold what several of them use | only `page.test.js` |
 | `tools/` | A small web server, and pictures of one part at a time | |
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
@@ -60,6 +62,7 @@ world.trees     // { count, x, y, z, size, turn, kind, tint }  one array entry p
 world.farTrees  // the same, for slopes nobody can reach
 world.rocks     // { count, x, y, z, size, turn, tint }        size is the rock's radius in metres
 world.castles   // what src/castles/build.js returned, one per castle
+world.finds     // the same, for the bridge and the ruins
 world.places    // spots the player can jump to: [{ id, label, x, z, yaw, pitch }], the opening view first
 world.valley    // the plan behind the land: distances to water and paths, trails, cliffs
 world.water     // { channels: [{ id, points: [{ x, z, y, half, depth }] }], lakes: [{ level, outline: [[x, z]] }],
@@ -92,10 +95,27 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | `shape.js`, `build.js` | Collects the triangles, the colliders, the flags and the fires of one castle |
 
 - **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
-- `tests/castles.test.js` goes wherever a player can get to and looks around from there. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
+- `tests/castles.test.js` goes wherever a player can get to and looks around from there, with the help of `tests/stones.js`. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
 - To open another castle, give it `open: true`, turn its `solidGate` into a `passage`, build the backs of its walls, and add it to `OPEN` in that test, with what people should find there. It also needs a `yard`, unless its courts are paved.
 - The light of fires is worked out once, and becomes part of the colours of the stones. So more fires cost nothing while playing.
 - `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
+
+## Things to find
+
+`FINDS` in `src/layout.js` lists what there is between the castles: the bridge, the ruined hall and the waterfall. Like a castle, each has a middle, a height and a front, so `inCastle()` works there too. The comments beside it explain the other fields. Whatever it lists also shows up in the menu.
+
+| File | What it holds |
+| --- | --- |
+| `src/finds/bridge.js`, `src/finds/ruins.js` | The plans of the bridge and the ruined hall |
+| `src/finds/broken.js` | Parts for a ruin: walls that have lost their tops, broken columns, fallen stones |
+| `src/finds/build.js` | Builds those that have a plan |
+| `src/world/step.js` | The low cliff of the waterfall, and the slope beside it that people can walk up |
+
+- The waterfall is made of land and water only. One stream ends `over` it, and the next one starts `from` its pool. `src/world/valley.js` puts the falling water between them, as it does where the other streams leave the cliffs around the valley.
+- `CLEARINGS` keeps woods out of a few places, so that people on the path see the ruins and the waterfall from afar. Trees that should stand there all the same are put down by hand, in `trees`.
+- A path that a find `carries` is not drawn on the ground below it.
+- `tests/finds.test.js` walks over the bridge, into the hall and behind the water, and checks that people on the path see the hall and the waterfall. `tests/walks.js` holds the walks, and `tests/stones.js` looks for holes, as it does in the castles.
+- To add another, give it an entry in `FINDS` and a path in `TRAILS`. If it is built of stone, write a plan in `src/finds/` and name it in `build.js`.
 
 ## Animals
 

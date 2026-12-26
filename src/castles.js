@@ -62,7 +62,7 @@ function flagGeometry(flags) {
   return geometry;
 }
 
-/** `buildings` is a list of what buildCastle() and buildFind() returned. */
+/** `buildings` is a list of what buildCastle() and buildFinds() returned. */
 export function makeBuildings(buildings) {
   const object = new THREE.Group();
   const stone = withAir(new THREE.MeshLambertMaterial({ vertexColors: true }), { walls: true });
