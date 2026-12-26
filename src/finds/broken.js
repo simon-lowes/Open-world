@@ -169,11 +169,12 @@ function coping(shape, [[u0, y0], [u1, y1]], thick) {
 
 const FOOT = 1.15; // metres across the square foot of a column, and across its capital
 const SHAFT = 0.42; // and from the middle of a column to its corners
+const LIP = 0.004; // see sweep(): the sides of a column are narrow
 
 /** A column on a square foot. If it is `whole` it ends in a capital, which something can stand on; if not, in a rough slope. */
 export function column(shape, height, whole) {
   const { stone, trim } = shape.paints;
-  sweep(shape, ring(rect(FOOT, FOOT)), [[-0.5, 0], [0.26, 0], [0.38, -0.13], [0.38, -FOOT / 2]], { paint: trim, fine: 0.5 });
+  sweep(shape, ring(rect(FOOT, FOOT)), [[-0.5, 0], [0.26, 0], [0.38, -0.13], [0.38, -FOOT / 2]], { paint: trim, fine: 0.5, lip: LIP });
   shape.solidBox(0, 0, FOOT, FOOT, 0.38);
   shape.solidRound(0, 0, SHAFT + 0.04, height);
   const drums = (top) => { // the shaft in drums of about a metre, from its foot up to `top`
@@ -182,13 +183,13 @@ export function column(shape, height, whole) {
   };
   if (whole) {
     const neck = height - 0.75;
-    sweep(shape, ring(round(8, SHAFT)), [...drums(neck), [neck, 0.09, trim], [neck + 0.13, 0.09, trim], [neck + 0.16, 0, trim], [height - 0.28, 0.17, trim]]);
-    sweep(shape, ring(rect(FOOT, FOOT)), [[height - 0.33, -FOOT / 2], [height - 0.33, -0.1], [height - 0.2, 0], [height, 0], [height, -FOOT / 2]], { paint: trim, fine: 0.5 });
+    sweep(shape, ring(round(8, SHAFT)), [...drums(neck), [neck, 0.09, trim], [neck + 0.13, 0.09, trim], [neck + 0.16, 0, trim], [height - 0.28, 0.17, trim]], { lip: LIP });
+    sweep(shape, ring(rect(FOOT, FOOT)), [[height - 0.33, -FOOT / 2], [height - 0.33, -0.1], [height - 0.2, 0], [height, 0], [height, -FOOT / 2]], { paint: trim, fine: 0.5, lip: LIP });
     return;
   }
   const corners = round(8, SHAFT);
   const low = height - 0.45;
-  sweep(shape, ring(corners), drums(low));
+  sweep(shape, ring(corners), drums(low), { lip: LIP });
   const lean = shape.random() * Math.PI * 2;
   const rim = corners.map(([x, z], i) => [x, height - 0.2 + 0.18 * Math.cos((i / 8) * Math.PI * 2 - lean) + 0.12 * (shape.random() - 0.5), z]);
   const middle = [0, height - 0.12, 0];
