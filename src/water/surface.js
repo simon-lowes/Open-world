@@ -43,8 +43,9 @@ export function buildSurface(world) {
   lakes.forEach((lake, i) => addLake(sheet, lake, heightAt, meets(i)));
   flowing.forEach(({ points }, i) => {
     const own = lakes.length + i;
-    const belowFall = falls.some((f) => Math.hypot(f.x - points[0].x, f.z - points[0].z) < 100);
-    addChannel(sheet, { points, layer: i + 1, heightAt, levelBelow: levelBelow(own), meets: meets(own), belowFall });
+    const fall = falls.find((f) => Math.hypot(f.x - points[0].x, f.z - points[0].z) < 100);
+    const foam = fall ? Math.min(36, 0.9 * (fall.top - fall.bottom)) : 0; // metres of white water below it
+    addChannel(sheet, { points, layer: i + 1, heightAt, levelBelow: levelBelow(own), meets: meets(own), foam });
   });
   return sheet;
 }
@@ -116,7 +117,7 @@ function pool([p, q]) {
   return [1.15, 0.8, 0.4].map((k) => ({ ...p, x: p.x - ((q.x - p.x) / l) * p.half * k, z: p.z - ((q.z - p.z) / l) * p.half * k }));
 }
 
-function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, belowFall }) {
+function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, foam }) {
   const joins = (p) => levelBelow(p.x, p.z, 0) > -Infinity;
   const points = joins(line[0]) ? line : [...pool(line), ...line];
   const n = points.length;
@@ -148,7 +149,7 @@ function addChannel(sheet, { points: line, layer, heightAt, levelBelow, meets, b
     const dir = dirs[i];
     const slope = Math.max(0, (y[at(i - 3)] - y[at(i + 3)]) / between(at(i - 3), at(i + 3)));
     const stretch = clamp(0.35 + 5.5 * Math.sqrt(slope), 0.5, 2.6);
-    const white = Math.max(smooth(0.012, 0.1, slope), belowFall ? 2.4 * (1 - smooth(0, 36, Math.hypot(p.x - line[0].x, p.z - line[0].z))) : 0);
+    const white = Math.max(smooth(0.012, 0.1, slope), foam ? 2.4 * (1 - smooth(0, foam, Math.hypot(p.x - line[0].x, p.z - line[0].z))) : 0);
     const fade = fadeIn(i) * fadeOut(i);
     if (i) along += between(i, i - 1) / stretch;
 

@@ -87,16 +87,17 @@ function addSheet(mesh, { x, z, dir, width }, path) {
 }
 
 /** Mist and splashes rise where the water strikes: at the foot of its longest drop, and where it meets the stream. */
-function addMist(mesh, { x, z, dir, width }, path, waterAt, random) {
+function addMist(mesh, { x, z, dir, width, top, bottom }, path, waterAt, random) {
+  const small = Math.min(1, (top - bottom) / 40); // a low fall raises little mist
   const end = path.length - 1;
   let foot = end;
   while (foot > 1 && path[foot - 1].y - path[foot].y < (path[foot].s - path[foot - 1].s) * 1.5) foot--;
   for (let i = 0; i < PUFFS + SPLASHES; i++) {
     const { s, y } = path[i % 2 ? end : foot];
     const splash = i >= PUFFS;
-    const out = s + (splash ? 4 * random() : 2 + (random() - 0.3) * width);
+    const out = s + small * (splash ? 4 * random() : 2 + (random() - 0.3) * width);
     const aside = (random() - 0.5) * width * (splash ? 0.9 : 1.4);
-    const size = splash ? 1 + width * (0.1 + 0.15 * random()) : 1.5 + width * (0.7 + 0.6 * random());
+    const size = small * (splash ? 1 + width * (0.1 + 0.15 * random()) : 1.5 + width * (0.7 + 0.6 * random()));
     const phase = random();
     const [px, pz] = [x + dir[0] * out - dir[1] * aside, z + dir[1] * out + dir[0] * aside];
     const stream = waterAt(px, pz);

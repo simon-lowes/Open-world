@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { CLEARINGS, FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, LEVELS, outside, PEAK, PLACES } from '../layout.js';
+import { CASTLES, CLEARINGS, FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, LEVELS, outside, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -71,7 +71,7 @@ export function plantTrees(valley, woods, land) {
   const far = new List(TREE, 12000);
   const plant = (x, z, size, kind) => trees.add({ x, y: land.heightAt(x, z) - 0.2, z, size, turn: x, kind, tint: 0.7 });
   for (const [x, z, size] of LEDGE_PINES) plant(x, z, size, PINE);
-  for (const c of LEVELS) {
+  for (const c of [...CASTLES, ...FINDS]) {
     for (const [right, front, size, kind = 'oak'] of c.trees ?? []) plant(...inCastle(c, right, front), size, TREE_KINDS.findIndex((k) => k.id === kind));
   }
   const step = 9;
@@ -132,7 +132,9 @@ export function plantTrees(valley, woods, land) {
 
 export function layRocks(valley, land) {
   const rocks = new List(ROCK, 3000);
-  for (const [x, z, size] of LEDGE_ROCKS) rocks.add({ x, y: land.heightAt(x, z), z, size, turn: x * 7, tint: 0.5 });
+  const lay = (x, z, size) => rocks.add({ x, y: land.heightAt(x, z), z, size, turn: x * 7, tint: 0.5 });
+  for (const [x, z, size] of LEDGE_ROCKS) lay(x, z, size);
+  for (const f of FINDS) for (const [right, front, size] of f.rocks ?? []) lay(...inCastle(f, right, front), size);
   const step = 13;
   for (let j = -130; j < 116; j++) {
     for (let i = -92; i < 92; i++) {

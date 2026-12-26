@@ -61,6 +61,7 @@ function placeCorners(valley, away) {
       }
     }
   };
+  for (const spot of valley.stepCorners) corners.add(...spot);
   for (const c of valley.channels) {
     const wide = c.points[c.points.length >> 1].half > 5;
     const apart = wide ? 3.6 : 2;

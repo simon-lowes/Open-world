@@ -144,6 +144,45 @@ describe('the falls', () => {
   });
 });
 
+describe('the foot of a fall', () => {
+  /** The mist of one fall, as [metres that it reaches above the water it rises from, metres that it reaches to each side]. */
+  const mistOf = (world, fall) => {
+    const { water, mist } = buildFalls({ ...world, water: { ...world.water, falls: [fall] } });
+    const sizes = [];
+    for (let i = 0; i < mist.length; i++) if (mist[i]) sizes.push(water[i * 4 + 3]);
+    return sizes.map((size) => [size * 1.8, size * 1.3]); // see fallVertex in src/water/shaders.js
+  };
+
+  it('is veiled in mist that suits its height, so that a small fall does not vanish in it', () => {
+    const world = worlds['the valley'];
+    for (const fall of world.water.falls) {
+      const tall = fall.top - fall.bottom;
+      const highest = Math.max(...mistOf(world, fall).map(([up]) => up));
+      assert.ok(highest < 0.5 * tall, `mist rises ${highest.toFixed(0)} m from a fall of ${tall.toFixed(0)} m`);
+    }
+  });
+
+  it('turns the stream white, for further below a tall fall than below a small one', () => {
+    const world = worlds['the valley'];
+    const { position, water, layer } = buildSurface(world);
+    for (const fall of world.water.falls) {
+      const tall = fall.top - fall.bottom;
+      const { points } = world.water.channels.find((c) => Math.hypot(c.points[0].x - fall.x, c.points[0].z - fall.z) < 100);
+      const [head] = points;
+      let furthest = 0;
+      let foam = 0;
+      for (let i = 0; i < layer.length; i++) {
+        const away = Math.hypot(position[i * 3] - head.x, position[i * 3 + 2] - head.z);
+        if (away > 60 || Math.abs(position[i * 3 + 1] - head.y) > 5) continue;
+        if (water[i * 4 + 2] > 1) furthest = Math.max(furthest, away); // whiter than any rapids
+        foam = Math.max(foam, water[i * 4 + 2]);
+      }
+      assert.ok(foam > 1.5, `there is no foam below the fall at ${fall.x.toFixed(0)}, ${fall.z.toFixed(0)}`);
+      assert.ok(furthest < tall, `the stream is white for ${furthest.toFixed(0)} m below a fall of ${tall.toFixed(0)} m`);
+    }
+  });
+});
+
 describe('the picture that water mirrors', () => {
   it('knows the height of the land', () => {
     const world = worlds['the small world'];

@@ -35,14 +35,19 @@ export function inCastle({ x, z, gate }, right, front) {
  * Things to find between the castles. Each has a middle and a front that faces along `gate`, like a castle, so that
  * inCastle() works here too. Rocks and animals keep out of the ground it takes up: `size` is half the width and half the
  * length of that. Trees stay `glade` metres away from it, so that people see it from afar. The menu puts people at `visit`.
- * One that `carries` a path has no path on the ground below it. One with a `radius` stands on level ground, like a castle,
- * and may have `trees` as well.
+ * One that `carries` a path has no path on the ground below it. One with a `radius` stands on level ground, like a castle.
+ * All may have `trees` and `rocks` put down by hand, as [right, front, size].
  */
 export const FINDS = [
   // Over the river on the way from the near castle to the lake. It points straight at the high castle.
   { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
   // On a knoll beside the long way to the high castle. Its back wall looks straight at that castle.
   { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-17, 33], radius: 20, trees: [[3.7, 3.4, 0.62, 'birch']] },
+  // Up the stream that the same way wades through. Its middle is where the water leaves the rock, to `drop` into a pool that
+  // lies at `y`. The step of rock is shaped in src/world/step.js.
+  { id: 'waterfall', label: 'The waterfall', x: 452, z: -452, y: 144.4, gate: [-0.9, 0.436], drop: 12, size: [9, 14], glade: 24, visit: [10, 34],
+    trees: [[9.6, -6.5, 0.8, 'pine'], [13.5, -8.5, 1.05, 'pine'], [-10.8, -8.8, 0.95, 'pine'], [19, -4.8, 0.9, 'birch'], [-17, -11, 0.85, 'birch'], [27, -9, 1.1, 'pine']],
+    rocks: [[4.1, -0.9, 0.95], [-4.2, -0.7, 1.05], [4.9, 9.8, 0.85], [-4.4, 11.6, 1.15], [3.4, 13.2, 0.55], [-7.9, 9.3, 0.6], [15.5, 12.8, 1.7], [18.6, 14.6, 0.9], [-13.2, 9.6, 0.9], [24, 12.5, 1.3], [31.5, 13.5, 2]] },
 ];
 
 /** Clearings in the woods, as [x, z, radius]. Across these, people on the path see the ruined hall. */
@@ -104,11 +109,18 @@ export const LAKE = {
   ],
 };
 
-/** Streams that tumble off the valley walls and run down to the river: [x, z] from source to mouth. */
+/** A spot beside one of the things to find, as inCastle(), and the height of the ground there if the map gives one. */
+const beside = (id, right, front, y = null) => [...inCastle(FINDS.find((f) => f.id === id), right, front), y];
+
+/**
+ * Streams that tumble off the valley walls and run down to the river: [x, z] from source to mouth. One stream ends where it
+ * drops `over` a waterfall. The next comes `from` there, out of a pool as wide as it says.
+ */
 export const STREAMS = [
   { id: 'west', half: 3, points: [[-1250, 10], [-1080, 50], [-900, 90], [-770, 160], [-690, 250], [-640, 330]] },
   { id: 'northwest', half: 2.8, points: [[-1000, -1330], [-820, -1130], [-690, -1010], [-520, -930], [-350, -860], [-180, -880], [36, -936]] },
-  { id: 'northeast', half: 2.8, points: [[1220, -830], [1010, -690], [810, -560], [660, -500], [520, -470], [390, -440], [262, -440]] },
+  { id: 'northeast', half: 2.8, over: 'waterfall', points: [[1220, -830], [1010, -690], [810, -560], [660, -500], [540, -484], beside('waterfall', 0, -31), beside('waterfall', 0, 0)] },
+  { id: 'below the waterfall', half: 3.2, from: 'waterfall', pool: 4.6, points: [beside('waterfall', 0, 8), beside('waterfall', 0, 28), [390, -440], [262, -440]] },
   { id: 'east', half: 3.2, points: [[1270, 60], [1060, 180], [870, 260], [720, 370], [600, 480], [500, 610], [430, 730], [385, 818]] },
 ];
 
@@ -148,6 +160,14 @@ export const TRAILS = [
     id: 'to the ruins',
     half: 1.2,
     points: [[242.8, -115, null], [257, -109, null], [276, -99, 125.8], [296, -91, 131.8], [313, -89, 136.9], [321, -97, 137.9], [320.6, -106, 137.5], [319.6, -114.5, 137.5], [318.2, -126, 137.5]], // in through the doorway, and up to the fire
+  },
+  {
+    id: 'to the waterfall',
+    half: 1.2,
+    points: [[366, -416, null], [380, -424, null], [402, -429, null], ...[
+      [14, 16], [9.4, 11.5], [6.9, 7], [4.5, 3.6], [0, 2.3], [-4.5, 3.6], [-6.9, 7], [-9.4, 11.5], [-15, 14.6], // round the pool, behind the water
+      [-23, 14, 146.6], [-33, 11.5, 149.6], [-42, 8, 152.4], [-48, 3, 153.9], [-47, -3, 154.6], [-38, -4, 155.4], [-25, -1, 156.4], [-14, -2, 157.2], [-6.6, -2.4, 157.4], // and up to its top
+    ].map((spot) => beside('waterfall', ...spot))],
   },
   {
     id: 'to the peak',

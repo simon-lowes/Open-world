@@ -6,5 +6,5 @@ import * as ruins from './ruins.js';
 
 const PLANS = { bridge, ruins };
 
-/** `site` is an entry of FINDS in src/layout.js. */
-export const buildFind = (site) => build(site, PLANS[site.id]);
+/** Builds whatever people have put up. `sites` are entries of FINDS in src/layout.js; the waterfall needs no builders. */
+export const buildFinds = (sites) => sites.filter((site) => PLANS[site.id]).map((site) => build(site, PLANS[site.id]));
