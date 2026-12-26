@@ -31,6 +31,25 @@ export function inCastle({ x, z, gate }, right, front) {
   return [x + right * cos + front * sin, z - right * sin + front * cos];
 }
 
+/**
+ * Things to find between the castles. Each has a middle and a front that faces along `gate`, like a castle, so that
+ * inCastle() works here too. Rocks and animals keep out of the ground it takes up: `size` is half the width and half the
+ * length of that. Trees stay `glade` metres away from it, so that people see it from afar. The menu puts people at `visit`.
+ * One that `carries` a path has no path on the ground below it.
+ */
+export const FINDS = [
+  // Over the river on the way from the near castle to the lake. It points straight at the high castle.
+  { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
+];
+
+/** How far a spot lies outside the ground that a find takes up, in metres. Negative inside. */
+export function outside({ x, z, gate, size }, px, pz) {
+  const [sin, cos] = gate.map((v) => v / Math.hypot(...gate));
+  const aside = Math.abs((px - x) * cos - (pz - z) * sin) - size[0];
+  const along = Math.abs((px - x) * sin + (pz - z) * cos) - size[1];
+  return aside > 0 && along > 0 ? Math.hypot(aside, along) : Math.max(aside, along);
+}
+
 /** The smaller mountain inside the valley that you can climb. */
 export const PEAK = { label: 'The peak', x: -640, z: -420, y: 408, radius: 330 };
 
@@ -109,7 +128,7 @@ export const TRAILS = [
   {
     id: 'near castle to lake castle',
     half: 1.7,
-    points: [[150, 1034, 165], [112, 1034, 163], [82, 988, 156], [68, 925, 143], [56, 860, 124], [44, 805, 107.5], [26, 752, 104], [4, 700, 107], [-22, 600, null], [-55, 480, null], [-108, 345, null], [-160, 272, 111], [-205, 268, 111.5], [-245, 275, 114], before('lake', 54), before('lake', 40)],
+    points: [[150, 1034, 165], [112, 1034, 163], [82, 988, 156], [68, 925, 143], [56, 862, 124.5], [39, 826, 113.5], [28.6, 806, 106.5], [31, 786, 105.8], [34.25, 759, 105.2], [37.5, 732, 105.5], [39.9, 712, 107], [24, 672, null], [-22, 600, null], [-55, 480, null], [-108, 345, null], [-160, 272, 111], [-205, 268, 111.5], [-245, 275, 114], before('lake', 54), before('lake', 40)],
   },
   {
     id: 'lake castle to high castle',
@@ -232,4 +251,8 @@ export const PLACES = [
     return { id: c.id, label: c.label, x, z, yaw: facing(x, z, c.x, c.z), pitch: 0.16 };
   }),
   { id: 'peak', label: PEAK.label, x: PEAK.x, z: PEAK.z, yaw: facing(PEAK.x, PEAK.z, 0, 700), pitch: -0.1 },
+  ...FINDS.map((f) => {
+    const [x, z] = inCastle(f, ...f.visit);
+    return { id: f.id, label: f.label, x, z, yaw: facing(x, z, f.x, f.z), pitch: 0.03 };
+  }),
 ];

@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, PEAK, PLACES } from '../layout.js';
+import { CASTLES, FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, outside, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -25,9 +25,10 @@ export function createWoods(valley) {
   };
 }
 
-/** Is this spot within `room` metres of a castle's level ground, or of a place where the player may appear? */
+/** Is this spot within `room` metres of a castle's level ground, or `clear` metres from where the player may appear? */
 const taken = (x, z, room, clear) =>
-  CASTLES.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + room) || PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < clear);
+  CASTLES.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + room) ||
+  PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < clear);
 
 /** Would a tree with its top here stand in front of the opening view? */
 function blocksView(x, z, top) {
@@ -82,7 +83,7 @@ export function plantTrees(valley, woods, land) {
       const wet = valley.toWater(x, z);
       const byWater = smooth(34, 8, wet);
       if (chance > Math.max(wood * 0.92, 0.008 + 0.075 * byWater)) continue;
-      if (wet < 3.5 || valley.toTrail(x, z) < 2.6 || taken(x, z, 6, 12)) continue;
+      if (wet < 3.5 || valley.toTrail(x, z) < 2.6 || taken(x, z, 6, 12) || FINDS.some((f) => outside(f, x, z) < f.glade)) continue;
       const t = land.find(x, z);
       const up = land.normals[t * 3 + 1];
       if (up < 0.74) continue; // too steep
@@ -136,7 +137,7 @@ export function layRocks(valley, land) {
       const z = (j + hash(j, i + 50000)) * step;
       const out = valley.edge(x, z);
       if (out > -2 || valley.toTrail(x, z) < 2.5) continue;
-      if (taken(x, z, 1, 9)) continue;
+      if (taken(x, z, 1, 9) || FINDS.some((f) => outside(f, x, z) < 1)) continue;
       const wet = valley.toWater(x, z);
       if (wet < -1.5) continue;
       const scree = smooth(-75, -5, out);

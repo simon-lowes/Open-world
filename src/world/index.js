@@ -3,7 +3,8 @@
 
 import { buildCastle } from '../castles/build.js';
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, LAKE, PLACES } from '../layout.js';
+import { buildFind } from '../finds/build.js';
+import { CASTLES, FINDS, LAKE, PLACES } from '../layout.js';
 import { bakeSunlight } from './bake.js';
 import { buildLand } from './mesh.js';
 import { createWoods, layRocks, plantTrees } from './scatter.js';
@@ -40,13 +41,15 @@ export async function createWorld(onProgress = () => {}) {
   const land = buildLand(valley, woods);
   await onProgress(0.6, 'Building the castles');
   const castles = CASTLES.map(buildCastle);
+  const finds = FINDS.map(buildFind);
+  const buildings = [...castles, ...finds];
   await onProgress(0.65, 'Planting the woods');
   const { trees, farTrees } = plantTrees(valley, woods, land);
   const rocks = layRocks(valley, land);
   await onProgress(0.75, 'Letting the sun in');
-  const sunlight = bakeSunlight({ land, castles, trees });
+  const sunlight = bakeSunlight({ land, buildings, trees });
 
-  const colliders = castles.flatMap((c) => c.colliders);
+  const colliders = buildings.flatMap((b) => b.colliders);
   for (let i = 0; i < trees.count; i++) {
     const kind = TREE_KINDS[trees.kind[i]];
     colliders.push({ kind: 'cyl', x: trees.x[i], z: trees.z[i], r: kind.trunk * trees.size[i], y0: trees.y[i] - 1, y1: trees.y[i] + kind.height * trees.size[i] });
@@ -65,6 +68,7 @@ export async function createWorld(onProgress = () => {}) {
     land,
     valley,
     castles,
+    finds,
     trees,
     farTrees,
     rocks,

@@ -1,7 +1,7 @@
 // The shape of the valley: floor, river, lake, streams, paths, castle hills, the climbable peak and the
 // ring of cliffs. Everything here is worked out from the map in src/layout.js.
 
-import { BOUNDS, CASTLES, inCastle, LAKE, LEDGE, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
+import { BOUNDS, CASTLES, FINDS, inCastle, LAKE, LEDGE, outside, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
 import { Grid, outlineDistance, smoothCurve, Track, toDistance } from './curves.js';
 import { clamp, fbm, lerp, noise, smooth, smoothMax } from './noise.js';
 
@@ -319,10 +319,11 @@ export function createValley() {
 
   const yards = CASTLES.filter((c) => c.yard).map((c) => ({ ...c, outline: c.yard.map(([right, front]) => inCastle(c, right, front)) }));
 
-  /** Distance from the edge of the nearest path or castle yard, negative on it. */
+  /** Distance from the edge of the nearest path or castle yard, negative on it. Below a bridge there is no path. */
   function toTrail(x, z) {
     let best = Infinity;
-    for (const t of trails) best = Math.min(best, t.track.nearest(x, z) - t.half);
+    const carried = FINDS.some((f) => f.carries && outside(f, x, z) < -0.5);
+    if (!carried) for (const t of trails) best = Math.min(best, t.track.nearest(x, z) - t.half);
     for (const c of yards) if (Math.hypot(x - c.x, z - c.z) < c.radius) best = Math.min(best, outlineDistance(c.outline, x, z));
     return best;
   }

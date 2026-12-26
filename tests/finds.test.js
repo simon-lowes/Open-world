@@ -48,6 +48,19 @@ function inSight(points, site, [least, most], place) {
   return eyes.filter((p) => sees(world, [p.x, world.heightAt(p.x, p.z) + CAMERA.eye, p.z], place)).length / eyes.length;
 }
 
+/** Whoever picks it in the menu stands on open ground near it, and has it in sight. */
+function assertCanBeVisited(site, up) {
+  const place = world.places.find((p) => p.id === site.id);
+  assert.ok(place, `the menu does not lead to ${site.id}`);
+  const player = createPlayer(world, place);
+  assert.ok(distance(player, place) < 0.1, 'there is no room to stand there');
+  assert.ok(distance(player, site) < 70, `it is ${distance(player, site).toFixed(0)} m away`);
+  const ahead = [-Math.sin(player.yaw), -Math.cos(player.yaw)];
+  const towards = [(site.x - player.x) / distance(player, site), (site.z - player.z) / distance(player, site)];
+  assert.ok(ahead[0] * towards[0] + ahead[1] * towards[1] > Math.cos(0.4), 'they look the other way');
+  assert.ok(sees(world, [player.x, player.y + CAMERA.eye, player.z], [site.x, site.y + up, site.z]), 'something hides it');
+}
+
 describe('the bridge', () => {
   /** The part of the path that leads over it. */
   const way = (site) => trail('near castle to lake castle').filter((p) => distance(p, site) < 75);
@@ -114,6 +127,8 @@ describe('the bridge', () => {
     assert.ok(south > 0.7 && north > 0.7, `it is in sight for ${(south * 100).toFixed(0)}% of the way to it from the south, and ${(north * 100).toFixed(0)}% from the north`);
     assert.ok(sees(world, [LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], rail), 'it is hidden from the ledge');
   });
+
+  it('can be visited from the menu', () => assertCanBeVisited(find('bridge').site, 7));
 
   it('points at the far castle, which stands in full sight beyond its end', () => {
     const { site } = find('bridge');

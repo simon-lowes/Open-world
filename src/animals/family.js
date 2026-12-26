@@ -2,7 +2,7 @@
 // near. The young follow the second bird in a line. Nothing here needs a browser.
 
 import { clamp, lerp, random, smooth } from '../world/noise.js';
-import { ahead, facing, FULL_TURN, turnBetween } from './ground.js';
+import { ahead, facing, FULL_TURN, gapTo, turnBetween } from './ground.js';
 
 /**
  * paddle, hurry: metres per second, at ease and away from the player. room: metres between neighbours.
@@ -22,7 +22,8 @@ export function isAfloat(world, { draught, shore }, x, z) {
   const deep = (px, pz) => world.waterAt(px, pz) - world.heightAt(px, pz);
   if (!(deep(x, z) > draught)) return false;
   for (const [dx, dz] of [[shore, 0], [-shore, 0], [0, shore], [0, -shore]]) if (!(deep(x + dx, z + dz) > 0.3 * draught)) return false;
-  return world.collidersNear(x, z).every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 0.8);
+  const overhead = world.waterAt(x, z) + 1; // they pass under anything higher, such as an arch
+  return world.collidersNear(x, z).every((c) => c.y0 > overhead || gapTo(c, x, z) > 0.8);
 }
 
 /**
