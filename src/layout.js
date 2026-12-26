@@ -35,12 +35,18 @@ export function inCastle({ x, z, gate }, right, front) {
  * Things to find between the castles. Each has a middle and a front that faces along `gate`, like a castle, so that
  * inCastle() works here too. Rocks and animals keep out of the ground it takes up: `size` is half the width and half the
  * length of that. Trees stay `glade` metres away from it, so that people see it from afar. The menu puts people at `visit`.
- * One that `carries` a path has no path on the ground below it.
+ * One that `carries` a path has no path on the ground below it. One with a `radius` stands on level ground, like a castle,
+ * and may have `trees` as well.
  */
 export const FINDS = [
   // Over the river on the way from the near castle to the lake. It points straight at the high castle.
   { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
+  // On a knoll beside the long way to the high castle. Its back wall looks straight at that castle.
+  { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-17, 33], radius: 19, trees: [[3.7, 3.4, 0.62, 'birch']] },
 ];
+
+/** Everything that stands on level ground of its own. */
+export const LEVELS = [...CASTLES, ...FINDS.filter((f) => f.radius)];
 
 /** How far a spot lies outside the ground that a find takes up, in metres. Negative inside. */
 export function outside({ x, z, gate, size }, px, pz) {
@@ -134,6 +140,11 @@ export const TRAILS = [
     id: 'lake castle to high castle',
     half: 1.7,
     points: [[-108, 345, null], [-25, 235, null], [90, 100, null], [190, -40, null], [290, -190, null], [345, -330, null], [374, -460, null], [388, -560, 168], [374, -640, 184], [326, -692, 200], [276, -712, 213], [236, -742, 224], [221, -778, 232.5], before('high', 62), before('high', 55)], // the foot of its steps
+  },
+  {
+    id: 'to the ruins',
+    half: 1.2,
+    points: [[242.8, -115, null], [257, -109, null], [276, -99, 125.5], [296, -91, 130.5], [313, -89, 134], [321, -97, 136.3], [320.6, -106, 137.5], [319.7, -113.4, 137.5]], // it ends at the doorway
   },
   {
     id: 'to the peak',

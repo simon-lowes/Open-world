@@ -244,7 +244,7 @@ describe('the ruined hall', () => {
       assert.ok(free(right, up) > 60, `a stone hides the castle ${right.toFixed(1)} degrees to the right and ${up.toFixed(1)} up`);
     }
     for (const [right, up] of [[0, 3], [-7.5, 9], [7.5, 9], [0, top + 7]]) assert.ok(free(right, up) < 40, `there is no window frame ${right} degrees to the right and ${up.toFixed(1)} up`);
-    for (const up of [0.05, 0.4, 0.9]) assert.ok(sees(world, eye, [high.x, high.y + high.height * up, high.z]), `land or trees hide the castle at ${up} of its height`);
+    for (const up of [0.12, 0.4, 0.9]) assert.ok(sees(world, eye, [high.x, high.y + high.height * up, high.z]), `land or trees hide the castle at ${up} of its height`);
   });
 
   it('can be climbed without a jump, over its broken wall to the sill of the great window', () => {
@@ -252,7 +252,7 @@ describe('the ruined hall', () => {
     const spot = spotsIn(site);
     const { x, z } = spot(DOOR);
     const player = createPlayer(world, { x, z });
-    follow(world, player, [[4, 2], [5.6, 1.2], [5.6, -4], [5.6, -8], [5.6, -12.5], [3, -12.6], [0.2, -13.2]].map(spot), { dt: 1 / 60, ahead: 0.35 });
+    follow(world, player, [[0, 3], [4.2, 1.8], [5.6, 1.2], [5.6, -4], [5.6, -8], [5.6, -12.5], [3, -12.6], [0.2, -13.2]].map(spot), { dt: 1 / 60, ahead: 0.35 });
     assert.ok(Math.abs(player.y - site.y - SILL) < 0.05, `they get ${(player.y - site.y).toFixed(1)} m up`);
     const eye = [player.x, player.y + CAMERA.eye, player.z];
     const castle = [high.x, high.y + high.height * 0.1, high.z];

@@ -149,7 +149,7 @@ export function anvil(shape) {
 }
 
 /** A round pole or log between two points, with n sides and flat ends. */
-function pole(shape, from, to, r, n, paint, ends = paint) {
+export function pole(shape, from, to, r, n, paint, ends = paint) {
   const along = to.map((v, i) => v - from[i]);
   const length = Math.hypot(...along);
   const [x, y, z] = along.map((v) => v / length);

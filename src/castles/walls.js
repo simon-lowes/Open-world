@@ -238,7 +238,7 @@ function strip(shape, low, high, color) {
 }
 
 /** The openings of a side from left to right. */
-const holesIn = (side, openings) => openings.map((o) => holeOf(o, side)).sort((a, b) => a.u0 - b.u0);
+export const holesIn = (side, openings) => openings.map((o) => holeOf(o, side)).sort((a, b) => a.u0 - b.u0);
 
 /**
  * Work out the shape of an opening in a side:

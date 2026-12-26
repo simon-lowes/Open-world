@@ -3,7 +3,7 @@
 
 import Delaunator from '../../vendor/delaunator/delaunator.js';
 import { GROUND, lin, PALETTE } from '../config.js';
-import { BOUNDS, CASTLES, LEDGE, MOUNTAINS, PEAK } from '../layout.js';
+import { BOUNDS, CASTLES, LEDGE, LEVELS, MOUNTAINS, PEAK } from '../layout.js';
 import { Grid, outlineDistance } from './curves.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 import { wearDown } from './mountains.js';
@@ -95,7 +95,7 @@ function placeCorners(valley, away) {
       corners.add(x + ((x - middle[0]) / r) * grow, z + ((z - middle[1]) / r) * grow, 4);
     }
   }
-  for (const c of CASTLES) {
+  for (const c of LEVELS) {
     for (const [grow, apart] of [[0, 7], [7, 6], [13, 7], [22, 8], [31, 9]]) {
       const r = c.radius + grow;
       const count = Math.round((Math.PI * 2 * r) / apart);
