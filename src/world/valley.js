@@ -243,7 +243,7 @@ export function createValley() {
       const narrow = pool ? smooth(5, 19, Math.hypot(p.x - line[0].x, p.z - line[0].z)) : 1;
       p.half = lerp(pool, half * lerp(0.75, 1.15, i / line.length) * (1 + 0.16 * noise(i / 5, 4)), narrow);
       if (over) p.half = lerp(waterfall.lip, p.half, smooth(4, 24, Math.hypot(p.x - mouth.x, p.z - mouth.z)));
-      p.depth = lerp(0.95, 0.45, narrow);
+      p.depth = from ? lerp(0.95, 0.55, narrow) : 0.45;
     });
     smoothHeights(line, 6);
     // Come down to the water it joins before reaching its edge, in rapids if need be.

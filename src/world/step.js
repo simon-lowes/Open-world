@@ -26,7 +26,8 @@ export function createStep({ x, z, gate, drop, lip }) {
     const notch = 0.7 * smooth(lip, lip + 0.5, aside);
     const bays = 6 * smooth(14, 40, aside) * noise(right / 19, 2.5);
     const corners = 1.1 * smooth(4.5, 10, aside) * noise(right / 3.1, 11.5) * (1 - slope(right));
-    return notch + (right < 0 ? 5 : 7.3) * smooth(4, 15, aside) + bays + corners - 0.0022 * Math.max(0, aside - 34) ** 2;
+    const bay = right < 0 ? 5 * smooth(4, 15, aside) : 7.3 * smooth(4, 26, aside); // turned to the sun on both sides
+    return notch + bay + bays + corners - 0.0022 * Math.max(0, aside - 34) ** 2;
   };
   /** How much ground the rock face takes up, seen from above. Behind the water it is nearly upright. */
   const face = (right) => lerp(1.1 + smooth(5, 16, Math.abs(right)) * (1.7 + 1.3 * noise(right / 5.3, 8.5)), 20, slope(right));
