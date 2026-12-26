@@ -6,11 +6,12 @@ import { isAfloat, PADDLERS } from '../src/animals/family.js';
 import { isOpen } from '../src/animals/ground.js';
 import { HABITS } from '../src/animals/herd.js';
 import { CAMERA, MOVE, TREE_KINDS } from '../src/config.js';
-import { CASTLES, inCastle, LEDGE } from '../src/layout.js';
+import { CASTLES, FINDS, inCastle, LEDGE } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
+import { buildFalls } from '../src/water/falls.js';
 import { createWorld } from '../src/world/index.js';
 import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNothingWalkedThrough, assertOutOfFires, assertSound, assertWayBack, look } from './stones.js';
-import { distance, follow, sees } from './walks.js';
+import { clear, distance, follow, sees, traps } from './walks.js';
 
 let world;
 before(async () => {
@@ -339,5 +340,150 @@ describe('the ruined hall', () => {
       const { ruins, site, starts } = alone();
       assertOutOfFires(site, ruins, starts);
     });
+  });
+});
+
+describe('the waterfall', () => {
+  /**
+   * Where it is on the map, the water that drops there, and the middle line of that water: how far it is in front of the
+   * edge it leaves, and how high, all the way down.
+   */
+  function falling() {
+    const site = FINDS.find((f) => f.id === 'waterfall');
+    assert.ok(site, 'there is no waterfall on the map');
+    const fall = world.water.falls.find((f) => distance(f, site) < 1);
+    assert.ok(fall, 'no water drops there');
+    const { position, water, mist } = buildFalls({ ...world, water: { ...world.water, falls: [fall] } });
+    const line = [];
+    for (let i = 0; i < mist.length; i++) {
+      if (!mist[i] && water[i * 4] === 0) line.push([within(site, { x: position[i * 3], z: position[i * 3 + 2] })[1], position[i * 3 + 1]]);
+    }
+    return { site, fall, line };
+  }
+
+  /** The place on its path where people are right behind the water. */
+  function behindIt(site, fall) {
+    const low = trail('to the waterfall').filter((p) => world.heightAt(p.x, p.z) < fall.bottom + 3);
+    return low.reduce((a, b) => (Math.hypot(...within(site, b)) < Math.hypot(...within(site, a)) ? b : a));
+  }
+
+  it('drops twelve metres from one stream into the pool of the next, clear of the rock', () => {
+    const { site, fall, line } = falling();
+    const spot = spotsIn(site);
+    const tall = fall.top - fall.bottom;
+    assert.ok(tall > 11 && tall < 13, `it is ${tall.toFixed(1)} m tall`);
+    const { channels } = world.water;
+    assert.ok(channels.some(({ points }) => distance(points.at(-1), fall) < 0.5 && Math.abs(points.at(-1).y - fall.top) < 0.1), 'no stream ends at its top');
+    assert.ok(channels.some(({ points }) => distance(points[0], fall) < 12 && Math.abs(points[0].y - fall.bottom) < 0.1), 'no stream begins at its foot');
+    for (const [front, y] of line) {
+      if (front < 1.5 || y < fall.bottom + 1.5) continue;
+      const { x, z } = spot([0, front]);
+      assert.ok(y - world.heightAt(x, z) > 1, `it strikes rock ${front.toFixed(1)} m out and ${(y - fall.bottom).toFixed(1)} m up`);
+    }
+    const foot = spot([0, line.at(-1)[0]]);
+    assert.ok(world.waterAt(foot.x, foot.z) - world.heightAt(foot.x, foot.z) > 0.3, 'it lands beside the pool');
+  });
+
+  it('has a path of its own, which leads behind the falling water with dry feet, and up to where it leaves the rock', () => {
+    const { site, fall, line } = falling();
+    const path = trail('to the waterfall');
+    const fork = Math.min(...trail('lake castle to high castle').map((p) => distance(p, path[0])));
+    assert.ok(fork < 4, `it begins ${fork.toFixed(0)} m from the other path`);
+    const player = createPlayer(world, path[0]);
+    let behind = 0;
+    follow(world, player, path, {
+      dt: 1 / 60, ahead: 0.8,
+      each(p) {
+        const [right, front] = within(site, p);
+        assert.ok(p.y > world.waterAt(p.x, p.z) - 0.02, `their feet get wet at ${right.toFixed(1)}, ${front.toFixed(1)}`);
+        const eyes = p.y + CAMERA.eye;
+        if (Math.abs(right) > fall.width / 2 || eyes > fall.top - 4) return;
+        const next = line.findIndex(([, y]) => y < eyes);
+        const [a, b] = [line[next - 1], line[next]];
+        const water = a[0] + ((b[0] - a[0]) * (a[1] - eyes)) / (a[1] - b[1]);
+        assert.ok(water - front > 1, `the water falls ${(water - front).toFixed(1)} m in front of their eyes`);
+        behind += 1 / 60;
+      },
+    });
+    assert.ok(behind > 0.8, `it is behind the water for ${behind.toFixed(1)} s`);
+    const [right, front] = within(site, player);
+    assert.ok(player.y > fall.top && Math.hypot(right, front) < 14, `it ends at ${right.toFixed(0)}, ${front.toFixed(0)}, ${(player.y - fall.top).toFixed(1)} m above its top`);
+  });
+
+  it('lets people behind it look out, back to the path they came from', () => {
+    const { site, fall } = falling();
+    const { x, z } = behindIt(site, fall);
+    const from = trail('to the waterfall')[0];
+    assert.ok(clear(world, [x, world.heightAt(x, z) + CAMERA.eye, z], [from.x, world.heightAt(from.x, from.z) + 1, from.z]), 'they are in a hole');
+  });
+
+  it('lets whoever runs off its top land in the pool, and walk out again', () => {
+    const { site, fall } = falling();
+    const player = standing(spotsIn(site)([0, -3]));
+    player.yaw = Math.atan2(-site.gate[0], -site.gate[1]);
+    let splash = false;
+    for (let t = 0; t < 4 && !splash; t += 1 / 60) {
+      stepPlayer(player, { forward: 1, right: 0 }, 1 / 60, world);
+      splash = player.grounded && player.y < fall.bottom + 2;
+    }
+    const where = within(site, player).map((v) => v.toFixed(1));
+    assert.ok(splash, `they are still ${(player.y - fall.bottom).toFixed(1)} m up at ${where}`);
+    assert.ok(player.wading, `they land beside the water, at ${where}`);
+    const path = trail('to the waterfall');
+    follow(world, player, path.slice(0, path.indexOf(behindIt(site, fall))).toReversed(), { dt: 1 / 60, ahead: 1.5 });
+  });
+
+  it('has a view from its top, over the river to the lake castle and the far castle', () => {
+    falling();
+    const { x, z } = trail('to the waterfall').at(-1);
+    const eye = [x, world.heightAt(x, z) + CAMERA.eye, z];
+    for (const c of CASTLES) if (c.id !== 'near') assert.ok(sees(world, eye, [c.x, c.y + c.height * 0.5, c.z]), `${c.label} is hidden`);
+  });
+
+  it('can be seen from the path between the castles, from both sides', () => {
+    const { site } = falling();
+    const { x, z } = spotsIn(site)([0, 3]);
+    const path = trail('lake castle to high castle');
+    const south = inSight(path.filter((p) => p.z > site.z), site, [60, 260], [x, site.y + 8, z]);
+    const north = inSight(path.filter((p) => p.z < site.z), site, [60, 200], [x, site.y + 8, z]);
+    assert.ok(south > 0.7 && north > 0.7, `it is in sight for ${(south * 100).toFixed(0)}% of the way to it from the south, and ${(north * 100).toFixed(0)}% from the north`);
+  });
+
+  it('can be visited from the menu', () => assertCanBeVisited(falling().site, 8));
+
+  it('pours over rock that nobody can climb', () => {
+    const { site, fall } = falling();
+    const spot = spotsIn(site);
+    for (let right = -10; right <= 34; right += 2) {
+      const player = standing(spot([right, 13]));
+      const to = spot([right, -20]);
+      player.yaw = Math.atan2(player.x - to.x, player.z - to.z);
+      let highest = 0;
+      for (let t = 0; t < 6; t += 1 / 60) {
+        stepPlayer(player, { forward: 1, right: 0, sprint: true, jump: Math.floor(t * 3) % 2 === 0 }, 1 / 60, world);
+        highest = Math.max(highest, player.y);
+      }
+      assert.ok(highest < fall.bottom + 5, `they get ${(highest - fall.bottom).toFixed(1)} m up, ${right} m to its right`);
+    }
+  });
+
+  it('traps nobody, above or below', () => {
+    const { site } = falling();
+    const stuck = traps(world, site, 70, trail('to the waterfall')[8]);
+    assert.equal(stuck.length, 0, `there is no way out of ${stuck.length} places, like ${stuck.slice(0, 3).map((p) => within(site, p).map((v) => v.toFixed(0)).join(', ')).join(' and ')}`);
+  });
+
+  it('is left alone by animals, and has no trees between it and the path', () => {
+    const { site } = falling();
+    const spot = spotsIn(site);
+    for (const place of [[0, 2], [6, 4], [-6, 4], [8, 10], [-8, 10], [5, -4], [-5, -4]]) {
+      const { x, z } = spot(place);
+      for (const [kind, habits] of Object.entries(HABITS)) assert.ok(!isOpen(world, habits, x, z), `a ${kind} can stand at ${place}`);
+    }
+    const { trees } = world;
+    for (let i = 0; i < trees.count; i++) {
+      const [right, front] = within(site, { x: trees.x[i], z: trees.z[i] });
+      assert.ok(front < -2 || Math.hypot(right, front) > 24, `a tree stands ${right.toFixed(0)} m to its right and ${front.toFixed(0)} m in front of it`);
+    }
   });
 });

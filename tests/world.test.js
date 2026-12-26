@@ -66,11 +66,16 @@ describe('water', () => {
     }
   });
 
-  it('ends every stream inside the lake or the river, and level with it', () => {
+  it('ends every stream inside the lake or the river, and level with it, unless it drops into the next', () => {
     const rivers = world.valley.channels.filter((c) => c.id.includes('river'));
     for (const { id, points } of world.valley.channels) {
       if (id.includes('river')) continue;
       const end = points.at(-1);
+      const fall = world.water.falls.find((f) => distance(f, end) < 0.5);
+      if (fall) {
+        assert.ok(Math.abs(end.y - fall.top) < 0.02, `${id} ends at ${end.y.toFixed(2)}, but the water drops from ${fall.top.toFixed(2)}`);
+        continue;
+      }
       const river = rivers.find((c) => c.track.nearest(end.x, end.z) < c.track.value('half'));
       const level = lakeShore(end.x, end.z) < 0 ? LAKE.level : river?.track.value('y');
       assert.ok(Math.abs(end.y - level) < 0.02, `${id} ends at ${end.y.toFixed(2)}, the water there is at ${level?.toFixed(2)}`);
