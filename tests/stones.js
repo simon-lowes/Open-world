@@ -34,6 +34,16 @@ export function look(p, n, [ox, oy, oz], [dx, dy, dz]) {
   return { front, back };
 }
 
+/**
+ * Numbers between 0 and 1 for the i-th look: `count` of them, spread evenly over all looks without ever repeating. The steps
+ * are powers of the root of g ** (count + 1) = g + 1, as golden ratios are for one number.
+ */
+function spread(i, count) {
+  let g = 1.3;
+  for (let k = 0; k < 40; k++) g = (1 + g) ** (1 / (count + 1));
+  return Array.from({ length: count }, (_, k) => (0.5 + i / g ** (k + 1)) % 1);
+}
+
 /** Is the first thing in sight the back of a triangle? Nothing below `ground` can be seen. */
 function seesBack(p, n, from, ray, ground) {
   const { front, back } = look(p, n, from, ray);
@@ -163,7 +173,7 @@ export function assertNoHolesFromWithin(site, { positions, normals, colliders },
   });
   const wrong = [];
   for (let i = 0; i < looks; i++) {
-    const [turn, tilt, spot] = [2.4, 0.755, 0.6180339887].map((step) => (i * step) % 1);
+    const [spot, turn, tilt] = spread(i, 3);
     const [a, b] = [turn * Math.PI * 2, (tilt - 0.35) * 1.5];
     const eye = spots[Math.floor(spot * spots.length)];
     if (seesBack(positions, normals, eye, [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)], site.y)) wrong.push(eye.map((v) => v.toFixed(1)).join(','));
@@ -208,10 +218,10 @@ export function assertOutOfFires(site, { colliders, fires }, starts) {
 export function assertNoHolesFromOutside({ site, positions, normals }, aim, looks = 1500) {
   const wrong = [];
   for (let i = 0; i < looks; i++) {
-    const [turn, tilt, ...spread] = [2.4, 0.755, 0.57, 0.317, 0.139].map((step) => (i * step) % 1);
+    const [turn, tilt, ...place] = spread(i, 5);
     const [a, b] = [turn * Math.PI * 2, tilt * 1.1];
     const ray = [Math.cos(a) * Math.cos(b), -Math.sin(b), Math.sin(a) * Math.cos(b)];
-    const target = aim(...spread);
+    const target = aim(...place);
     if (seesBack(positions, normals, target.map((v, k) => v - ray[k] * 300), ray, site.y)) wrong.push(target.map((v) => v.toFixed(1)).join(','));
   }
   assert.ok(wrong.length <= 3, `${wrong.length} of ${looks} looks end on the back of a wall, near ${wrong.slice(0, 8).join(' and ')}`); // a look can slip in behind the edge of a corner stone

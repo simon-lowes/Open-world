@@ -42,8 +42,11 @@ export const FINDS = [
   // Over the river on the way from the near castle to the lake. It points straight at the high castle.
   { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
   // On a knoll beside the long way to the high castle. Its back wall looks straight at that castle.
-  { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-17, 33], radius: 19, trees: [[3.7, 3.4, 0.62, 'birch']] },
+  { id: 'ruins', label: 'The ruined hall', x: 318, z: -128, y: 137.5, gate: [0.118, 0.993], size: [9.5, 17.5], glade: 26, visit: [-17, 33], radius: 20, trees: [[3.7, 3.4, 0.62, 'birch']] },
 ];
+
+/** Clearings in the woods, as [x, z, radius]. Across these, people on the path see the ruined hall. */
+export const CLEARINGS = [[322, -204, 27], [237, -86, 18]];
 
 /** Everything that stands on level ground of its own. */
 export const LEVELS = [...CASTLES, ...FINDS.filter((f) => f.radius)];
@@ -144,7 +147,7 @@ export const TRAILS = [
   {
     id: 'to the ruins',
     half: 1.2,
-    points: [[242.8, -115, null], [257, -109, null], [276, -99, 125.5], [296, -91, 130.5], [313, -89, 134], [321, -97, 136.3], [320.6, -106, 137.5], [319.7, -113.4, 137.5]], // it ends at the doorway
+    points: [[242.8, -115, null], [257, -109, null], [276, -99, 125.8], [296, -91, 131.8], [313, -89, 136.9], [321, -97, 137.9], [320.6, -106, 137.5], [319.6, -114.5, 137.5], [318.2, -126, 137.5]], // in through the doorway, and up to the fire
   },
   {
     id: 'to the peak',

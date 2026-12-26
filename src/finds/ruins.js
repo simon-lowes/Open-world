@@ -45,15 +45,13 @@ export function draw(shape) {
   shape.place([-2.1, 0, 1.6], 0, () => campfire(shape));
 }
 
-/** A tall pointed gable with the great window in it. From outside, its left half has crumbled, and its right half has kept its steps. */
+/** A tall pointed gable with the great window in it. From outside, its left half has crumbled, and its right half is still whole. */
 function backWall(shape) {
   shape.place([HALF, 0, -LONG], 180, () => {
     brokenWall(shape, {
       length: 2 * HALF, thick: THICK,
-      tops: [
-        [0, 6.1], [1.1, 7.4], [1.7, 8.6], [2.3, 10.3], [2.8, 11.7], [4.1, 12.6], [4.7, 13.9], [5.5, 15.2, 'trim'],
-        [6.9, 14.1, 'trim'], [7.9, 13, 'trim'], [8.9, 11.9, 'trim'], [9.9, 10.8, 'trim'], [10.9, 9.7, 'trim'],
-      ],
+      tops: [[0, 6.1], [1.1, 7.2], [1.6, 8.9], [2.4, 10.1], [2.8, 11.8], [4.2, 12.4], [4.7, 13.6], [5.4, 15.1]],
+      rake: [[HALF, 16], [2 * HALF, 9]],
       openings: [{ u: HALF, y: SILL, w: 5.2, h: 6.6, arch: 0.5, bends: 4, trim: 0.42 }],
     });
     const side = run([0, 0], [2 * HALF, 0]);
@@ -61,8 +59,11 @@ function backWall(shape) {
     buttress(shape, side, 10.9, 1.3, [[-shape.deep, 1.3], [2.6, 1.15], [3.3, 0.7], [7.2, 0.6], [8, 0]]);
   });
   // The stumps of two mullions stand on the sill, too low to hide the castle.
-  for (const [x, y] of [[-0.9, 0.42], [0.95, 0.6]]) {
-    shape.place([x, SILL, -LONG + THICK / 2], 0, () => box(shape, [-0.13, 0.13], [-0.1, y], [-0.2, 0.2], shape.paints.trim, { slope: 0.12 }));
+  for (const [x, y] of [[-0.9, 0.4], [0.95, 0.56]]) {
+    shape.place([x, SILL, -LONG + THICK / 2], 0, () => {
+      box(shape, [-0.13, 0.13], [-0.1, y], [-0.2, 0.2], shape.paints.trim, { slope: 0.12 });
+      shape.solidBox(0, 0, 0.26, 0.4, y);
+    });
   }
   // Below the window the wall is thicker. That makes a ledge to walk along, a little lower than the sill.
   shape.place([JOIN - HALF + THICK - 0.4, 0, THICK + 0.9 - LONG], 0, () => {
@@ -92,8 +93,8 @@ function leftWall(shape) {
     brokenWall(shape, {
       length, thick: THICK, ends: [false, false],
       tops: [
-        [0, 8.6], [2.2, 8.2], [5.4, 8.6], [7.3, 7.7], [10.1, 6.6], [10.6, 5.2], [11.4, 4.3], [12, 1.7, 'trim'], [13.9, 2.9], [14.8, 3.4], [15.7, 2.4],
-        [17, 1.8], [18.4, 1.3], [19.9, 0.75], [21.9, 1.05], [23.6, 1.6],
+        [0, 8.7], [2.2, 8.2], [5.4, 8.7], [7.2, 7.6], [10.1, 6.6], [10.6, 5.5], [11.3, 3.9], [12, 1.7, 'trim'], [13.9, 2.7], [14.8, 3.4], [15.7, 2.7],
+        [17, 1.7], [18.4, 1.2], [19.9, 0.7], [21.9, 1.2], [23.6, 1.7],
       ],
       openings: [{ ...window, u: 4 }, { ...window, u: 8.6 }],
     });
@@ -105,11 +106,11 @@ function leftWall(shape) {
 /** The wall that people can climb. From outside: one whole window on the left, then a gap, and then the steps. */
 function rightWall(shape) {
   shape.place([HALF, 0, LONG - THICK + JOIN], 90, () => {
-    const steps = [[12.4, 0.4], [13.5, 0.8], [14.8, 1.2], [15.7, 1.6], [16.9, 2], [18.2, 2.42], [19, 2.82], [20.3, 3.2], [21.3, 3.6], [22.6, 4], [23.6, SILL]];
+    const steps = [[12.4, 0.4], [13.5, 0.8], [14.8, 1.2], [15.7, 1.6], [16.9, 2], [18.2, 2.4], [19, 2.8], [20.3, 3.2], [21.3, 3.6], [22.6, 4], [23.6, SILL]];
     brokenWall(shape, {
       length: 2 * (LONG - THICK + JOIN), thick: THICK, ends: [false, false],
-      tops: [[0, 7.2], [1.5, 6.8], [4.1, 7.3], [5.4, 6.5], [6, 5], [6.6, 3.7], [7.1, 2.3], [7.7, 1.1], [8.4, 0.3], [10.9, 0.18], ...steps.map((step) => [...step, 'floor'])],
-      openings: [{ u: 3.6, y: 1.7, w: 1.9, h: 4.1, arch: 0.5, bends: 3, trim: 0.32 }],
+      tops: [[0, 7.4], [1.5, 6.9], [4.1, 7.4], [5.4, 6.5], [6, 5], [6.6, 3.6], [7.1, 2.4], [7.7, 1.2], [8.4, 0.4], [10.7, 0.15], ...steps.map((step) => [...step, 'floor'])],
+      openings: [{ u: 3.6, y: 1.6, w: 1.9, h: 4.05, arch: 0.5, bends: 3, trim: 0.32 }],
     });
   });
 }
@@ -174,9 +175,9 @@ function campfire(shape) {
   shape.fire([0, 0.1, 0], 0.75);
   shape.solidRound(0, 0, 0.82, 1.8); // nobody steps into it
 
-  shape.place([-0.2, 0, 1.9], 8, () => {
+  shape.place([-1.75, 0, 0.5], 80, () => {
     pole(shape, [-0.95, 0.2, 0], [0.95, 0.22, 0], 0.21, 7, wood, cut);
     shape.solidBox(0, 0, 1.9, 0.42, 0.42);
   });
-  shape.place([-1.75, 0, 0.3], 72, () => pole(shape, [-0.42, 0.15, 0], [0.42, 0.15, 0], 0.16, 7, cloth, cloth));
+  shape.place([-0.6, 0, -1.6], 15, () => pole(shape, [-0.42, 0.15, 0], [0.42, 0.15, 0], 0.16, 7, cloth, cloth));
 }

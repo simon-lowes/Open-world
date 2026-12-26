@@ -215,8 +215,12 @@ describe('the ruined hall', () => {
     const path = trail('to the ruins');
     const fork = Math.min(...trail('lake castle to high castle').map((p) => distance(p, path[0])));
     assert.ok(fork < 4, `it begins ${fork.toFixed(0)} m from the other path`);
+    const door = Math.min(...path.map((p) => distance(p, spot(DOOR))));
+    assert.ok(door < 3, `it passes ${door.toFixed(0)} m from the doorway`);
     const player = createPlayer(world, path[0]);
-    follow(world, player, [...path, spot(DOOR), spot([0, 9])], { ahead: 1 });
+    follow(world, player, path, { ahead: 1 });
+    const [right, front] = within(site, player);
+    assert.ok(Math.abs(right) < 4 && Math.abs(front) < 12, `they end up at ${right.toFixed(1)}, ${front.toFixed(1)}, outside its walls`);
     assert.ok(Math.abs(player.y - site.y) < 0.2, `they end up ${(player.y - site.y).toFixed(1)} m above its floor`);
   });
 

@@ -4,85 +4,139 @@
 import { box } from '../castles/parts.js';
 import { courses, cut, holesIn, panels, rect, ring, round, sweep } from '../castles/walls.js';
 
-const EDGE = 0.03; // the tops of broken walls reach this far over their faces, so that no light gets through between them
+const EDGE = 0.012; // the tops of broken walls reach this far over their faces, so that no light gets through between them
 
 /**
  * A straight wall `length` metres long. It looks to the front, reaches `thick` metres back, and is seen from both sides.
  *   tops      how high it still stands, from left to right: [[0, 5], [2, 3.5], ...] is 5 m high for two metres, and then
  *             3.5 m. A third value names the paint up there where no moss has grown
+ *   rake      [[u, y], [u, y]] if the right end of a gable is still whole: it slopes down from the first point to the second
  *   openings  windows and doors that go right through it, as in walls.js, but with `u` counted from its left end
  *   ends      whether its left and its right end can be seen
  *   from      where it starts, when it stands on something else
  *   behind    false if something hides the back of it
  */
-export function brokenWall(shape, { length, thick, tops, openings = [], ends = [true, true], from, behind = true }) {
+export function brokenWall(shape, { length, thick, tops, rake, openings = [], ends = [true, true], from, behind = true }) {
   const { stone, trim } = shape.paints;
   const base = from ?? -shape.deep;
   const side = { length, sharpA: ends[0], sharpB: ends[1] };
   const through = openings.map((o) => ({ ...o, u: o.u - length / 2, depth: thick, back: () => {} }));
   const holes = holesIn(side, through);
 
-  // Its courses, and what is left of them. Every top of the broken wall lies on a joint between two courses.
-  const highest = Math.max(...tops.map(([, y]) => y));
-  const edges = [...tops.map(([, y]) => y), ...holes.flatMap((h) => [h.v0, h.spring, h.v1])].map((y) => y - base);
-  const steps = courses(shape, highest, highest - base, 1, edges.filter((v) => v > 0));
+  // Heights that are almost the same are made the same. A course that thin would look like a crack.
+  const marks = holes.flatMap((h) => [h.v0, h.spring, h.v1]);
+  const level = (y) => {
+    const near = marks.find((mark) => Math.abs(mark - y) < 0.2);
+    if (near === undefined) marks.push(y);
+    return near ?? y;
+  };
+
+  // Its pieces from left to right, each with a level top. Under a slope they are steps, and `rise` metres higher at their left end.
+  const slope = [];
+  if (rake) {
+    const [[u0, y0], [u1, y1]] = rake;
+    const n = Math.round((y0 - y1) / 1.1);
+    for (let i = 0; i < n; i++) {
+      const y = level(y0 + ((y1 - y0) * (i + 1)) / n);
+      slope.push({ u0: u0 + ((u1 - u0) * i) / n, y, paint: trim, rise: y0 + ((y1 - y0) * i) / n - y });
+    }
+  }
+  const pieces = [...tops.map(([u0, y, paint = 'moss']) => ({ u0, y: level(y), paint: shape.paints[paint], rise: 0 })), ...slope];
+
+  // Its courses. Every piece ends at a joint between two of them: `row` counts the courses it still has.
+  const highest = Math.max(...pieces.map((p) => p.y));
+  const steps = courses(shape, highest, highest - base, 1, marks.map((y) => y - base).filter((v) => v > 0));
   const heights = [base, ...steps.map(({ v }) => base + v)];
-  const pieces = tops.map(([u0, y, paint = 'moss'], i) => ({ u0, u1: tops[i + 1]?.[0] ?? length, row: heights.findIndex((h) => Math.abs(h - y) < 1e-6), y, paint: shape.paints[paint] }));
+  for (const p of pieces) p.row = heights.findIndex((h) => Math.abs(h - p.y) < 1e-6);
+
+  // Where one piece stands higher than the next, some stones stick out and others have come away.
+  const breaks = pieces.slice(1).map((next, i) => steps.map(() => next.u0 + (next.rise ? 0 : 0.3 * (shape.random() - 0.5))));
+  const leftOf = (i, row) => (i ? breaks[i - 1][row] : 0);
+  const rightOf = (i, row) => (i + 1 < pieces.length ? breaks[i][row] : length);
+  pieces.forEach((p, i) => {
+    const beside = (other) => (other?.row > p.row ? p.row : p.row - 1); // the course that ends its top
+    p.left = leftOf(i, beside(pieces[i - 1]));
+    p.right = rightOf(i, beside(pieces[i + 1]));
+    // The top is uneven: [its height above the joint in front, and at the back] in a few places from left to right.
+    const n = Math.max(1, Math.round((p.right - p.left) / 1.5));
+    const most = p.rise ? 0 : p.paint === shape.paints.floor ? 0.035 : 0.13;
+    p.lifts = Array.from({ length: n + 1 }, () => [most * shape.random(), most * shape.random()]);
+  });
+  const lift = (u, line, back) => {
+    const p = pieces.find((q) => q.row === line && q.left - 1e-6 < u && u < q.right + 1e-6);
+    if (!p) return 0;
+    const at = ((u - p.left) / (p.right - p.left)) * (p.lifts.length - 1);
+    const k = Math.min(Math.max(0, Math.floor(at)), p.lifts.length - 2);
+    return p.lifts[k][back] + (p.lifts[k + 1][back] - p.lifts[k][back]) * (at - k);
+  };
   const gone = steps.map((_, row) => {
     const gaps = [];
-    for (const { u0, u1, row: top } of pieces) {
-      if (top > row) continue;
-      if (gaps.at(-1)?.u1 === u0) gaps.at(-1).u1 = u1;
-      else gaps.push({ u0, u1 });
-    }
+    pieces.forEach((p, i) => {
+      if (p.row > row) return;
+      if (gaps.length && gaps.at(-1).i === i - 1) Object.assign(gaps.at(-1), { i, u1: rightOf(i, row) });
+      else gaps.push({ i, u0: leftOf(i, row), u1: rightOf(i, row) });
+    });
     return gaps;
   });
 
   /** One of its two faces. `at(u, y, depth)` gives its points, from left to right as seen from its own side. */
-  const face = (at, holes, gone, light) => {
+  const face = (at, holes, gone, back, light) => {
     const missing = gone.map((gaps) => gaps.map(({ u0, u1 }) => ({ u0, u: u0, u1, arch: null })));
     const rows = steps.map(({ size, small }, i) => ({
       paint: stone, light, size, small, corners: true,
       holes: [...missing[i], ...holes.filter((h) => h.v0 < heights[i + 1] - 0.01 && h.v1 > heights[i] + 0.01)].sort((a, b) => a.u0 - b.u0),
     }));
-    const open = (u, i) => i === steps.length || missing[i].some((gap) => gap.u0 < u && u < gap.u1);
-    panels(shape, side, heights.map((y, i) => (u, dent) => at(u, y, i && !open(u, i) ? dent : 0)), rows);
+    const beside = (u, row) => row?.holes.some((h) => h.u0 < u && u < h.u1); // is there a gap right above or below a joint?
+    const dented = (u, i) => i > 0 && i < steps.length && !beside(u, rows[i]) && !beside(u, rows[i - 1]);
+    panels(shape, side, heights.map((y, i) => (u, dent) => at(u, y + lift(back ? length - u : u, i, back), dented(u, i) ? dent : 0)), rows);
     for (const hole of holes) cut(shape, at, hole, stone, light);
+    for (const { u0, rise, right, y } of pieces.filter((p) => p.rise)) { // what lies between the steps and the slope
+      const corners = [[u0, y], [right, y], [u0, y + rise]].map(([u, y]) => at(back ? length - u : u, y, 0));
+      shape.tri(...(back ? corners.reverse() : corners), shape.shade(stone, y, light));
+    }
   };
-  face((u, y, depth = 0) => [u, y, -depth], holes, gone, 1);
+  face((u, y, depth = 0) => [u, y, -depth], holes, gone, 0, 1);
   if (behind) {
     const mirrored = gone.map((gaps) => gaps.map(({ u0, u1 }) => ({ u0: length - u1, u1: length - u0 })).reverse());
-    face((u, y, depth = 0) => [length - u, y, depth - thick], holesIn(side, through.map((o) => ({ ...o, u: -o.u, depth: 0 }))), mirrored, 0.95);
+    face((u, y, depth = 0) => [length - u, y, depth - thick], holesIn(side, through.map((o) => ({ ...o, u: -o.u, depth: 0 }))), mirrored, 1, 0.95);
   }
 
-  // The rough stone where it is broken: its tops, the steps between them, and its ends.
-  const rough = (corners, bulge, paint, light) => { // four corners, and a point in the middle that stands out or lies further in
-    const [s, t] = [0.35 + 0.3 * shape.random(), 0.35 + 0.3 * shape.random()];
-    const between = (p, q, k) => p.map((v, c) => v + (q[c] - v) * k);
-    const middle = between(between(corners[0], corners[1], s), between(corners[3], corners[2], s), t).map((v, c) => v + bulge[c]);
-    corners.forEach((corner, i) => shape.tri(corner, corners[(i + 1) % 4], middle, shape.shade(paint, corner[1], light)));
+  // Its tops, and the stones that show where it is broken off.
+  const flat = (a, b, y, up, paint, light) => { // a level bit from a to b that looks up or down
+    const corners = [[a, y, EDGE], [b, y, EDGE], [b, y, -thick - EDGE], [a, y, -thick - EDGE]];
+    shape.quad(...(up ? corners : corners.reverse()), shape.shade(paint, y, light));
   };
-  const across = (u, low, high, right, flat) => {
-    for (let row = low; row < high; row++) {
-      const [y0, y1] = [heights[row], heights[row + 1]];
-      const corners = [[u, y0, 0], [u, y0, -thick], [u, y1, -thick], [u, y1, 0]];
-      const out = (right ? 1 : -1) * (0.17 * shape.random() - 0.05);
-      const paint = flat && row % 2 ? trim : stone;
-      rough(right ? corners : corners.map(([, y, z]) => [u, y, -thick - z]), [flat ? 0 : out, 0, 0], paint, 0.95);
-    }
+  const upright = (u, row, right, paint, [front, back] = [0, 0]) => { // the end of one course
+    const [y0, y1] = [heights[row], heights[row + 1]];
+    const corners = [[u, y0, 0], [u, y0, -thick], [u, y1 + back, -thick], [u, y1 + front, 0]];
+    shape.quad(...(right ? corners : [corners[1], corners[0], corners[3], corners[2]]), shape.shade(paint, y0, 0.95));
   };
-  pieces.forEach(({ u0, u1, row, paint }, i) => {
-    const y = heights[row];
-    const n = Math.max(1, Math.round((u1 - u0) / 1.7));
-    for (let k = 0; k < n; k++) {
-      const [a, b] = [k, k + 1].map((j) => u0 + ((u1 - u0) * j) / n);
-      rough([[a, y, EDGE], [b, y, EDGE], [b, y, -thick - EDGE], [a, y, -thick - EDGE]], [0, 0.03 + 0.07 * shape.random(), 0], paint, 1.05);
+  pieces.forEach((p, i) => {
+    if (!p.rise) {
+      p.lifts.slice(1).forEach(([b0, b1], k) => {
+        const [a, b] = [k, k + 1].map((j) => p.left + ((p.right - p.left) * j) / (p.lifts.length - 1));
+        const [a0, a1] = p.lifts[k];
+        const c = [[a, p.y + a0, EDGE], [b, p.y + b0, EDGE], [b, p.y + b1, -thick - EDGE], [a, p.y + a1, -thick - EDGE]];
+        const [first, second] = shape.random() < 0.5 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
+        for (const corners of [first, second]) shape.tri(...corners.map((j) => c[j]), shape.shade(p.paint, p.y, 1.05));
+      });
     }
     const next = pieces[i + 1];
-    if (next && next.row !== row) across(u1, Math.min(row, next.row), Math.max(row, next.row), next.row < row, false);
+    if (!next || next.rise) return; // a slope covers its own steps
+    const [tall, right] = next.row < p.row ? [p, true] : [next, false];
+    for (let row = Math.min(p.row, next.row); row < tall.row; row++) {
+      const u = breaks[i][row];
+      upright(u, row, right, stone, row === tall.row - 1 ? tall.lifts.at(right ? -1 : 0) : undefined);
+      if (row === Math.min(p.row, next.row)) continue;
+      const under = breaks[i][row - 1];
+      const sees = right ? under > u : under < u; // the top of the course below, or else the underside of this one
+      flat(Math.min(u, under), Math.max(u, under), heights[row], sees, stone, sees ? 1 : 0.75);
+    }
   });
-  if (ends[0]) across(0, 0, pieces[0].row, false, true);
-  if (ends[1]) across(length, 0, pieces.at(-1).row, true, true);
+  const [first, last] = [pieces[0], pieces.at(-1)];
+  if (ends[0]) for (let row = 0; row < first.row; row++) upright(0, row, false, row % 2 ? trim : stone, row === first.row - 1 ? first.lifts[0] : undefined);
+  if (ends[1]) for (let row = 0; row < last.row; row++) upright(length, row, true, row % 2 ? trim : stone, row === last.row - 1 ? last.lifts.at(-1) : undefined);
+  if (rake) coping(shape, rake, thick);
 
   // What people bump into: one box for every stretch between two steps or the two sides of an opening.
   const inner = holes.map((h) => ({ ...h, left: h.inner[0][0], right: h.inner[1][0] }));
@@ -97,6 +151,20 @@ export function brokenWall(shape, { length, thick, tops, openings = [], ends = [
     if (!hole && from !== undefined) shape.upon(from, 0, () => solid(y));
     if (!hole && from === undefined) solid(y);
   }
+}
+
+/** The cut stones that cover the slope of a gable, with larger ones at its top and its foot. They stand out a little on both sides. */
+function coping(shape, [[u0, y0], [u1, y1]], thick) {
+  const { trim } = shape.paints;
+  const line = (u) => y0 + ((y1 - y0) * (u - u0)) / (u1 - u0);
+  const n = Math.round((u1 - u0) / 1.2);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [i, i + 1].map((k) => u0 + ((u1 - u0) * k) / n);
+    const [high, wide] = [0.2 + 0.05 * shape.random(), 0.09 + 0.04 * shape.random()];
+    box(shape, [a, b], [-0.12, high], [-thick - wide, wide], trim, { at: (x, y, z) => [x, y + line(x), z], under: true });
+  }
+  box(shape, [u0 - 0.45, u0 + 0.5], [y0 - 1, y0 + 0.5], [-thick - 0.18, 0.18], trim, { under: true });
+  box(shape, [u1 - 0.45, u1 + 0.16], [y1 - 0.5, y1 + 0.42], [-thick - 0.16, 0.16], trim, { slope: 0.06, under: true });
 }
 
 const FOOT = 1.15; // metres across the square foot of a column, and across its capital

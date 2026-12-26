@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, LEVELS, outside, PEAK, PLACES } from '../layout.js';
+import { CLEARINGS, FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, LEVELS, outside, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -18,6 +18,7 @@ export function createWoods(valley) {
     // Open meadow between the ledge and the first castle, so the view starts right below your feet.
     wood *= 1 - smooth(1010, 1090, z) * smooth(210, 110, Math.abs(x - 40) + 45 * noise(x / 70, z / 70));
     for (const c of LEVELS) wood *= smooth(c.radius + 12, c.radius + 75, Math.hypot(x - c.x, z - c.z));
+    for (const [cx, cz, radius] of CLEARINGS) wood *= smooth(0.9 * radius, 1.3 * radius, Math.hypot(x - cx, z - cz));
     wood *= smooth(26, 60, Math.hypot(x - LEDGE.x, z - LEDGE.z));
     const peak = Math.hypot(x - PEAK.x, z - PEAK.z);
     wood *= lerp(smooth(0.35, 0.75, peak / PEAK.radius), 1, smooth(0.8, 1.1, peak / PEAK.radius));
