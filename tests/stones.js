@@ -81,9 +81,10 @@ export function footing(colliders, ground, x, z, from, climb) {
 /**
  * Spread out from some spots [x, z, y] over everywhere a person can get by walking, jumping and falling: under a flight of
  * stairs as well as on it. Returns a function that tells the greatest height reached at a spot, or -Infinity, and calls
- * `visit(x, z, y)` along the way. People move by `step` metres at a time.
+ * `visit(x, z, y)` along the way. People move by `step` metres at a time, and `move(from, to)` hears of every step they can
+ * take, with a name for each of the two places.
  */
-export function explore(site, colliders, starts, visit, step = 0.4) {
+export function explore(site, colliders, starts, visit, step = 0.4, move = () => {}) {
   const near = indexColliders(colliders);
   const half = Math.ceil((site.radius + 4) / step);
   const row = 2 * half + 1;
@@ -105,13 +106,32 @@ export function explore(site, colliders, starts, visit, step = 0.4) {
       if (k < 0 || l < 0 || k >= row || l >= row) continue;
       const [x, z] = [site.x + (k - half) * step, site.z + (l - half) * step];
       const y = footing(near(x, z), site.y, x, z, from, JUMP);
-      if (y !== null) reach(k, l, y);
+      if (y === null) continue;
+      reach(k, l, y);
+      move(`${i} ${j} ${from}`, `${k} ${l} ${y}`);
     }
   }
   return (x, z) => {
     const [i, j] = cell(x, z);
     return Math.max(...(reached.get(j * row + i) ?? [-Infinity]));
   };
+}
+
+/** Nobody gets stuck: from wherever people get to, there is a way back to the first of the spots they started from. */
+export function assertWayBack(site, { colliders }, starts) {
+  const comesFrom = new Map(); // for every place, the places that lead to it
+  explore(site, colliders, starts, () => {}, 0.4, (from, to) => {
+    if (!comesFrom.has(from)) comesFrom.set(from, []);
+    if (comesFrom.has(to)) comesFrom.get(to).push(from);
+    else comesFrom.set(to, [from]);
+  });
+  const first = comesFrom.keys().next().value;
+  const home = new Set([first]);
+  for (const place of home) for (const from of comesFrom.get(place)) home.add(from); // a Set can grow while it is read
+  const stuck = [...comesFrom.keys()].filter((place) => !home.has(place));
+  const half = Math.ceil((site.radius + 4) / 0.4);
+  const name = (place) => place.split(' ').map((v, i) => (i < 2 ? ((v - half) * 0.4).toFixed(1) : (v - site.y).toFixed(1))).join(', ');
+  assert.equal(stuck.length, 0, `people get stuck in ${stuck.length} of ${comesFrom.size} places, like ${stuck.slice(0, 5).map(name).join(' and ')} from the middle`);
 }
 
 /** A flat field with nothing on it but these solid things. */

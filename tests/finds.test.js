@@ -9,7 +9,7 @@ import { CAMERA, MOVE, TREE_KINDS } from '../src/config.js';
 import { CASTLES, inCastle, LEDGE } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
-import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNothingWalkedThrough, assertSound } from './stones.js';
+import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNothingWalkedThrough, assertOutOfFires, assertSound, assertWayBack, look } from './stones.js';
 import { distance, follow, sees } from './walks.js';
 
 let world;
@@ -187,6 +187,11 @@ describe('the bridge', () => {
       });
     });
 
+    it('trap nobody', () => {
+      const { bridge, site, starts } = alone();
+      assertWayBack(site, bridge, starts);
+    });
+
     it('show neither holes nor the inside of a wall to people on the bridge and under it', () => {
       const { bridge, site, starts } = alone();
       assertNoHolesFromWithin(site, bridge, starts, 4000);
@@ -195,6 +200,140 @@ describe('the bridge', () => {
     it('let nobody walk through anything they see', () => {
       const { bridge, site, starts } = alone();
       assertNothingWalkedThrough(site, bridge, starts);
+    });
+  });
+});
+
+describe('the ruined hall', () => {
+  const high = CASTLES.find((c) => c.id === 'high');
+  const DOOR = [0, 13.6]; // the middle of its doorway
+  const SILL = 4.4; // how high the great window in its back wall begins
+
+  it('has a path of its own, which leaves the one between the castles and leads in through its doorway', () => {
+    const { site } = find('ruins');
+    const spot = spotsIn(site);
+    const path = trail('to the ruins');
+    const fork = Math.min(...trail('lake castle to high castle').map((p) => distance(p, path[0])));
+    assert.ok(fork < 4, `it begins ${fork.toFixed(0)} m from the other path`);
+    const player = createPlayer(world, path[0]);
+    follow(world, player, [...path, spot(DOOR), spot([0, 9])], { ahead: 1 });
+    assert.ok(Math.abs(player.y - site.y) < 0.2, `they end up ${(player.y - site.y).toFixed(1)} m above its floor`);
+  });
+
+  it('can be seen along the quiet stretch of the path between the castles', () => {
+    const { site } = find('ruins');
+    const { x, z } = spotsIn(site)([0, -13.6]);
+    const seen = inSight(trail('lake castle to high castle'), site, [45, 220], [x, site.y + 13.5, z]);
+    assert.ok(seen > 0.7, `it is in sight for ${(seen * 100).toFixed(0)}% of the way past it`);
+  });
+
+  it('frames the far castle in its great window for whoever comes in', () => {
+    const { site, positions, normals } = find('ruins');
+    const { x, z } = spotsIn(site)(DOOR);
+    const eye = [x, site.y + CAMERA.eye, z];
+    /** Metres to the first stone, looking this many degrees to the right of the far castle and up. */
+    const free = (right, up) => {
+      const [turn, tilt] = [Math.atan2(high.z - z, high.x - x) + (right * Math.PI) / 180, (up * Math.PI) / 180];
+      const { front, back } = look(positions, normals, eye, [Math.cos(turn) * Math.cos(tilt), Math.sin(tilt), Math.sin(turn) * Math.cos(tilt)]);
+      return Math.min(front, back);
+    };
+    const away = distance({ x, z }, high);
+    const degrees = (height, aside = 0) => (Math.atan2(height, Math.hypot(away, aside)) * 180) / Math.PI;
+    const [foot, top, side] = [degrees(high.y + 2 - eye[1]), degrees(high.y + high.height - eye[1]), degrees(high.radius * 0.86)];
+    for (const [right, up] of [[0, foot], [-side, foot], [side, foot], [0, top], [-side * 0.8, foot + 3], [side * 0.8, foot + 3]]) {
+      assert.ok(free(right, up) > 60, `a stone hides the castle ${right.toFixed(1)} degrees to the right and ${up.toFixed(1)} up`);
+    }
+    for (const [right, up] of [[0, 3], [-7.5, 9], [7.5, 9], [0, top + 7]]) assert.ok(free(right, up) < 40, `there is no window frame ${right} degrees to the right and ${up.toFixed(1)} up`);
+    for (const up of [0.05, 0.4, 0.9]) assert.ok(sees(world, eye, [high.x, high.y + high.height * up, high.z]), `land or trees hide the castle at ${up} of its height`);
+  });
+
+  it('can be climbed without a jump, over its broken wall to the sill of the great window', () => {
+    const { site, positions, normals } = find('ruins');
+    const spot = spotsIn(site);
+    const { x, z } = spot(DOOR);
+    const player = createPlayer(world, { x, z });
+    follow(world, player, [[4, 2], [5.6, 1.2], [5.6, -4], [5.6, -8], [5.6, -12.5], [3, -12.6], [0.2, -13.2]].map(spot), { dt: 1 / 60, ahead: 0.35 });
+    assert.ok(Math.abs(player.y - site.y - SILL) < 0.05, `they get ${(player.y - site.y).toFixed(1)} m up`);
+    const eye = [player.x, player.y + CAMERA.eye, player.z];
+    const castle = [high.x, high.y + high.height * 0.1, high.z];
+    const far = Math.hypot(...castle.map((v, i) => v - eye[i]));
+    const { front, back } = look(positions, normals, eye, castle.map((v, i) => (v - eye[i]) / far));
+    assert.ok(Math.min(front, back) > 60 && sees(world, eye, castle), 'they do not see the far castle from there');
+  });
+
+  it('can be visited from the menu', () => assertCanBeVisited(find('ruins').site, 12));
+
+  it('stands on level ground, kept free of trees, rocks and animals', () => {
+    const { site } = find('ruins');
+    const { trees, rocks } = world;
+    const spot = spotsIn(site);
+    for (let right = -8; right <= 8; right += 1) {
+      for (let front = -16; front <= 16; front += 1) {
+        const { x, z } = spot([right, front]);
+        assert.ok(Math.abs(world.heightAt(x, z) - site.y) < 0.05, `the ground is ${(world.heightAt(x, z) - site.y).toFixed(2)} m off at ${right}, ${front}`);
+        for (const [kind, habits] of Object.entries(HABITS)) assert.ok(!isOpen(world, habits, x, z), `a ${kind} can stand in it`);
+      }
+    }
+    const reaches = (x, z, r) => {
+      const [right, front] = within(site, { x, z });
+      return Math.abs(right) < 7 + r && Math.abs(front) < 15 + r;
+    };
+    let own = 0; // the one that has grown up inside
+    for (let i = 0; i < trees.count; i++) if (reaches(trees.x[i], trees.z[i], 8)) own++;
+    assert.equal(own, 1, `${own} trees stand in it or right beside it`);
+    for (let i = 0; i < rocks.count; i++) assert.ok(!reaches(rocks.x[i], rocks.z[i], rocks.size[i]), `a rock lies at ${rocks.x[i]}, ${rocks.z[i]}`);
+  });
+
+  it('has a small fire burning on its floor, out of the way of people who come in', () => {
+    const { site, fires } = find('ruins');
+    assert.equal(fires.length, 1);
+    const [right, front] = within(site, fires[0]);
+    assert.ok(Math.abs(right) < 4 && Math.abs(front) < 12, `it burns at ${right.toFixed(1)}, ${front.toFixed(1)}`);
+    assert.ok(Math.abs(right) > 1.2, 'it burns in the middle of the way');
+    assert.ok(fires[0].y - site.y < 0.5, 'it burns in the air');
+  });
+
+  describe('its stones', () => {
+    /** The hall alone on a flat field, with everything within 19 m of its middle in question. */
+    const alone = () => {
+      const ruins = find('ruins');
+      const site = { ...ruins.site, radius: 19 / 0.85 };
+      const [x, z] = inCastle(site, 0, 18);
+      return { ruins, site, starts: [[x, z, site.y]] };
+    };
+
+    it('are made of sound triangles, and not too many', () => {
+      const ruins = find('ruins');
+      assertSound(ruins, 6500);
+      assert.ok(ruins.colliders.length < 190, `${ruins.colliders.length} colliders`);
+    });
+
+    it('show neither holes nor the inside of a wall from outside', () => {
+      const ruins = find('ruins');
+      assertNoHolesFromOutside(ruins, (across, along, up) => {
+        const [x, z] = inCastle(ruins.site, (across * 2 - 1) * 6.4, (along * 2 - 1) * 14.4);
+        return [x, ruins.site.y + 0.3 + up * 11, z];
+      }, 4000);
+    });
+
+    it('show neither holes nor the inside of a wall to people in the hall and on its walls', () => {
+      const { ruins, site, starts } = alone();
+      assertNoHolesFromWithin(site, ruins, starts, 6000);
+    });
+
+    it('let nobody walk through anything they see', () => {
+      const { ruins, site, starts } = alone();
+      assertNothingWalkedThrough(site, ruins, starts);
+    });
+
+    it('trap nobody', () => {
+      const { ruins, site, starts } = alone();
+      assertWayBack(site, ruins, starts);
+    });
+
+    it('keep people out of the fire', () => {
+      const { ruins, site, starts } = alone();
+      assertOutOfFires(site, ruins, starts);
     });
   });
 });
