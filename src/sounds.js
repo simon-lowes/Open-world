@@ -56,7 +56,15 @@ export const SOUNDS = {
       s.tone({ at, long: 0.05, level: 0.07 * (1 - at), from: 0.8 * from });
     }
   },
-  // The player: a blow taken, falling, waking by a fire
+  // The player: a foot on the ground and in water, a blow taken, falling, waking by a fire
+  tread: (s) => {
+    s.noise({ kind: 'lowpass', rise: 0.008, long: 0.11, level: 0.9, from: 380, to: 160 });
+    s.noise({ at: 0.015, rise: 0.01, long: 0.08, level: 0.16, from: 1700, sharp: 0.7 });
+  },
+  splash: (s) => {
+    s.noise({ rise: 0.02, long: 0.28, level: 0.55, from: 900, over: 1500, to: 520, sharp: 0.8 });
+    for (let i = 0; i < 4; i++) s.tone({ at: 0.05 + 0.16 * s.random(), rise: 0.01, long: 0.06, level: 0.06, from: 420 + 380 * s.random(), to: 900 });
+  },
   hurt: (s) => {
     s.tone({ long: 0.24, level: 0.5, from: 112, to: 44 });
     s.noise({ kind: 'lowpass', long: 0.16, level: 0.9, from: 760, to: 200 });

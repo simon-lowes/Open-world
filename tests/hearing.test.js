@@ -1,0 +1,78 @@
+// Checks on what the player hears of the valley and of their own feet. The sounds themselves have their own checks.
+
+import assert from 'node:assert/strict';
+import { before, describe, it } from 'node:test';
+import { createFeet, soundPlaces } from '../src/hearing.js';
+import { FINDS, LEDGE, RIVER } from '../src/layout.js';
+import { createPlayer, stepPlayer } from '../src/player.js';
+import { createWorld } from '../src/world/index.js';
+
+describe('what the player hears', () => {
+  let world;
+  before(async () => {
+    world = await createWorld();
+  });
+
+  it('has every fire, the waterfall, and the wind wherever it is high', () => {
+    const places = soundPlaces(world);
+    const at = (name) => places.filter((p) => p.name === name);
+    const fires = [...world.castles, ...world.finds].flatMap((b) => b.fires).filter((f) => f.size > 0.4);
+    for (const fire of fires) assert.ok(at('fire').some((p) => Math.hypot(p.x - fire.x, p.y - fire.y, p.z - fire.z) < 0.1), `nothing at the fire at ${fire.x}, ${fire.z}`);
+    const falls = FINDS.find((f) => f.id === 'waterfall');
+    assert.ok(at('falls').some((p) => Math.hypot(p.x - falls.x, p.z - falls.z) < 8));
+    const near = (name, x, y, z) => at(name).some((p) => Math.hypot(p.x - x, p.y - y, p.z - z) < 0.6 * p.reach);
+    assert.ok(near('wind', LEDGE.x, LEDGE.y, LEDGE.z));
+    assert.ok(!near('wind', RIVER[RIVER.length - 1][0], 103, 760), 'and not down in the valley');
+    for (const p of places) assert.ok(Number.isFinite(p.x + p.y + p.z) && p.reach > 2, JSON.stringify(p));
+  });
+
+  /** Walks for some seconds and returns the steps that were heard. */
+  function walk(place, input, seconds = 4, dt = 1 / 60) {
+    const player = createPlayer(world, place);
+    Object.assign(player, { x: place.x, y: world.heightAt(place.x, place.z), z: place.z }); // even if it is a wet spot
+    const heard = [];
+    const feet = createFeet({ play: (name, how) => heard.push({ name, ...how }) }, world);
+    let way = 0;
+    for (let t = 0; t < seconds; t += dt) {
+      stepPlayer(player, { forward: 0, right: 0, ...input }, dt, world);
+      way += player.speed * dt;
+      feet.follow(player);
+    }
+    return { heard, way };
+  }
+  const meadow = { x: 120, z: 1120, yaw: 0 };
+
+  it('hears one step for each step', () => {
+    const { heard, way } = walk(meadow, { forward: 1 });
+    const length = way / heard.length;
+    assert.ok(length > 1.1 && length < 2.2, `a step of ${length.toFixed(2)} m at a run`);
+    assert.ok(heard.every((h) => h.name === 'tread'));
+  });
+
+  it('hears nothing while standing', () => {
+    assert.equal(walk(meadow, {}).heard.length, 0);
+  });
+
+  it('hears the feet land after a jump, and nothing in the air', () => {
+    const { heard } = walk(meadow, { jump: true }, 0.4);
+    assert.equal(heard.length, 0);
+    const player = createPlayer(world, meadow);
+    const steps = [];
+    const feet = createFeet({ play: (name, how) => steps.push({ name, ...how }) }, world);
+    for (let i = 0; i < 90; i++) {
+      stepPlayer(player, { forward: 0, right: 0, jump: i < 2 }, 1 / 60, world);
+      feet.follow(player);
+    }
+    assert.equal(steps.length, 1);
+  });
+
+  it('hears slow steps more softly than fast ones', () => {
+    const loud = (input) => Math.max(...walk(meadow, { forward: 1, ...input }).heard.map((h) => h.loud));
+    assert.ok(loud({ walk: true }) < 0.6 * loud({}) && loud({}) < loud({ sprint: true }));
+  });
+
+  it('splashes in water', () => {
+    const { heard } = walk({ x: 48, z: 766, yaw: -1 }, { forward: 1 }, 1.5); // in the river, beside the bridge
+    assert.ok(heard.some((h) => h.name === 'splash'), JSON.stringify(heard));
+  });
+});

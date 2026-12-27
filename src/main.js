@@ -6,15 +6,23 @@ import { buildAnimals } from './animals.js';
 import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
+import { createFeet, soundPlaces } from './hearing.js';
 import { buildLandMeshes } from './land.js';
 import { buildPlants } from './plants.js';
 import { createPlayer, stepPlayer } from './player.js';
 import { createQuality } from './quality.js';
 import { buildSky } from './sky.js';
+import { createSounds } from './sounds.js';
 import { useSunlight } from './sunlight.js';
 import { createUI } from './ui.js';
 import { buildWater } from './water.js';
 import { createWorld } from './world/index.js';
+
+let storage = null; // people can switch it off, and then even asking for it is an error
+try {
+  storage = localStorage;
+} catch {}
+const sounds = createSounds({ Context: window.AudioContext, storage });
 
 let controls;
 let goTo = () => {};
@@ -22,7 +30,9 @@ const ui = createUI({
   onPlay: () => controls?.play(),
   onGoTo: (id) => goTo(id),
   onSensitivity: (n) => controls?.setSensitivity(n),
+  onSound: (on) => (sounds.on = on),
 });
+ui.sound(sounds.on);
 
 /** Let the page draw before the next heavy stretch of work. */
 const breathe = () => new Promise((done) => {
@@ -76,11 +86,19 @@ async function start() {
   fit();
 
   const player = createPlayer(world, world.places[0]);
+  sounds.places = soundPlaces(world);
+  const feet = createFeet(sounds, world);
   const steady = matchMedia('(prefers-reduced-motion: reduce)');
   let showStats = false;
   controls = createControls(renderer.domElement, {
-    onPlay: () => ui.play(),
-    onPause: () => ui.pause(),
+    onPlay: () => {
+      sounds.start();
+      ui.play();
+    },
+    onPause: () => {
+      sounds.stop();
+      ui.pause();
+    },
     onKey: (code) => {
       if (code !== 'KeyF') return;
       showStats = !showStats;
@@ -124,7 +142,12 @@ async function start() {
     player.yaw = controls.look.yaw;
     player.pitch = controls.look.pitch;
     player.bob = steady.matches ? 0 : 1;
-    if (controls.playing) stepPlayer(player, controls.input, dt, world);
+    if (controls.playing) {
+      stepPlayer(player, controls.input, dt, world);
+      controls.spent();
+      feet.follow(player);
+      sounds.update(player);
+    }
     placeCamera();
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);

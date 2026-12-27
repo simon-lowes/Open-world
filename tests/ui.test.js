@@ -23,6 +23,7 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
     web.close();
   });
   beforeEach(async () => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(web.url);
     await page.addStyleTag({ content: '* { transition: none !important; animation: none !important; }' });
     await page.evaluate(async () => {
@@ -51,6 +52,13 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
       await ui('ready', { touch: false, saved: false });
       assert.ok(await button('Click to walk').isVisible());
       assert.ok(!(await button('Start again').isVisible()));
+    });
+
+    it('shows the way in even in a tiny window', async () => {
+      await page.setViewportSize({ width: 320, height: 180 });
+      await ui('ready', { touch: false, saved: true });
+      await button('Continue').click();
+      assert.deepEqual(await calls(), [['play']]);
     });
 
     it('goes on with a saved game with a click anywhere', async () => {
@@ -122,6 +130,15 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
       await ui('pause');
       assert.ok(await button('Continue').isVisible());
       assert.ok(!(await page.locator('.sure').isVisible()));
+    });
+
+    it('lets the player reach everything in a tiny window', async () => {
+      await page.setViewportSize({ width: 320, height: 180 });
+      for (const name of ['Continue', 'Near castle', 'Start again']) {
+        await button(name).click();
+        await ui('play');
+        await ui('pause');
+      }
     });
 
     it('fits on small and large screens', async () => {

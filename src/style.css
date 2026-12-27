@@ -107,6 +107,11 @@ h1 {
   .keys dt { text-align: right; }
 }
 
+/* In a tiny window, the way in matters more than the keys */
+@media (max-height: 22rem) {
+  .keys { display: none; }
+}
+
 /* Playing */
 
 .dot {
@@ -278,8 +283,9 @@ input::-moz-range-thumb { width: 0.9rem; height: 0.9rem; border: 0; border-radiu
 .sure button { font-size: 1.2rem; }
 
 @media (max-width: 48rem) {
-  .paused { flex-direction: column-reverse; justify-content: safe center; }
+  .paused { flex-direction: column; justify-content: safe center; }
   .menu, .quest { margin: 0; }
+  .quest { order: -1; }
 }
 
 /* Messages and numbers over the game */

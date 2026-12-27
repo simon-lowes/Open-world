@@ -106,6 +106,33 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.deepEqual(await player(), before);
   });
 
+  it('is silent before the first click and while it is paused', async () => {
+    const quiet = await browser.newPage({ viewport: { width: 320, height: 180 } });
+    await quiet.addInitScript(() => {
+      window.heard = [];
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor(...what) {
+          super(...what);
+          window.heard.push(this);
+        }
+      };
+    });
+    await quiet.goto(web.url);
+    await quiet.waitForFunction(() => window.game, null, { timeout: 60_000 });
+    await quiet.evaluate(() => (window.game.renderer.render = () => {}));
+    const state = () => quiet.evaluate(() => window.heard.map((ctx) => ctx.state));
+    assert.deepEqual(await state(), []);
+    await quiet.click('.ready button');
+    await quiet.waitForFunction(() => window.heard[0]?.state === 'running');
+    await quiet.keyboard.press('Escape');
+    await quiet.waitForFunction(() => window.heard[0].state === 'suspended');
+    await quiet.click('.continue');
+    await quiet.waitForFunction(() => window.heard[0].state === 'running');
+    assert.equal((await state()).length, 1);
+    await quiet.close();
+  });
+
   it('asks again for the mouse when the browser keeps it back for a moment after a pause', async () => {
     await page.click('.continue');
     await page.waitForFunction(() => document.pointerLockElement);
