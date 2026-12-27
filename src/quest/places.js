@@ -86,6 +86,14 @@ const ROADS = [
   { id: 'the far bank', site: 'bridge', from: [0, -34], through: [[8, -32], [14, -26]] },
 ];
 
+/** What a saved game can name, by its ids. */
+export const THINGS = {
+  stones: ['bridge', 'ruins', 'waterfall'].map((id) => ({ id })),
+  pebbles: PEBBLES,
+  homes: HOMES,
+  fires: [{ id: 'camp' }, ...WAYSIDE.fires],
+};
+
 const SEATS = [32, -4, -40, -76, -112, -148, -184, -220]; // turns around the lamp, clear of the hole that the stairs come up through
 const SEAT = 2.8; // metres from its middle
 const PERCH = [-22, 6.2]; // where the keeper sits in the end: in the corner of the platform that looks over the valley

@@ -462,10 +462,10 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     get lit() {
       return lit;
     },
-    /** What to draw: what has been taken, which fires burn, and where the sword, the keeper and the lamp's stones are. */
+    /** What to draw: what has been taken, which fires burn, and where the sword, the keeper and the lamp's stones are. And where the player has been. */
     get things() {
       return {
-        stones: state.stones, pebbles: state.pebbles, fires: state.fires, keeper,
+        stones: state.stones, pebbles: state.pebbles, fires: state.fires, places: state.places, keeper,
         sword: !hasSword() ? 'fire' : state.stage === 'lit' ? 'down' : 'hand',
         lamp: lit >= 0 ? 'lit' : kindled >= 0 ? 'kindled' : state.stage === 'set' ? 'set' : 'empty',
       };
@@ -522,7 +522,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       if (!hasSword()) return null;
       const { x, y, z, yaw, pitch } = player;
       const safe = cold < 0 && player.grounded && !hunted(player, 30);
-      return { version: 1, ...JSON.parse(JSON.stringify(state)), place: safe ? { x, y, z, yaw, pitch } : null };
+      return { ...JSON.parse(JSON.stringify(state)), place: safe ? { x, y, z, yaw, pitch } : null };
     },
   };
 }

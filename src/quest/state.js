@@ -11,6 +11,7 @@ const PLACES = ['camp', 'near', 'bridge', 'lake', 'ruins', 'waterfall', 'high', 
 const FAR = 5000; // metres: nothing of the world is further out than this
 
 export const fresh = () => ({
+  version: 1, // of this list
   stage: 'start',
   stones: [], pebbles: [], // taken, by their ids
   beaten: [], // the stone folk that lie down

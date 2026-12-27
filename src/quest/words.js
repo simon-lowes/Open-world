@@ -255,6 +255,12 @@ export const PROMPTS = {
   smoke: 'Smoke',
 };
 
+/** How far another saved game has come, by its summerstones, and when its lamp is lit. Shown as "Go to the other game (...)". */
+export const OTHER = {
+  stones: ['no summerstones yet', 'one summerstone', 'two summerstones', 'all three summerstones'],
+  lit: 'the light is burning',
+};
+
 /** How it is played, a little at a time. */
 export const HINTS = {
   smoke: 'Smoke, below the ledge.', // after a while on the ledge
