@@ -88,8 +88,8 @@ const after = { follows: true, floor: 15, moves: [{ ...LEAP, from: 3, far: 2.4, 
 export const FOLLOWS = { small: { ...KINDS.small, ...after }, man: { ...KINDS.man, ...after, stayed: 0 } };
 
 /** Following up the stairs: `behind` the player and `apart` from each other, `nearer` for every second the player stands still. */
-const STAIRS = { behind: 4.5, nearer: 0.9, nearest: 1.9, apart: 1.25, fastest: 7.5, still: 1.2, patient: 3, between: 2.2, lie: 2.5, eye: 45 * rad, off: 3.4 };
-const TOP = { near: 2.2, slow: 1.2 }; // up there they come this near, at this speed, and do nothing
+const STAIRS = { behind: 4.5, nearer: 0.9, nearest: 1.9, apart: 1.25, fastest: 7.5, still: 1.2, patient: 3, between: 2.2, lie: 2.5, eye: 55 * rad, below: 3, off: 2.7 };
+const TOP = { near: 2.2, apart: 0.6, slow: 1.2 }; // up there they come this near, at this speed, and do nothing
 
 /** Giving up: at so many times the distance at which they feel the player, `after` seconds; and after `shore` seconds without a way. */
 const LOST = { far: 1.5, after: 3, shore: 8, bank: 1.0, back: 3.4 };
@@ -498,7 +498,7 @@ function stepFoe(fight, f, player, dt) {
     }
     case 'climb': // up the stairs behind the player: always near, never past, and slowly nearer to one who stands still
       turn = k.turn;
-      if (fight.top) f.pace = clamp(1.5 * (f.behind - TOP.near - STAIRS.apart * f.rank), 0, TOP.slow);
+      if (fight.top) f.pace = clamp(1.5 * (f.behind - TOP.near - TOP.apart * f.rank), 0, TOP.slow);
       else climb(fight, f, player);
       break;
     case 'tumble':
@@ -589,7 +589,7 @@ const shore = (fight, f, ux, uz) => fight.wet(f.x + ux * (f.k.radius + LOST.bank
 
 function climb(fight, f, player) {
   const place = STAIRS.apart * f.rank;
-  const watched = level(f, player) && Math.abs(turnBetween(player.yaw, direction(player, f))) < STAIRS.eye;
+  const watched = Math.abs(f.y - player.y) < STAIRS.below && Math.abs(turnBetween(player.yaw, direction(player, f))) < STAIRS.eye;
   // Whoever is looked at stands as still as a stone, and backs away from someone who comes at it.
   if (watched) f.pace = -clamp(2.5 * (STAIRS.off + place - f.behind), 0, 4);
   else f.pace = clamp(player.speed + 1.5 * (f.behind - place - Math.max(STAIRS.nearest, STAIRS.behind - STAIRS.nearer * fight.still)), -1, STAIRS.fastest);

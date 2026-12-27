@@ -20,7 +20,7 @@ const WALKER = { radius: MOVE.radius, height: MOVE.height, wade: 0, swims: false
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** `laid` holds the ways laid beforehand: [{ start: { x, y, z }, points: [{ x, z }, ...] }, ...]. */
+/** `laid` holds the ways laid beforehand: [{ id, start: { x, y, z }, points: [{ x, z }, ...] }, ...]. */
 export function createRoads(world, laid = []) {
   const prints = [];
   let oldest = 0; // of the player's own, once there are as many as are kept
@@ -59,7 +59,9 @@ export function createRoads(world, laid = []) {
   }
 
   // Somebody walks the laid ways once, with the player's own legs, and leaves prints.
-  for (const { start, points } of laid) {
+  const ways = []; // which prints belong to which
+  for (const { id, start, points } of laid) {
+    const first = prints.length;
     const walker = Object.assign(createPlayer(world, start), start);
     let n = put(prints.length, walker, -1, MEET);
     for (const goal of points) {
@@ -70,7 +72,7 @@ export function createRoads(world, laid = []) {
         if (walker.grounded && flat(walker, prints[n]) + Math.abs(walker.y - prints[n].y) > STEP) n = put(prints.length, walker, n, 0.8);
       }
     }
-    put(prints.length, walker, n, MEET);
+    ways.push({ id, first, last: put(prints.length, walker, n, MEET) });
   }
   const fixed = prints.length;
 
@@ -84,6 +86,8 @@ export function createRoads(world, laid = []) {
 
   return {
     prints,
+    /** The ways laid beforehand: [{ id, first, last }], the numbers of their prints. */
+    laid: ways,
     /** How many of the prints were laid beforehand. */
     fixed,
     clear,
