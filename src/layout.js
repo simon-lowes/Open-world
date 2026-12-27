@@ -35,10 +35,13 @@ export function inCastle({ x, z, gate }, right, front) {
  * Things to find between the castles. Each has a middle and a front that faces along `gate`, like a castle, so that
  * inCastle() works here too. Rocks and animals keep out of the ground it takes up: `size` is half the width and half the
  * length of that. Trees stay `glade` metres away from it, so that people see it from afar. The menu puts people at `visit`.
+ * One that comes `later` is only in the menu once people have been there.
  * One that `carries` a path has no path on the ground below it. One with a `radius` stands on level ground, like a castle.
  * All may have `trees` and `rocks` put down by hand, as [right, front, size].
  */
 export const FINDS = [
+  // Where the keeper of the light sits by a small fire: beside the first way down, at the edge of the drop, with the whole valley behind.
+  { id: 'camp', label: 'The keeper’s fire', x: 48.5, z: 1215, y: 187, gate: [0.17, 0.985], size: [3.4, 3.4], glade: 7, visit: [2, 6], radius: 4.5, later: true },
   // Over the river on the way from the near castle to the lake. It points straight at the high castle.
   { id: 'bridge', label: 'The bridge', x: 34.25, z: 759, y: 102, gate: [-0.119, 0.993], size: [2.9, 27.5], glade: 16, visit: [22, 34], carries: true },
   // On a knoll beside the long way to the high castle. Its back wall looks straight at that castle.
@@ -52,6 +55,28 @@ export const FINDS = [
 
 /** Clearings in the woods, as [x, z, radius]. Across these, people on the path see the ruined hall, and the waterfall. */
 export const CLEARINGS = [[322, -204, 27], [237, -86, 18], [428, -487, 17]];
+
+/**
+ * Small things along the ways, that need no level ground.
+ * `fires` are rings of stones with a cold hearth, at x, z. People who have fallen wake beside them, looking along `look`.
+ * `cairns` are little piles of flat stones out in the open, as [x, z], each for a warm stone on top.
+ */
+export const WAYSIDE = {
+  fires: [
+    { id: 'bridge', x: 24, z: 806, look: [0.21, -0.98] },
+    { id: 'ruins', x: 324.2, z: -109.6, look: [-0.4, -0.92] },
+    { id: 'waterfall', x: 372, z: -406, look: [0.87, -0.5] },
+    { id: 'high', x: 229.2, z: -811.8, look: [-0.1, -0.995] },
+  ],
+  cairns: [[17.4, 688.6], [-99, 351], [269.8, -721.6], [-640, -420]],
+};
+
+/** Spots with short grass and no reeds, as [x, z, radius]: around hearths and piles, where somebody practises, and over a stone in the river. */
+export const OPEN = [
+  [48.5, 1215, 5], [52, 1205.5, 7], [37.6, 773, 7],
+  ...WAYSIDE.fires.map(({ x, z }) => [x, z, 3.5]),
+  ...WAYSIDE.cairns.map(([x, z]) => [x, z, 2.5]),
+];
 
 /** Everything that stands on level ground of its own. */
 export const LEVELS = [...CASTLES, ...FINDS.filter((f) => f.radius)];
@@ -145,6 +170,11 @@ export const TRAILS = [
     id: 'ledge to near castle',
     half: 1.7,
     points: [[4, 1437, 250], [40, 1453, 248.5], [92, 1446, 241], [138, 1410, 229], [146, 1352, 215], [108, 1300, 203], [62, 1246, 192], [52, 1180, 182], [88, 1122, 173], [134, 1078, 166.5], [150, 1034, 165], before('near', 33)],
+  },
+  {
+    id: 'to the camp',
+    half: 1.5,
+    points: [[58.5, 1234, 189.9], [55, 1226, 188.4], [51.5, 1220, 187], [49.2, 1216.5, 186.75], [48.6, 1213.2, 186.75]], // up to the fire, and round it
   },
   {
     id: 'near castle to lake castle',
@@ -276,6 +306,11 @@ export const FAMILIES = [
 /** The angle to turn to at (x, z) to look towards (tx, tz). */
 const facing = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
 
+function visit(find) {
+  const [x, z] = inCastle(find, ...find.visit);
+  return { id: find.id, label: find.label, x, z, yaw: facing(x, z, find.x, find.z), pitch: 0.03 };
+}
+
 /** Spots the "Go to" menu offers: where to stand and which way to look. */
 export const PLACES = [
   { id: 'ledge', label: 'The ledge', x: LEDGE.x, z: LEDGE.z, yaw: LEDGE.yaw, pitch: LEDGE.pitch },
@@ -285,8 +320,8 @@ export const PLACES = [
     return { id: c.id, label: c.label, x, z, yaw: facing(x, z, c.x, c.z), pitch: 0.16 };
   }),
   { id: 'peak', label: PEAK.label, x: PEAK.x, z: PEAK.z, yaw: facing(PEAK.x, PEAK.z, 0, 700), pitch: -0.1 },
-  ...FINDS.map((f) => {
-    const [x, z] = inCastle(f, ...f.visit);
-    return { id: f.id, label: f.label, x, z, yaw: facing(x, z, f.x, f.z), pitch: 0.03 };
-  }),
+  ...FINDS.filter((f) => !f.later).map(visit),
 ];
+
+/** Spots that join the menu once people have been there. */
+export const LATER = FINDS.filter((f) => f.later).map(visit);

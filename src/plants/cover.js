@@ -5,7 +5,7 @@
 // in the list goes to a new one in front. This file only fills lists of numbers; src/plants.js draws them.
 
 import { GROUND, lin, PALETTE } from '../config.js';
-import { HERDS } from '../layout.js';
+import { HERDS, OPEN } from '../layout.js';
 import { hash, lerp, noise, random, smooth } from '../world/noise.js';
 import { NUMBERS_PER_PLANT } from './standing.js';
 import { UNDERGROWTH } from './undergrowth.js';
@@ -32,13 +32,14 @@ function tint(plant, color, t) {
 
 const WARRENS = HERDS.filter((herd) => herd.kind === 'rabbit');
 
-/** How short rabbits keep the grass: 1 around their burrows, 0 where there are none. */
+/** How short rabbits and people keep the grass: 1 around burrows and on trodden spots, 0 where there are none. */
 export function cropped(x, z) {
   let most = 0;
   for (const w of WARRENS) {
     const far = Math.hypot(x - w.x, z - w.z);
     if (far < 13) most = Math.max(most, 1 - smooth(5, 10, far + 2.5 * noise(x / 5, z / 5)));
   }
+  for (const [ox, oz, radius] of OPEN) most = Math.max(most, 1 - smooth(radius - 1, radius + 1, Math.hypot(x - ox, z - oz)));
   return most;
 }
 
@@ -56,7 +57,7 @@ function choose(world, x, z, ground, rand, plant) {
         tint(plant, straw, 0.4);
         return rand() < 0.16 * patch;
       }
-      if (above < -0.45 || noise(x / 9, z / 9 + 40) < 0.05) return false;
+      if (above < -0.45 || noise(x / 9, z / 9 + 40) < 0.05 || cropped(x, z) > 0.5) return false;
       plant.kind = UNDERGROWTH.reeds;
       tint(plant, reedGreen, 0.8);
       return true;

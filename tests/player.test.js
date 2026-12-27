@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CAMERA, MOVE } from '../src/config.js';
-import { createPlayer, stepPlayer } from '../src/player.js';
+import { createBody, createPlayer, stepBody, stepPlayer, walkStraight } from '../src/player.js';
 
 const RATES = [30, 60, 144];
 const NORTH = 0;
@@ -442,5 +442,126 @@ describe('wandering through a cluttered valley', () => {
       still = moved < 0.2 / rate ? still + 1 / rate : 0;
       assert.ok(still < 6, `stuck ${at}`);
     }
+  });
+});
+
+describe('bodies of another size', () => {
+  const small = { radius: 0.25, height: 0.8 };
+  const wide = { radius: 1.2, height: 3 };
+  /** Let a body walk for a while. */
+  const walk = (world, body, input, seconds, rate, watch = () => {}) => {
+    for (let i = 0; i < Math.round(seconds * rate); i++) {
+      stepBody(body, keys(input), 1 / rate, world);
+      watch(body);
+    }
+    return body;
+  };
+  /** A wall to the north with a gap in it, `width` metres wide, and under a lintel at this height. */
+  const wallWithGap = (width, lintel = 9) => makeWorld(() => 0, {
+    colliders: [box(-5 - width / 2, -4, 5, 0.5, 9), box(5 + width / 2, -4, 5, 0.5, 9), box(0, -4, width / 2, 0.5, 9, { y0: lintel })],
+  });
+
+  each('a small one slips through a gap that stops the player', (rate) => {
+    const world = wallWithGap(0.6);
+    const input = { forward: 1 };
+    assert.ok(walk(world, createBody(world, { x: 0, z: 0, ...small }), input, 3, rate).z < -6, 'the small one is through');
+    assert.ok(play(world, createPlayer(world, { x: 0, z: 0 }), keys(input), 3, rate).z > -4, 'the player is not');
+  });
+
+  each('a wide one stays before a gap that lets the player pass', (rate) => {
+    const world = wallWithGap(1.6);
+    const input = { forward: 1 };
+    const big = walk(world, createBody(world, { x: 0, z: 0, ...wide }), input, 3, rate, (b) => {
+      for (const c of world.collidersNear()) if (c.y0 < 0) assert.ok(Math.hypot(Math.max(0, Math.abs(b.x - c.x) - c.hx), Math.max(0, Math.abs(b.z - c.z) - c.hz)) > wide.radius - 0.002, 'inside the wall');
+    });
+    assert.ok(big.z > -4, 'the wide one stays outside');
+    assert.ok(play(world, createPlayer(world, { x: 0, z: 0 }), keys(input), 3, rate).z < -6, 'the player is through');
+  });
+
+  each('a small one goes under a beam that is too low for the player', (rate) => {
+    const world = wallWithGap(3, 1.2);
+    assert.ok(walk(world, createBody(world, { x: 0, z: 0, ...small }), { forward: 1 }, 3, rate).z < -6);
+    assert.ok(play(world, createPlayer(world, { x: 0, z: 0 }), keys({ forward: 1 }), 3, rate).z > -4);
+  });
+
+  each('each walks at the pace it is given', (rate) => {
+    for (const pace of [0.8, 2.4, 6]) near(walk(flat, createBody(flat, { x: 0, z: 0, ...small }), { forward: 1, pace }, 2, rate).speed, pace, 0.01, 'speed');
+  });
+
+  each('one that wades no deeper than its toes stays out of the water', (rate) => {
+    const dry = { ...small, wade: 0.12 };
+    for (const yaw of [0, 0.4, 0.9]) {
+      const body = createBody(pond, { x: 0, z: 27, yaw, ...dry });
+      walk(pond, body, { forward: 1, pace: 4 }, 6, rate, (b) => assert.ok(-0.1 - b.y < 0.13, `stands ${-0.1 - b.y} m deep`));
+      assert.ok(Math.hypot(body.x, body.z) > 19, 'went in');
+      assert.equal(body.sunk, false);
+    }
+  });
+
+  each('one that lands in the water sinks, and is not carried ashore', (rate) => {
+    const body = Object.assign(createBody(pond, { x: 0, z: 30, ...small, wade: 0.12 }), { x: 3, z: 4, y: 2, grounded: false });
+    walk(pond, body, {}, 3, rate);
+    assert.equal(body.sunk, true);
+    assert.ok(Math.hypot(body.x - 3, body.z - 4) < 0.01 && body.y === pond.heightAt(3, 4), `at ${body.x}, ${body.y}, ${body.z}`);
+  });
+
+  it('keeps out of walls and stays on the ground for a wide one too, wherever it wanders', () => {
+    const luck = random(77);
+    const colliders = Array.from({ length: 60 }, () => (luck() < 0.5 ? cylinder((luck() - 0.5) * 60, (luck() - 0.5) * 60, 0.2 + luck(), 4) : box((luck() - 0.5) * 60, (luck() - 0.5) * 60, 0.2 + 2 * luck(), 0.2 + 2 * luck(), 4, { turn: 6 * luck() })));
+    const free = colliders.filter((c) => Math.hypot(c.x, c.z) > 5);
+    const world = makeWorld((x, z) => 1.5 * Math.sin(x / 9) * Math.cos(z / 7), { colliders: free, inside: (x, z) => Math.hypot(x, z) < 32 });
+    for (const size of [small, wide]) {
+      const body = createBody(world, { x: 0, z: 0, ...size });
+      for (let i = 0; i < 60 * 60; i++) {
+        if (i % 40 === 0) body.yaw += 3 * (luck() - 0.5);
+        stepBody(body, keys({ forward: 1, pace: 4 }), 1 / 60, world);
+        assert.ok(body.y >= world.heightAt(body.x, body.z) - 1e-9);
+        for (const c of free) {
+          const [dx, dz] = [body.x - c.x, body.z - c.z];
+          const gap = c.kind === 'cyl' ? Math.hypot(dx, dz) - c.r : Math.hypot(Math.max(0, Math.abs(dx * c.cos + dz * c.sin) - c.hx), Math.max(0, Math.abs(dz * c.cos - dx * c.sin) - c.hz));
+          assert.ok(gap > size.radius - 0.002, `inside something at ${body.x}, ${body.z}`);
+        }
+      }
+    }
+  });
+});
+
+describe('asking whether the way is free', () => {
+  const small = createBody(flat, { x: 0, z: 0, radius: 0.4, height: 1.1, wade: 0 });
+  const here = { x: 0, y: 0, z: 0 };
+  const north = (z) => ({ x: 0, z: -z });
+
+  it('says how high the feet are at the end', () => {
+    assert.equal(walkStraight(flat, small, here, { x: 3, z: -9 }), 0);
+    near(walkStraight(ramp(20), small, here, north(6)), 6 * Math.tan(Math.PI / 9), 1e-6, 'up a slope');
+    const step = makeWorld(() => 0, { colliders: [box(0, -5, 3, 2, 0.4), box(0, -6, 3, 1, 0.8)] });
+    assert.equal(walkStraight(step, small, here, north(6)), 0.8, 'up two steps');
+  });
+
+  it('stops at a wall, a step too high and land too steep', () => {
+    const wall = (y1, y0) => makeWorld(() => 0, { colliders: [box(0, -3, 3, 0.1, y1, { y0 })] });
+    assert.ok(Number.isNaN(walkStraight(wall(2), small, here, north(6))), 'a wall');
+    assert.ok(Number.isNaN(walkStraight(wall(0.6), small, here, north(6))), 'a step of 0.6 m');
+    assert.ok(Number.isNaN(walkStraight(wall(3, 0.8), small, here, north(6))), 'a beam at 0.8 m');
+    assert.equal(walkStraight(wall(3, 1.4), small, here, north(6)), 0, 'under a beam at 1.4 m');
+    assert.ok(Number.isNaN(walkStraight(ramp(45), small, here, north(6))), 'a bank of 45 degrees');
+    assert.ok(Number.isNaN(walkStraight(cliff, small, { x: 0, y: 0, z: 2 }, north(3))), 'a cliff');
+  });
+
+  it('knows how wide the body is', () => {
+    const gap = makeWorld(() => 0, { colliders: [box(-3, -4, 2.4, 0.3, 4), box(3, -4, 2.4, 0.3, 4)] }); // 1.2 m wide
+    assert.equal(walkStraight(gap, small, here, north(8)), 0);
+    assert.ok(Number.isNaN(walkStraight(gap, { ...small, radius: 1.1 }, here, north(8))));
+  });
+
+  it('does not lead into water, off a height or over the edge of the map', () => {
+    assert.ok(Number.isNaN(walkStraight(pond, small, { x: 0, y: 0, z: 26 }, { x: 0, z: -26 })), 'through the pond');
+    assert.equal(walkStraight(pond, small, { x: 0, y: 0, z: 26 }, { x: 8, z: 26 }), 0, 'along its bank');
+    const terrace = (y) => makeWorld((x, z) => (z < -3 ? -y : 0));
+    assert.equal(walkStraight(terrace(1.2), small, here, north(6)), -1.2, 'down a drop of 1.2 m');
+    assert.ok(Number.isNaN(walkStraight(terrace(1.8), small, here, north(6))), 'down a drop of 1.8 m');
+    assert.equal(walkStraight(terrace(1.8), small, here, north(6), 2), -1.8, 'when 2 m are allowed');
+    const edge = makeWorld(() => 0, { inside: (x, z) => z > -4 });
+    assert.ok(Number.isNaN(walkStraight(edge, small, here, north(6))), 'over the edge');
   });
 });

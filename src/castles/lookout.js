@@ -7,6 +7,7 @@
 import { torch } from './fires.js';
 import { lightUp } from './glow.js';
 import { arched, facing, tower } from './parts.js';
+import { seat } from './things.js';
 import { reach, round, wall } from './walls.js';
 
 const CORNER = 8.4; // from the middle to the corners of the tower
@@ -35,8 +36,12 @@ const width = (r) => 2 * r * Math.tan(Math.PI / 8); // of a side of the tower wh
 /** How far from the middle the wall is in this direction, if its faces lie `r` from the middle. */
 const wallAt = (turn, r) => r / cos(((((turn + 22.5) % 45) + 45) % 45) - 22.5);
 
-/** Draw it at the origin of the current part. People come in from its right, at height `foot`, and get out at height `top`. */
-export function lookout(shape, { foot, top, battle, flag }) {
+/**
+ * Draw it at the origin of the current part. People come in from its right, at height `foot`, and get out at height `top`.
+ * What stands in the `middle` of the platform is drawn elsewhere: here it is only solid, `r` metres around and `height` high.
+ * `log` is where there is one to sit on, looking at the middle: [turn, r].
+ */
+export function lookout(shape, { foot, top, battle, middle, log }) {
   const rise = (top - foot) / RISERS;
   const stair = (turn) => foot + (rise * (START - turn)) / TURN; // a slanting line through the inner corners of the steps
   const openings = [
@@ -44,7 +49,7 @@ export function lookout(shape, { foot, top, battle, flag }) {
     ...PEEPS.map((turn) => arched(facing(8, turn), 0, stair(turn) + 1.1, 1.9, 5, { trim: 0.5 })),
   ];
   tower(shape, round(8, CORNER), {
-    height: top, foot: 1.6, slope: foot, taper: 0, hollow: THICK, battle, flag, openings: openings.map((o) => ({ ...o, depth: THICK, back: open })),
+    height: top, foot: 1.6, slope: foot, taper: 0, hollow: THICK, battle, openings: openings.map((o) => ({ ...o, depth: THICK, back: open })),
   });
 
   const first = shape.positions.length / 9;
@@ -73,7 +78,8 @@ export function lookout(shape, { foot, top, battle, flag }) {
 
   roof(shape, top, 1);
   kerbs(shape, top);
-  solids(shape, { foot, top, rise, stair, battle, flag });
+  if (log) shape.place(at(...log, top), log[0] + 180, () => shape.upon(0, 0, () => seat(shape)));
+  solids(shape, { foot, top, rise, stair, battle, stands: middle });
 }
 
 /** The floor inside: a star of pale stones. It reaches under the wall, to meet the paving in front of the door. */
@@ -181,7 +187,7 @@ function kerbs(shape, y) {
 }
 
 /** What people stand on and bump into. */
-function solids(shape, { foot, top, rise, stair, battle, flag }) {
+function solids(shape, { foot, top, rise, stair, battle, stands }) {
   const [well, rail] = RAIL;
   const facingTo = (turn, draw) => shape.place([0, 0, 0], turn, draw);
   const middle = (OUTSIDE + INSIDE) / 2;
@@ -229,5 +235,5 @@ function solids(shape, { foot, top, rise, stair, battle, flag }) {
       facingTo(side * 45, () => shape.solidBox(0, OUTSIDE + battle.out - battle.thick / 2, width(OUTSIDE + battle.out), battle.thick, top + KERB));
     }
   });
-  if (flag) shape.upon(top, 0, () => shape.solidRound(0, 0, 0.36, top + flag[0]));
+  if (stands) shape.upon(top, 0, () => shape.solidRound(0, 0, stands.r, top + stands.height));
 }

@@ -3,6 +3,7 @@
 :root {
   --paper: #fbf6ea;
   --dark: 12 26 32; /* what lies behind the words: red green blue */
+  --warm: #f3ae55; /* the light of a summerstone */
   --serif: 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', 'Times New Roman', serif;
   --edge: max(clamp(1.25rem, 3.4vw, 4.5rem), env(safe-area-inset-left), env(safe-area-inset-right));
   font-size: clamp(100%, 0.5vw + 62.5%, 137.5%);
@@ -85,8 +86,10 @@ h1 {
   text-transform: uppercase;
 }
 .ready button { font-size: 1.2rem; }
+.ready .again { display: none; margin-top: 0.2rem; font-size: 0.95rem; opacity: 0.85; }
+.ready.saved .again { display: revert; }
 .ready p { font-size: 0.9rem; text-wrap: balance; opacity: 0.8; }
-.keys { display: flex; gap: clamp(1.2rem, 3vw, 2.4rem); margin-top: min(1.7rem, 3.5vh); font-size: 0.875rem; line-height: 1.45; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: min(0.7rem, 1.4vh) clamp(1.2rem, 3vw, 2.4rem); margin-top: min(1.7rem, 3.5vh); font-size: 0.875rem; line-height: 1.45; }
 .keys dd { opacity: 0.72; }
 
 [data-state='ready'] h1 { animation: appear 2s 0.5s backwards; }
@@ -104,6 +107,11 @@ h1 {
   .keys dt { text-align: right; }
 }
 
+/* In a tiny window, the way in matters more than the keys */
+@media (max-height: 22rem) {
+  .keys { display: none; }
+}
+
 /* Playing */
 
 .dot {
@@ -118,36 +126,136 @@ h1 {
   box-shadow: 0 0 2px rgb(var(--dark) / 0.6);
   opacity: 0.5;
 }
-.hint {
+.hint, .tip {
   position: absolute;
   inset: auto 0 0;
   padding: 4rem var(--edge) 1.6rem;
   background: linear-gradient(to top, rgb(var(--dark) / 0.6), rgb(var(--dark) / 0));
-  font-size: 0.95rem;
   text-align: center;
   text-wrap: balance;
-  opacity: 0;
 }
+.hint { font-size: 0.95rem; opacity: 0; }
+.tip { font-size: 1.1rem; }
+@media (max-width: 60rem) { .tip { padding-bottom: 3.6rem; } } /* above the warmth, not beside it */
 [data-state='playing'] .hint { animation: hint 8s; }
 @keyframes hint { 10%, 75% { opacity: 1; } }
 .when-dragging, canvas.drag ~ main .when-held { display: none; }
 canvas.drag ~ main .when-dragging { display: revert; }
 
+/* Playing: signs that come and go. Those with the class "seen" show. */
+
+.playing > * { z-index: 1; }
+.playing * { text-shadow: 0 0 0.12em rgb(var(--dark)), 0 0 0.25em rgb(var(--dark)), 0 0 0.25em rgb(var(--dark)), 0 0 0.8em rgb(var(--dark)), 0 0 1.6em rgb(var(--dark)); } /* they have to stand out from the lamp, too */
+.prompt, .title, .line, .tip, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .warn, .dark, .compass .name, .answers, .next {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+.playing .seen { opacity: 1; visibility: visible; }
+[data-state]:not([data-state='playing']) .playing * { visibility: hidden; }
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.4em;
+  border: 1px solid rgb(251 246 234 / 0.7);
+  border-radius: 0.3em;
+  font: 400 0.82em/1.5 system-ui, sans-serif;
+  text-align: center;
+}
+
+.compass {
+  --degree: calc(min(25rem, 42vw) / 150); /* it shows 75 degrees to each side */
+  position: absolute;
+  top: 1.1rem;
+  left: 50%;
+  width: calc(150 * var(--degree));
+  height: 1.8rem;
+  transform: translateX(-50%);
+  font-size: 0.95rem;
+}
+.strip { position: absolute; inset: 0; overflow: hidden; border-bottom: 1px solid; mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent); -webkit-mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent); }
+.points { position: absolute; left: 50%; transform: translateX(calc(var(--turn, 0) * var(--degree))); }
+.points span { position: absolute; width: 2rem; margin-left: -1rem; text-align: center; transform: translateX(calc(var(--at) * var(--degree))); }
+.points span:empty::after { content: ''; display: block; width: 1px; height: 0.4rem; margin: 1.4rem auto 0; background: currentColor; opacity: 0.7; }
+.mark {
+  position: absolute;
+  bottom: -0.34rem;
+  left: calc(50% - 0.3rem);
+  width: 0.6rem;
+  height: 0.6rem;
+  background: var(--warm);
+  box-shadow: 0 0 0.5rem rgb(var(--dark) / 0.7);
+  transform: translateX(calc(var(--at) * var(--degree))) rotate(45deg);
+}
+.mark.beyond { opacity: 0.6; }
+.compass .name { position: absolute; top: 2.3rem; left: -4rem; right: -4rem; font-size: 0.9rem; text-align: center; }
+
+/* From the middle down: what the key does, the name of a place, two lines that somebody says, and how to play. */
+.prompt { position: absolute; top: calc(50% + 2rem); inset-inline: 0; font-size: 1.1rem; text-align: center; }
+.title { position: absolute; inset: auto 0 28.5vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; transition-duration: 0.9s; }
+.title .name { font: 400 min(2.6rem, 5.6vh) / 1.2 var(--serif); }
+.title .under { font: 400 min(1.25rem, 3.2vh) / 1.4 var(--serif); }
+.line { position: absolute; inset: auto 0 14vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; }
+.task { position: absolute; top: 4.6rem; left: var(--edge); max-width: 19rem; }
+.task::before { content: ''; position: absolute; inset: -4rem -9rem -4rem calc(-1 * var(--edge)); z-index: -1; background: radial-gradient(farthest-side at 30% 50%, rgb(var(--dark) / 0.62), rgb(var(--dark) / 0.4) 50%, rgb(var(--dark) / 0)); }
+.over { font-size: 0.85rem; opacity: 0.8; }
+.what { font: 400 1.25rem/1.3 var(--serif); }
+.task ul, .quest ul { margin-top: 0.35rem; font-size: 0.95rem; list-style: none; }
+.task li, .quest li { position: relative; padding-left: 1.3rem; } /* a stone in front of each part, full when it is done */
+.task li::before, .quest li::before { content: ''; position: absolute; left: 0.15rem; top: 0.5em; width: 0.5rem; height: 0.5rem; border: 1px solid var(--warm); transform: rotate(45deg); }
+.task .done::before, .quest .done::before { background: var(--warm); }
+
+.talk {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 5rem var(--edge) min(5rem, 10vh);
+  background: linear-gradient(to top, rgb(var(--dark) / 0.85), rgb(var(--dark) / 0.68) 60%, rgb(var(--dark) / 0));
+}
+.panel { width: min(42rem, 100%); margin: 0 auto; }
+.who { font-size: 0.9rem; opacity: 0.8; }
+.words { font: 400 min(1.45rem, 3.6vh) / 1.4 var(--serif); text-wrap: pretty; }
+.answers { display: none; margin-top: 0.5rem; list-style: none; font-size: 1.05rem; line-height: 1.75; }
+.answers.seen { display: block; }
+.next { display: none; margin-top: 0.4rem; font-size: 1rem; }
+.next.seen { display: block; }
+.drag ~ main .talk.seen button { pointer-events: auto; }
+.talk button { text-align: left; }
+.playing:has(.talk.seen, .tip.seen) .hint { visibility: hidden; }
+
+.warmth { position: absolute; bottom: 1.4rem; left: var(--edge); font-size: 0.85rem; }
+.all { width: calc(var(--most, 100) * 0.09rem); height: 0.4rem; border-radius: 0.2rem; background: rgb(var(--dark) / 0.55); box-shadow: 0 0 0 1px rgb(251 246 234 / 0.35); overflow: hidden; }
+.left { height: 100%; background: var(--warm); transform: scaleX(var(--left, 1)); transform-origin: left; transition: transform 0.2s; }
+.pockets { position: absolute; bottom: 3.6rem; left: var(--edge); font-size: 0.95rem; }
+.carried { position: absolute; right: var(--edge); bottom: 1.6rem; display: flex; gap: 0.7rem; }
+.carried i { width: 0.75rem; height: 0.75rem; border: 1px solid var(--warm); transform: rotate(45deg); }
+.carried .full { background: var(--warm); box-shadow: 0 0 0.7rem var(--warm); }
+
+.cold, .blow, .warn, .dark { position: absolute; inset: 0; z-index: 0; }
+.dark { z-index: 2; background: #060b10; transition: none; }
+.playing .line { z-index: 3; }
+.cold { background: radial-gradient(ellipse at center, rgb(206 230 244 / 0) 40%, rgb(206 230 244 / 0.4) 66%, rgb(232 243 250 / 0.95) 100%); }
+
 /* Paused */
 
 .paused {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: safe center;
+  justify-content: space-between;
+  gap: 2rem;
   overflow-y: auto;
   padding: var(--edge) calc(1.7 * var(--edge));
-  background: linear-gradient(to right, rgb(var(--dark) / 0.86), rgb(var(--dark) / 0.68) 16rem, rgb(var(--dark) / 0.38) 34rem, rgb(var(--dark) / 0.18) 56rem, rgb(var(--dark) / 0.1));
+  background: linear-gradient(to right, rgb(var(--dark) / 0.86), rgb(var(--dark) / 0.68) 16rem, rgb(var(--dark) / 0.4) 34rem, rgb(var(--dark) / 0.32) 60%, rgb(var(--dark) / 0.6));
 }
+.menu, .quest { margin: auto 0; } /* in the middle, as long as there is room */
+.quest { position: relative; max-width: 22rem; }
+.quest::before { content: ''; position: absolute; inset: -5rem calc(-1.7 * var(--edge)) -5rem -5rem; z-index: -1; background: radial-gradient(closest-side, rgb(var(--dark) / 0.5), rgb(var(--dark) / 0)); }
 .continue { font: 400 3.4rem/1.2 var(--serif); }
-h2 { margin: 2rem 0 0.2rem; font: 400 0.875rem/1.5 system-ui, sans-serif; opacity: 0.72; }
+h2 { margin: min(2rem, 3vh) 0 0.2rem; font: 400 0.875rem/1.5 system-ui, sans-serif; opacity: 0.72; }
 .places { list-style: none; }
-.places button { font: 400 1.6rem/1.5 var(--serif); }
+.places button { font: 400 min(1.6rem, 3.2vh) / 1.5 var(--serif); }
+
+.sound, .menu .again, .other { display: block; margin-top: 0.7rem; font-size: 1.05rem; }
+.menu .again, .other { margin-top: 0.2rem; }
+[hidden] { display: none; }
 
 input {
   appearance: none;
@@ -160,6 +268,31 @@ input {
 input:focus-visible { outline: 0; background-size: 100% 3px; }
 input::-webkit-slider-thumb { appearance: none; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: currentColor; }
 input::-moz-range-thumb { width: 0.9rem; height: 0.9rem; border: 0; border-radius: 50%; background: currentColor; }
+
+/* A question on top of the title card or the pause menu */
+
+.sure { display: none; }
+.asking .sure {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: var(--edge);
+  background: rgb(var(--dark) / 0.6);
+  text-align: center;
+}
+.asking .ready, .asking .paused { visibility: hidden; }
+.sure p { max-width: 34rem; margin-bottom: 0.6rem; font: 400 1.7rem/1.4 var(--serif); text-wrap: balance; }
+.sure button { font-size: 1.2rem; }
+
+@media (max-width: 48rem) {
+  .paused { flex-direction: column; justify-content: safe center; }
+  .menu, .quest { margin: 0; }
+  .quest { order: -1; }
+}
 
 /* Messages and numbers over the game */
 
@@ -176,6 +309,6 @@ input::-moz-range-thumb { width: 0.9rem; height: 0.9rem; border: 0; border-radiu
 .stats { position: fixed; top: 0.8rem; left: 1rem; font-size: 0.8rem; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen, .bar div, .message { transition: none !important; }
+  .screen, .playing *, .bar div, .message { transition: none !important; }
   .ready > * { animation: none !important; }
 }

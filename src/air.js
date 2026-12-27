@@ -5,6 +5,8 @@
 //  - low mist lying in the valley
 //  - drifting cloud shadows
 //  - baked sunlight for anything far away, swapped for real-time shadows close to the player
+//  - the light of up to four warm things close to the player (src/things/lights.js)
+//  - the ring of light that rolls over the valley once, at the end of the adventure (src/dawn.js)
 //
 // How the baked sunlight works: the sun never moves, so for every spot in the valley we can work out once
 // the height below which that spot is in shadow (src/world/bake.js). A point is lit when it is above that
@@ -89,6 +91,13 @@ export const airUniforms = {
   uAirShape: { value: new THREE.Vector4(130, 1900, 0.0001, 26) },
   uNearShadow: { value: new THREE.Vector2(NEAR_SHADOW.full, NEAR_SHADOW.gone) },
   uCloudShade: { value: 0.55 },
+  // Warm things: how many of them shine, where each one is and how many metres it reaches, and its colour.
+  uLampCount: { value: 0 },
+  uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -1e4, 0, 1)) },
+  uLampColor: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+  // The ring of light: x and z of the lamp it comes from, how far it has come, how bright it is. And how dark it is beyond.
+  uDawn: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uGloom: { value: 0 },
   // Baked sunlight. Box is west edge, north edge, 1 / width, 1 / depth.
   uSunBox: { value: new THREE.Vector4(-1e6, -1e6, 1e-7, 1e-7) },
   uSunHeight: { value: blankTexture(new Float32Array([-1e4]), THREE.RedFormat, THREE.FloatType) },
@@ -106,6 +115,11 @@ uniform vec3 uAirHaze;
 uniform vec4 uAirShape;
 uniform vec2 uNearShadow;
 uniform float uCloudShade;
+uniform int uLampCount;
+uniform vec4 uLamps[ 4 ];
+uniform vec3 uLampColor[ 4 ];
+uniform vec4 uDawn;
+uniform float uGloom;
 uniform vec4 uSunBox;
 uniform highp sampler2D uSunHeight;
 uniform sampler2D uSunGround;
@@ -123,14 +137,42 @@ float airAlong( float startHeight, float rise, float dist, float scale ) {
   return exp( - startHeight / scale ) * mean * dist;
 }
 
+// How much light of a warm thing falls on a spot: none any more at six times its reach.
+float lampAt( int i, vec3 worldPos ) {
+  vec3 way = uLamps[ i ].xyz - worldPos;
+  return max( 0.0, 1.0 / ( 1.0 + dot( way, way ) / ( uLamps[ i ].w * uLamps[ i ].w ) ) - 0.027 );
+}
+vec3 lampGlow( vec3 worldPos ) {
+  vec3 sum = vec3( 0.0 );
+  for ( int i = 0; i < uLampCount; i ++ ) sum += uLampColor[ i ] * lampAt( i, worldPos );
+  return sum;
+}
+
+// The ring of light on something this many metres from the lamp. Its front is sharp, and the glow behind it fades.
+vec3 dawnGlow( vec3 color, float far ) {
+  float behind = uDawn.z - far;
+  float wide = 90.0 + 0.12 * uDawn.z;
+  float glow = uDawn.w * exp( behind > 0.0 ? - behind / wide : 8.0 * behind / wide );
+  return color * ( 1.0 + glow * vec3( 2.6, 1.5, 0.35 ) ) + glow * vec3( 0.09, 0.05, 0.01 );
+}
+
+// The gloom beyond the ring.
+vec3 inGloom( vec3 color, float far ) {
+  float ahead = smoothstep( 0.0, 0.04 * max( uDawn.z, 100.0 ), far - uDawn.z );
+  return color * mix( vec3( 1.0 ), vec3( 0.3, 0.38, 0.56 ), uGloom * ahead );
+}
+
 // Add haze and mist to a surface colour, in linear light.
 vec3 applyAir( vec3 color, vec3 worldPos ) {
+  float fromLamp = distance( worldPos.xz, uDawn.xy );
+  if ( uGloom > 0.0 ) color = dawnGlow( color, fromLamp );
   vec3 v = worldPos - cameraPosition;
   float dist = length( v );
   vec3 air = airColor( v / max( dist, 0.001 ) );
   vec3 clear = exp( - uAirHaze * airAlong( cameraPosition.y - uAirShape.x, v.y, dist, uAirShape.y ) );
   float mist = exp( - uAirShape.z * airAlong( cameraPosition.y - uAirShape.x, v.y, dist, uAirShape.w ) );
-  return mix( air, color * clear + air * ( 1.0 - clear ), clamp( mist, 0.0, 1.0 ) );
+  color = mix( air, color * clear + air * ( 1.0 - clear ), clamp( mist, 0.0, 1.0 ) );
+  return uGloom > 0.0 ? inGloom( color, fromLamp ) : color;
 }
 
 // 1 in open sunlight, lower under a drifting cloud.
@@ -247,6 +289,17 @@ function install() {
     lights.slice(end);
   chunk.lights_fragment_end += /* glsl */ `
 #ifdef USE_FOG
+  float warmth = uLampCount > 0 ? min( 0.4, 0.16 * lampGlow( vAirPos ).r ) : 0.0;
+  if ( warmth > 0.0 ) {
+    // Close to something warm, daylight itself looks warmer, and whatever faces it gets its light.
+    reflectedLight.directDiffuse *= mix( vec3( 1.0 ), vec3( 1.12, 0.8, 0.46 ), warmth );
+    reflectedLight.indirectDiffuse *= mix( vec3( 1.0 ), vec3( 1.3, 0.85, 0.45 ), warmth );
+    for ( int i = 0; i < uLampCount; i ++ ) {
+      vec3 way = normalize( uLamps[ i ].xyz - vAirPos + 0.0001 );
+      float faces = 0.1 + 0.9 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
+      reflectedLight.directDiffuse += uLampColor[ i ] * lampAt( i, vAirPos ) * faces * BRDF_Lambert( diffuseColor.rgb );
+    }
+  }
   #ifdef LAND
     // The valley throws light back at steep rock, so its shady side is not black. The side nearer to the sun gets more.
     // Far away the haze does this already, and mountains need their dark sides to look like mountains.

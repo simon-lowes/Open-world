@@ -164,6 +164,8 @@ export function createValley() {
         h = Math.max(h, c.y - 42 * smooth(0, 27, u) - 26 * smooth(16, 105, u) - 40 * smooth(105, 195, u));
       } else if (c.id === 'ruins') {
         h = Math.max(h, c.y - 14 * smooth(0, 46, u) - 45 * smooth(15, 160, u));
+      } else if (c.id === 'camp') { // hardly more than a doorstep: the slope is almost level there
+        if (r < c.radius + 34) h = Math.max(h, c.y - 60 * smooth(0, 34, u));
       } else {
         h = Math.max(h, c.y - 16 * smooth(0, 22, u) - 50 * smooth(8, 150, u));
       }

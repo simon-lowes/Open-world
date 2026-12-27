@@ -161,9 +161,9 @@ function rubble(shape) {
   }
 }
 
-/** A fire that somebody has left burning, with a log to sit on and a blanket. */
+/** A fire that somebody has left burning, with a log to sit on. */
 function campfire(shape) {
-  const { stone, wood, cut, char, cloth } = shape.paints;
+  const { stone, wood, cut, char } = shape.paints;
   for (let i = 0; i < 9; i++) {
     shape.place([0, 0, 0], i * 40 + 6 * shape.random(), () => {
       const [w, h] = [0.15 + 0.04 * shape.random(), 0.17 + 0.1 * shape.random()];
@@ -179,5 +179,4 @@ function campfire(shape) {
     pole(shape, [-0.95, 0.2, 0], [0.95, 0.22, 0], 0.21, 7, wood, cut);
     shape.solidBox(0, 0, 1.9, 0.42, 0.42);
   });
-  shape.place([-0.6, 0, -1.6], 15, () => pole(shape, [-0.42, 0.15, 0], [0.42, 0.15, 0], 0.16, 7, cloth, cloth));
 }

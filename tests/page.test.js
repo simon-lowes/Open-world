@@ -106,6 +106,33 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.deepEqual(await player(), before);
   });
 
+  it('is silent before the first click and while it is paused', async () => {
+    const quiet = await browser.newPage({ viewport: { width: 320, height: 180 } });
+    await quiet.addInitScript(() => {
+      window.heard = [];
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor(...what) {
+          super(...what);
+          window.heard.push(this);
+        }
+      };
+    });
+    await quiet.goto(web.url);
+    await quiet.waitForFunction(() => window.game, null, { timeout: 60_000 });
+    await quiet.evaluate(() => (window.game.renderer.render = () => {}));
+    const state = () => quiet.evaluate(() => window.heard.map((ctx) => ctx.state));
+    assert.deepEqual(await state(), []);
+    await quiet.click('.ready button');
+    await quiet.waitForFunction(() => window.heard[0]?.state === 'running');
+    await quiet.keyboard.press('Escape');
+    await quiet.waitForFunction(() => window.heard[0].state === 'suspended');
+    await quiet.click('.continue');
+    await quiet.waitForFunction(() => window.heard[0].state === 'running');
+    assert.equal((await state()).length, 1);
+    await quiet.close();
+  });
+
   it('asks again for the mouse when the browser keeps it back for a moment after a pause', async () => {
     await page.click('.continue');
     await page.waitForFunction(() => document.pointerLockElement);
@@ -148,6 +175,19 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(brightness > 60 && brightness < 110, `the wall is ${middle}`);
   });
 
+  it('shows the big stone one the same way, from the side where it is darkest', async () => {
+    const { middle } = await page.evaluate(() => {
+      const { player, controls, session, world } = window.game;
+      const { x, y, z } = session.adventure.folk.all.find((f) => f.group === 'waterfall' && f.k.size === 'big'); // asleep in the meadow
+      const [east, south] = [0.9, -0.44]; // away from the sun
+      Object.assign(player, { x: x + 4 * east, y: world.heightAt(x + 4 * east, z + 4 * south), z: z + 4 * south });
+      Object.assign(controls.look, { yaw: Math.atan2(east, south), pitch: Math.atan2(y + 0.9 - (player.y + 1.7), 4) });
+      return window.drawOnce();
+    });
+    const brightness = (middle[0] + middle[1] + middle[2]) / 3;
+    assert.ok(brightness > 60 && brightness < 110, `the stone is ${middle}`);
+  });
+
   /** What people see in the far castle: from one spot in it, `up` metres high, towards another. */
   function lookInFarCastle(from, up, to, pitch) {
     const site = CASTLES.find((c) => c.id === 'high');
@@ -179,6 +219,29 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(Math.max(...column) < 1.25 * Math.max(floor, wall), `between a floor of ${floor.toFixed(0)} and a wall of ${wall.toFixed(0)} something shines with ${Math.max(...column).toFixed(0)}`);
   });
 
+  it('can let light roll over a darkened valley: bright up to the ring, dark beyond it', async () => {
+    const top = [-44, -4.2];
+    const over = [40, 900]; // out over the valley
+    const plain = await lookInFarCastle(top, 43, over, -0.12);
+    /** As if the lamp had been burning for so many seconds (src/dawn.js). */
+    const burning = (seconds) => page.evaluate((lit) => Object.defineProperty(window.game.session.adventure, 'lit', { get: () => lit, configurable: true }), seconds);
+    const mean = (column, from, to) => {
+      const part = column.slice(Math.round(from * column.length), Math.round(to * column.length));
+      return part.reduce((a, b) => a + b, 0) / part.length;
+    };
+    await burning(1.6); // the light is drawn in, and has not broken out yet
+    const dark = await lookInFarCastle(top, 43, over, -0.12);
+    await burning(6.03); // the ring is 1100 m away
+    const lit = await lookInFarCastle(top, 43, over, -0.12);
+    await burning(-1);
+    const again = await lookInFarCastle(top, 43, over, -0.12);
+    // The column runs from the bottom of the picture up: the castle, the meadows from about 0.4, the far cliffs, the sky.
+    assert.ok(mean(dark.column, 0, 1) < 0.75 * mean(plain.column, 0, 1), 'the valley is dark');
+    assert.ok(mean(lit.column, 0.41, 0.48) > 1.1 * mean(plain.column, 0.41, 0.48), 'the ring has just been here');
+    assert.ok(mean(lit.column, 0.55, 0.65) < 1.02 * mean(dark.column, 0.55, 0.65), 'but not yet here');
+    assert.ok(Math.abs(mean(again.column, 0, 1) - mean(plain.column, 0, 1)) < 2, 'and nothing of it stays');
+  });
+
   it('draws again before the player can see a change of quality', async () => {
     const order = await page.evaluate(() => new Promise((done) => {
       const { quality, renderer } = window.game;
@@ -196,6 +259,92 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       }, 20);
     }));
     assert.equal(order.at(-1), 'picture', 'a change of size empties the picture, so a new one has to follow');
+  });
+
+  describe('the adventure', () => {
+    let visit;
+
+    /** Opens the page, or opens it again, and waits until one can play. */
+    async function open() {
+      await visit.goto(web.url);
+      await visit.waitForFunction(() => window.game, null, { timeout: 60_000 });
+      await visit.evaluate(() => (window.game.renderer.render = () => {}));
+    }
+    const sword = () => visit.evaluate(() => window.game.session.adventure.things.sword);
+    const words = () => visit.evaluate(() => document.querySelector('.playing .talk.seen .words')?.textContent);
+
+    before(async () => {
+      visit = await browser.newPage({ viewport: { width: 660, height: 400 } });
+      visit.setDefaultTimeout(10_000);
+      visit.on('pageerror', (e) => problems.push(e.stack));
+      await open();
+    });
+
+    it('begins with a talk beside the campfire, key by key', async () => {
+      assert.equal(await visit.textContent('.start'), 'Click to walk');
+      await visit.click('.start');
+      await visit.evaluate(async () => {
+        const { placesIn } = await import('/src/quest/places.js');
+        const { player, controls, world, session } = window.game;
+        const { keeper } = placesIn(world);
+        Object.assign(player, { x: keeper.x - 1.6, z: keeper.z + 1.4, y: world.heightAt(keeper.x - 1.6, keeper.z + 1.4) });
+        controls.look.yaw = Math.atan2(player.x - keeper.x, player.z - keeper.z) + 0.8;
+        session.adventure.jumped();
+      });
+      await visit.waitForSelector('.playing .prompt.seen');
+      await visit.keyboard.press('KeyE');
+      await visit.waitForSelector('.playing .talk.seen');
+      await visit.waitForTimeout(1500);
+      const [face, panel] = await visit.evaluate(() => { // where they are on the screen, from the top
+        const { x, y, z } = window.game.session.adventure.signs.talk.face;
+        const at = window.game.camera.position.clone().set(x, y, z).project(window.game.camera);
+        return [{ x: at.x, y: (innerHeight * (1 - at.y)) / 2, ahead: at.z < 1 }, document.querySelector('.playing .talk .panel').getBoundingClientRect().top];
+      });
+      assert.ok(face.ahead && Math.abs(face.x) < 0.5 && face.y > 0 && face.y < panel - 20, `the words begin at ${panel}, and the face is at ${JSON.stringify(face)}`);
+      const heard = new Set();
+      for (let i = 0; i < 60 && (await sword()) !== 'hand'; i++) {
+        heard.add(await words());
+        await visit.keyboard.press('KeyE');
+        await visit.waitForTimeout(150);
+      }
+      assert.equal(await sword(), 'hand');
+      assert.ok(heard.size >= 5, [...heard].join(' / '));
+      await visit.waitForSelector('.playing .task.seen');
+    });
+
+    it('is still there after the page has been closed', async () => {
+      await visit.keyboard.press('Escape');
+      await visit.waitForSelector('.paused .quest');
+      assert.match(await visit.textContent('.paused .quest'), /stone/i);
+      await open();
+      assert.equal(await visit.textContent('.start'), 'Continue');
+      assert.equal(await sword(), 'hand');
+      const { x, z } = await visit.evaluate(() => window.game.player);
+      assert.ok(Math.hypot(x - 48.5, z - 1215) < 12, `at ${x}, ${z}`);
+      await visit.click('.start');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      await visit.keyboard.press('Escape');
+      await visit.click('.places button:nth-child(1)');
+      assert.ok((await visit.evaluate(() => window.game.session.places.map((p) => p.id))).includes('camp'));
+    });
+
+    it('can be begun again after a question, and the game before is kept', async () => {
+      await open();
+      await visit.click('.ready .again');
+      await visit.click('.sure .no');
+      assert.equal(await sword(), 'hand');
+      await visit.click('.ready .again');
+      await visit.click('.sure .yes');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      assert.equal(await sword(), 'fire');
+      assert.ok((await visit.evaluate(() => window.game.player.z)) > 1400, 'on the ledge');
+      await visit.keyboard.press('Escape');
+      assert.match(await visit.textContent('.other'), /no summerstones yet/);
+      await visit.click('.other');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      assert.equal(await sword(), 'hand');
+      await visit.close();
+    });
   });
 
   // As a chat app shows it: in a frame from another site that may not hold the mouse, beside something to type in.

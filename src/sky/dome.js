@@ -57,6 +57,7 @@ void main() {
   c += vec3( 1.1, 0.85, 0.5 ) * pow( vec3( streaks( rd ) ), vec3( 1.6, 1.15, 1.0 ) );
   c += vec3( 3.0, 1.4, 0.3 ) * pow( toSun, 1200.0 );
   c = mix( c, vec3( 18.0, 14.0, 9.0 ), smoothstep( 0.99984, 0.99991, toSun ) );
+  if ( uGloom > 0.0 ) c = inGloom( c, 7000.0 + 5000.0 * rd.y ); // the sky lights up last, from the horizon up
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

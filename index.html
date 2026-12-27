@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Open World</title>
-<meta name="claude:search" content="Open World is a first-person game that runs in the web browser. You stand on a high ledge above a wide valley with streams, a river, a lake, woods and three castles, and you can walk anywhere in it. It needs a computer with a keyboard and a mouse.">
+<meta name="claude:search" content="Open World is a first-person adventure game that runs in the web browser. You stand on a high ledge above a wide valley with streams, a river, a lake, woods and three castles, and you can walk anywhere in it. An old keeper by a campfire gives you a sword and a quest that takes you across the valley, with simple fighting, warm stones to collect, and saved games. It needs a computer with a keyboard and a mouse.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
@@ -23,7 +23,8 @@
 
   <section class="screen ready">
     <h1>Open World</h1>
-    <button type="button">Click to walk</button>
+    <button type="button" class="start">Click to walk</button>
+    <button type="button" class="again">Start again</button>
     <p class="touch-only">Walking needs a computer with a keyboard.</p>
     <dl class="keys mouse-only">
       <div><dt>W A S D or arrows</dt><dd>Move</dd></div>
@@ -31,25 +32,65 @@
       <div><dt>Shift</dt><dd>Sprint</dd></div>
       <div><dt>Space</dt><dd>Jump</dd></div>
       <div><dt>C</dt><dd>Walk slowly</dd></div>
+      <div><dt>E</dt><dd>Talk, take, light</dd></div>
+      <div><dt>Left mouse</dt><dd>Strike</dd></div>
+      <div><dt>Right mouse</dt><dd>Guard</dd></div>
       <div><dt>Esc</dt><dd>Pause</dd></div>
     </dl>
   </section>
 
+  <!-- src/hud.js fills these in, and shows the ones that are needed. -->
   <section class="screen playing">
+    <div class="cold"></div>
+    <div class="blow"></div>
+    <div class="warn"></div>
+    <div class="dark"></div>
     <div class="dot"></div>
+    <div class="compass" aria-hidden="true">
+      <div class="strip"><div class="points"></div></div>
+      <p class="name"></p>
+    </div>
+    <p class="prompt"><kbd>E</kbd> <span></span></p>
+    <div class="title"><p class="name"></p><p class="under"></p></div>
+    <div class="line" role="status"><p class="who"></p><p class="words"></p></div>
+    <p class="tip" role="status"></p>
+    <div class="task"><p class="over"></p><p class="what"></p><ul></ul></div>
+    <div class="talk" aria-live="polite">
+      <div class="panel">
+        <p class="who"></p>
+        <p class="words"></p>
+        <ol class="answers"></ol>
+        <button type="button" class="next"><kbd>E</kbd> <span>Go on</span></button>
+      </div>
+    </div>
+    <p class="pockets"></p>
+    <div class="warmth"><p>Warmth</p><div class="all"><div class="left"></div></div></div>
+    <div class="carried" role="img" aria-label="Summerstones"><i></i><i></i><i></i></div>
     <p class="hint when-held mouse-only">W A S D to move, Shift to sprint, Space to jump, Esc to pause</p>
     <p class="hint when-dragging mouse-only">Drag to look around, W A S D to move, Shift to sprint, Esc to pause</p>
     <p class="hint touch-only">Drag to look around, tap to pause</p>
   </section>
 
   <section class="screen paused" aria-label="Paused">
-    <button type="button" class="continue">Continue</button>
-    <h2 id="go-to">Go to</h2>
-    <ul class="places" aria-labelledby="go-to"></ul>
-    <div class="mouse-only">
-      <h2><label for="sensitivity">Mouse sensitivity</label></h2>
-      <input type="range" id="sensitivity" min="0.2" max="3" step="0.1" value="1">
+    <div class="menu">
+      <button type="button" class="continue">Continue</button>
+      <h2 id="go-to">Go to</h2>
+      <ul class="places" aria-labelledby="go-to"></ul>
+      <div class="mouse-only">
+        <h2><label for="sensitivity">Mouse sensitivity</label></h2>
+        <input type="range" id="sensitivity" min="0.2" max="3" step="0.1" value="1">
+      </div>
+      <button type="button" class="sound" role="switch" aria-checked="true">Sound: on</button>
+      <button type="button" class="again">Start again</button>
+      <button type="button" class="other" hidden></button>
     </div>
+    <div class="quest"><p class="over"></p><p class="what"></p><ul></ul></div>
+  </section>
+
+  <section class="sure" role="alertdialog" aria-labelledby="sure">
+    <p id="sure">Start again from the ledge? This game is kept, and the pause menu leads back to it.</p>
+    <button type="button" class="yes">Start again</button>
+    <button type="button" class="no">Keep going</button>
   </section>
 
   <section class="screen failed" role="alert">
