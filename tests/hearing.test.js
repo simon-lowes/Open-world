@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { createFeet, soundPlaces } from '../src/hearing.js';
+import { createFeet, createFolkFeet, soundPlaces } from '../src/hearing.js';
 import { FINDS, LEDGE, RIVER } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
@@ -74,5 +74,55 @@ describe('what the player hears', () => {
   it('splashes in water', () => {
     const { heard } = walk({ x: 48, z: 766, yaw: -1 }, { forward: 1 }, 1.5); // in the river, beside the bridge
     assert.ok(heard.some((h) => h.name === 'splash'), JSON.stringify(heard));
+  });
+
+  it('has the fires that were lit on the way as well', () => {
+    const fire = { x: 100, y: 200, z: 300, size: 0.6 };
+    const more = soundPlaces(world, [fire]).filter((p) => !soundPlaces(world).some((q) => q.x === p.x && q.z === p.z));
+    assert.equal(more.length, 1);
+    assert.deepEqual([more[0].name, more[0].x, more[0].y, more[0].z], ['fire', 100, 200, 300]);
+  });
+});
+
+describe('the feet of the stone folk', () => {
+  /** One of them walks past for some seconds, this far from the player. */
+  function walkPast(size, speed, { far = 5, seconds = 6 } = {}) {
+    const heard = [];
+    const feet = createFolkFeet({ play: (name, how) => heard.push({ name, ...how }) });
+    const one = { id: 'one', k: { size }, x: -10, y: 0, z: far };
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      one.x += speed / 60;
+      feet.follow([one], { x: 0, y: 0, z: 0 });
+    }
+    return heard;
+  }
+
+  it('are heard at every step, where they are', () => {
+    const heard = walkPast('man', 3);
+    const length = 18 / heard.length;
+    assert.ok(length > 1 && length < 2, `a step of ${length.toFixed(2)} m`);
+    assert.ok(heard.every((h) => h.name === 'step' && Math.abs(h.x) < 11 && h.z === 5));
+  });
+
+  it('tell how big they are', () => {
+    const [small, man, big] = ['small', 'man', 'big'].map((size) => walkPast(size, 2.5));
+    assert.ok(small.length > man.length && man.length > big.length);
+    assert.ok(small[0].pitch > man[0].pitch && man[0].pitch > big[0].pitch);
+    assert.ok(small[0].loud < man[0].loud && man[0].loud < big[0].loud);
+  });
+
+  it('are not heard while they stand, nor far away', () => {
+    assert.equal(walkPast('man', 0).length, 0);
+    assert.equal(walkPast('man', 3, { far: 60 }).length, 0);
+  });
+
+  it('are quiet when somebody is put somewhere else', () => {
+    const heard = [];
+    const feet = createFolkFeet({ play: (name) => heard.push(name) });
+    const one = { id: 'one', k: { size: 'man' }, x: 3, y: 0, z: 0 };
+    feet.follow([one], { x: 0, y: 0, z: 0 });
+    one.x = 9;
+    feet.follow([one], { x: 0, y: 0, z: 0 });
+    assert.equal(heard.length, 0);
   });
 });

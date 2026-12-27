@@ -252,6 +252,85 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.equal(order.at(-1), 'picture', 'a change of size empties the picture, so a new one has to follow');
   });
 
+  describe('the adventure', () => {
+    let visit;
+
+    /** Opens the page, or opens it again, and waits until one can play. */
+    async function open() {
+      await visit.goto(web.url);
+      await visit.waitForFunction(() => window.game, null, { timeout: 60_000 });
+      await visit.evaluate(() => (window.game.renderer.render = () => {}));
+    }
+    const sword = () => visit.evaluate(() => window.game.session.adventure.things.sword);
+    const words = () => visit.evaluate(() => document.querySelector('.playing .talk.seen .words')?.textContent);
+
+    before(async () => {
+      visit = await browser.newPage({ viewport: { width: 660, height: 400 } });
+      visit.setDefaultTimeout(10_000);
+      visit.on('pageerror', (e) => problems.push(e.stack));
+      await open();
+    });
+
+    it('begins with a talk beside the campfire, key by key', async () => {
+      assert.equal(await visit.textContent('.start'), 'Click to walk');
+      await visit.click('.start');
+      await visit.evaluate(async () => {
+        const { placesIn } = await import('/src/quest/places.js');
+        const { player, controls, world, session } = window.game;
+        const { keeper } = placesIn(world);
+        Object.assign(player, { x: keeper.x - 1.6, z: keeper.z + 1.4, y: world.heightAt(keeper.x - 1.6, keeper.z + 1.4) });
+        controls.look.yaw = Math.atan2(player.x - keeper.x, player.z - keeper.z);
+        session.adventure.jumped();
+      });
+      await visit.waitForSelector('.playing .prompt.seen');
+      await visit.keyboard.press('KeyE');
+      await visit.waitForSelector('.playing .talk.seen');
+      const heard = new Set();
+      for (let i = 0; i < 60 && (await sword()) !== 'hand'; i++) {
+        heard.add(await words());
+        await visit.keyboard.press('KeyE');
+        await visit.waitForTimeout(150);
+      }
+      assert.equal(await sword(), 'hand');
+      assert.ok(heard.size >= 5, [...heard].join(' / '));
+      await visit.waitForSelector('.playing .task.seen');
+    });
+
+    it('is still there after the page has been closed', async () => {
+      await visit.keyboard.press('Escape');
+      await visit.waitForSelector('.paused .quest');
+      assert.match(await visit.textContent('.paused .quest'), /stone/i);
+      await open();
+      assert.equal(await visit.textContent('.start'), 'Continue');
+      assert.equal(await sword(), 'hand');
+      const { x, z } = await visit.evaluate(() => window.game.player);
+      assert.ok(Math.hypot(x - 48.5, z - 1215) < 12, `at ${x}, ${z}`);
+      await visit.click('.start');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      await visit.keyboard.press('Escape');
+      await visit.click('.places button:nth-child(1)');
+      assert.ok((await visit.evaluate(() => window.game.session.places.map((p) => p.id))).includes('camp'));
+    });
+
+    it('can be begun again after a question, and the game before is kept', async () => {
+      await open();
+      await visit.click('.ready .again');
+      await visit.click('.sure .no');
+      assert.equal(await sword(), 'hand');
+      await visit.click('.ready .again');
+      await visit.click('.sure .yes');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      assert.equal(await sword(), 'fire');
+      assert.ok((await visit.evaluate(() => window.game.player.z)) > 1400, 'on the ledge');
+      await visit.keyboard.press('Escape');
+      assert.match(await visit.textContent('.other'), /no summerstones yet/);
+      await visit.click('.other');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      assert.equal(await sword(), 'hand');
+      await visit.close();
+    });
+  });
+
   // As a chat app shows it: in a frame from another site that may not hold the mouse, beside something to type in.
   describe('beside a chat', () => {
     let chat;

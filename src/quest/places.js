@@ -4,6 +4,7 @@
 // Runs in Node.
 
 import { MOVE } from '../config.js';
+import { FLAME } from '../finds/camp.js';
 import { PILE } from '../finds/wayside.js';
 import { CASTLES, FINDS, inCastle, LATER, WAYSIDE } from '../layout.js';
 import { rockShapes } from '../plants/rocks.js';
@@ -76,6 +77,7 @@ const stair = (turn, r = 4.4) => [TOWER[0] + r * Math.sin((turn * Math.PI) / 180
 const winding = [];
 for (let turn = 74; turn >= -690; turn -= 8) winding.push(stair(turn));
 const ROADS = [
+  { id: 'round the keeper’s fire', site: 'camp', from: [2.4, 1.2], through: [[0.9, 2.5], [-1.2, 2.4], [-2.5, 1], [-2.6, -1.2], [-2, -3], [-0.2, -3.9], [1.7, -3.2], [2.6, -1.3], [2.4, 1.2]] },
   { id: 'the tower', site: 'high', from: [0, 20], up: COURT, through: [[0, 18], [-10, 12], [-30, 12], [-34.5, 9], [-36, 5], [-36.3, 0], [-31, -9], [-34, -11], [-39.6, -11], ...winding, ...[20, -30, -80, -130, -180, -225].map((turn) => stair(turn, 4.6))] },
   { id: 'round the great fire', site: 'high', from: [0, 18], up: COURT, through: [[5, 15], [6, 9], [3.6, 6.6], [-3.6, 6.6], [-6, 10], [-10, 12]] },
   { id: 'the hall', site: 'ruins', from: [0, 18], up: 0, through: [[0, 13.6], [0, 3], [0, -4], [0, -11]] },
@@ -93,6 +95,9 @@ export const THINGS = {
   homes: HOMES,
   fires: [{ id: 'camp' }, ...WAYSIDE.fires],
 };
+
+/** The fires that burn because the player has come past them: { id, x, y, z, size }. `lit` are the ids of all that burn. */
+export const wayFires = (places, lit) => places.fires.filter((f) => f.id !== 'camp' && lit.includes(f.id)).map(({ id, x, y, z }) => ({ id, x, y: y + FLAME.up, z, size: FLAME.size }));
 
 const SEATS = [32, -4, -40, -76, -112, -148, -184, -220]; // turns around the lamp, clear of the hole that the stairs come up through
 const SEAT = 2.8; // metres from its middle

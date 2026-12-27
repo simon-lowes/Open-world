@@ -1,18 +1,19 @@
 // Tells the player what happens in the adventure: with sounds, with signs on the screen, and with a jolt of the view.
 // adventure.js says what has happened, and this file says how one notices it. Runs in Node.
 
-const PITCH = { small: 1.45, man: 1, big: 0.62 }; // how the stone folk sound, by their size
+import { FOLK } from './hearing.js';
+
 const HINT = 5.5; // seconds a hint stays at least
 
 /**
- * `onSave()`, `onWake({ yaw, pitch })` when the player comes round somewhere else, `onTask(task)`, and `onKick(from)`: a
- * blow from this side, where 0 is ahead and the left counts up. Returns tell(events, player, adventure).
+ * `onSave()`, `onWake({ yaw, pitch })` when the player comes round somewhere else, and `onKick(from)`: a blow from this
+ * side, where 0 is ahead and the left counts up. Returns tell(events, player, adventure).
  */
-export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, onTask = () => {}, onKick = () => {} }) {
+export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, onKick = () => {} }) {
   const play = (name, more) => sounds.play(name, more);
   /** A sound of one of the stone folk, from where it is. */
   const stony = (name, more = {}) => ({ foe, x, z }, _, folk) => {
-    const pitch = (PITCH[folk.all.find((f) => f.id === foe)?.k.size] ?? 1) * (more.pitch ?? 1);
+    const pitch = (FOLK[folk.all.find((f) => f.id === foe)?.k.size]?.pitch ?? 1) * (more.pitch ?? 1);
     play(name, { x, z, ...more, pitch });
   };
 
@@ -69,7 +70,6 @@ export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, 
     task({ task }) {
       play('note');
       hud.task(task);
-      onTask(task);
     },
     save: () => onSave(),
   };

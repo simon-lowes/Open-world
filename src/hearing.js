@@ -1,11 +1,11 @@
-// What there is to hear in the valley apart from the adventure: fires, falling water, wind in high places, and the player's
-// own feet. How each of them sounds is in src/sounds.js.
+// What there is to hear in the valley apart from the adventure: fires, falling water, wind in high places, the player's own
+// feet, and those of the stone folk. How each of them sounds is in src/sounds.js.
 
 import { FINDS, inCastle, LEDGE, PEAK } from './layout.js';
 
-/** Every place with a sound that goes on: { name, x, y, z, reach }, for createSounds(). */
-export function soundPlaces(world) {
-  const fires = [...world.castles, ...world.finds].flatMap((b) => b.fires)
+/** Every place with a sound that goes on: { name, x, y, z, reach }, for createSounds(). `lit` are the fires that do not always burn: { x, y, z, size }. */
+export function soundPlaces(world, lit = []) {
+  const fires = [...[...world.castles, ...world.finds].flatMap((b) => b.fires), ...lit]
     .map(({ x, y, z, size }) => ({ name: 'fire', x, y, z, reach: 6 + 14 * size }));
   const falls = FINDS.filter((f) => f.drop).map((f) => {
     const [x, z] = inCastle(f, 0, 2); // where the water lands
@@ -36,6 +36,39 @@ export function createFeet(sounds, world) {
       stride = player.stride;
       falling = -player.vy;
       grounded = player.grounded;
+    },
+  };
+}
+
+/** How the stone folk sound, by their size: how high, how loud, and how many metres they make in a step while they walk. */
+export const FOLK = {
+  small: { pitch: 1.45, loud: 0.45, step: 0.95 },
+  man: { pitch: 1, loud: 0.7, step: 1.45 },
+  big: { pitch: 0.62, loud: 1.2, step: 2.3 },
+};
+const HEARD = 25; // metres
+const PUT = 1; // metres: whoever moves further in one frame has not walked
+
+/** The feet of the stone folk: call follow(folk, player) once in every frame. */
+export function createFolkFeet(sounds) {
+  const known = new Map(); // where each of them was, and how far it has come since its last step
+  return {
+    follow(folk, player) {
+      for (const { id, k, x, z } of folk) {
+        const was = known.get(id);
+        if (!was) {
+          known.set(id, { x, z, way: 0 });
+          continue;
+        }
+        const moved = Math.hypot(x - was.x, z - was.z);
+        if (moved > PUT) was.way = 0;
+        else was.way += moved;
+        Object.assign(was, { x, z });
+        const { pitch, loud, step } = FOLK[k.size];
+        if (was.way < step) continue;
+        was.way -= step;
+        if (Math.hypot(x - player.x, z - player.z) < HEARD) sounds.play('step', { x, z, pitch, loud });
+      }
     },
   };
 }

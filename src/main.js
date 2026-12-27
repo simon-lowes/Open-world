@@ -6,15 +6,22 @@ import { buildAnimals } from './animals.js';
 import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
-import { createFeet, soundPlaces } from './hearing.js';
+import { createFeet, createFolkFeet, soundPlaces } from './hearing.js';
+import { createHud } from './hud.js';
 import { buildLandMeshes } from './land.js';
 import { buildPlants } from './plants.js';
-import { createPlayer, stepPlayer } from './player.js';
+import { createPlayer } from './player.js';
 import { createQuality } from './quality.js';
+import { placesIn, THINGS, wayFires } from './quest/places.js';
+import { createSession } from './quest/session.js';
+import { readState } from './quest/state.js';
+import { createSaves } from './saves.js';
 import { buildSky } from './sky.js';
 import { createSounds } from './sounds.js';
 import { useSunlight } from './sunlight.js';
+import { createTell } from './tell.js';
 import { createUI } from './ui.js';
+import { createView } from './view.js';
 import { buildWater } from './water.js';
 import { createWorld } from './world/index.js';
 
@@ -23,16 +30,26 @@ try {
   storage = localStorage;
 } catch {}
 const sounds = createSounds({ Context: window.AudioContext, storage });
+// Looking for a saved game may take a while, so it begins before the world is built.
+const saves = createSaves({ storage, claude: window.claude, read: (state) => readState(state, THINGS), onFound: () => found() });
 
 let controls;
+let session;
+let found = () => {}; // a saved game has turned up later than the page could wait
 let goTo = () => {};
 const ui = createUI({
   onPlay: () => controls?.play(),
   onGoTo: (id) => goTo(id),
   onSensitivity: (n) => controls?.setSensitivity(n),
   onSound: (on) => (sounds.on = on),
+  onRestart: () => session?.restart(),
+  onOther: () => session?.change(),
 });
 ui.sound(sounds.on);
+const hud = createHud({
+  onAnswer: (n) => session?.adventure.answer(n),
+  onNext: () => session?.adventure.next(),
+});
 
 /** Let the page draw before the next heavy stretch of work. */
 const breathe = () => new Promise((done) => {
@@ -85,10 +102,15 @@ async function start() {
   addEventListener('resize', fit);
   fit();
 
+  ui.progress(0.92, 'Looking for your saved game');
+  await saves.ready;
+
   const player = createPlayer(world, world.places[0]);
-  sounds.places = soundPlaces(world);
+  const places = placesIn(world);
   const feet = createFeet(sounds, world);
+  const folkFeet = createFolkFeet(sounds);
   const steady = matchMedia('(prefers-reduced-motion: reduce)');
+  const view = createView(camera, { steady: () => steady.matches });
   let showStats = false;
   controls = createControls(renderer.domElement, {
     onPlay: () => {
@@ -97,6 +119,8 @@ async function start() {
     },
     onPause: () => {
       sounds.stop();
+      session.keep();
+      showMenu();
       ui.pause();
     },
     onKey: (code) => {
@@ -106,28 +130,33 @@ async function start() {
     },
   });
   const look = ({ yaw, pitch }) => Object.assign(controls.look, { yaw, pitch });
-  look(player);
-  goTo = (id) => {
-    const place = world.places.find((p) => p.id === id);
-    Object.assign(player, createPlayer(world, place));
-    look(place);
-  };
-  ui.places(world.places.map(({ id, label }) => ({ id, label })));
 
-  function placeCamera() {
-    const near = player.wading || player.clearance < 1.5 ? CAMERA.nearClose : CAMERA.near;
-    if (camera.near !== near) {
-      camera.near = near;
-      camera.updateProjectionMatrix();
-    }
-    camera.position.set(player.x, player.y + player.eye, player.z);
-    camera.rotation.set(player.pitch, player.yaw, 0);
-    camera.updateMatrixWorld();
+  let burning = '';
+  /** Fires that have been lit since are heard as well. */
+  function listen({ fires, lamp }) {
+    if (burning === (burning = `${fires} ${lamp}`)) return;
+    sounds.places = soundPlaces(world, [...wayFires(places, fires), ...(lamp === 'lit' ? [{ ...places.lamp, size: 1 }] : [])]);
   }
+  const tell = createTell({ sounds, hud, onSave: () => session.keep(), onWake: look, onKick: view.kick });
+  session = createSession({ world, places, saves, player, onLook: look, onBegin: () => hud.hush() });
+  goTo = (id) => {
+    session.goTo(session.places.find((p) => p.id === id));
+    hud.hush();
+  };
+  function showMenu() {
+    ui.places(session.places);
+    ui.other(session.other);
+    ui.task(session.adventure.signs.task);
+  }
+  const showTitle = () => ui.ready({ touch: controls.touch, saved: Boolean(saves.last) });
+  // Whoever closes the page finds the game where they left it.
+  addEventListener('pagehide', () => session.keep());
+  document.addEventListener('visibilitychange', () => document.hidden && session.keep());
 
   ui.progress(0.95, 'Opening your eyes');
   await breathe();
-  placeCamera();
+  showMenu();
+  view.place(0, player);
   renderer.compile(scene, camera);
 
   let last = performance.now();
@@ -142,13 +171,17 @@ async function start() {
     player.yaw = controls.look.yaw;
     player.pitch = controls.look.pitch;
     player.bob = steady.matches ? 0 : 1;
+    const { adventure } = session;
     if (controls.playing) {
-      stepPlayer(player, controls.input, dt, world);
+      tell(session.step(dt, controls.input), player, adventure);
       controls.spent();
+      listen(adventure.things);
       feet.follow(player);
+      folkFeet.follow(adventure.folk.all, player);
       sounds.update(player);
+      hud.update(dt, { yaw: player.yaw, ...adventure.signs });
     }
-    placeCamera();
+    view.place(controls.playing ? dt : 0, player, { others: adventure.folk.all, dark: adventure.signs.dark });
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
     renderer.render(scene, camera);
@@ -160,8 +193,12 @@ async function start() {
   }
   frame(last);
   renderer.setAnimationLoop(frame);
-  ui.ready({ touch: controls.touch });
-  window.game = { player, controls, world, renderer, camera, quality }; // for the browser tests
+  showTitle();
+  found = () => {
+    if (session.found()) showTitle();
+    else hud.say('Your saved game has arrived. The pause menu leads to it.');
+  };
+  window.game = { player, controls, world, renderer, scene, camera, quality, session, hud }; // for the browser tests
 }
 
 start().catch((error) => {

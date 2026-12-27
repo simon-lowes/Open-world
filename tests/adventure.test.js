@@ -134,6 +134,19 @@ describe('the keeper', () => {
     return game;
   };
 
+  it('sees the first stone come to the player, wherever they stand around the fire', () => {
+    for (const [right, front] of [[0, 1.5], [0.6, 1.7], [2, 0.3], [-1.7, -0.3], [-0.2, -3.3]]) {
+      const at = spot('camp', right, front);
+      const game = start({ at: { ...at, yaw: towards(at, places.keeper) } });
+      game.wait(0.5).use();
+      game.read();
+      assert.equal(game.adventure.things.sword, 'hand', `nobody talks at ${right}, ${front}`);
+      const first = game.adventure.folk.all.find((f) => f.id === 'camp-1');
+      game.wait(10, {}, () => apart(first, game.player) > 4.5);
+      assert.ok(apart(first, game.player) <= 4.5, `it is ${apart(first, game.player).toFixed(1)} m from ${right}, ${front} and does this: ${first.act}`);
+    }
+  });
+
   it('watches the first fight, and has more to say when the stone lies down', () => {
     const game = practised();
     assert.equal(game.of('crumble').length, 1);

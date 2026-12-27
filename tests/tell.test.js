@@ -13,7 +13,7 @@ function page() {
   const tell = createTell({
     sounds: { play: (sound, how = {}) => heard.push({ name: 'sound', sound, ...how }) },
     hud: { say: note('say'), title: note('title'), task: note('task'), pockets: note('pockets'), blow: note('blow'), hush: note('hush') },
-    onSave: note('save'), onWake: note('wake'), onTask: note('quest'), onKick: note('kick'),
+    onSave: note('save'), onWake: note('wake'), onKick: note('kick'),
   });
   return { heard, tell, of: (name) => heard.filter((h) => h.name === name) };
 }
@@ -87,11 +87,10 @@ describe('words', () => {
     assert.deepEqual(it.heard.map((h) => h.name).filter((n) => n !== 'sound'), ['hush', 'say']);
   });
 
-  it('of a new task go to the pause menu too', () => {
+  it('of a new task are shown as a task', () => {
     const task = { title: 'a', text: 'b', parts: [] };
     const { of } = told({ what: 'task', task });
     assert.equal(of('task')[0].what[0], task);
-    assert.equal(of('quest')[0].what[0], task);
   });
 });
 
