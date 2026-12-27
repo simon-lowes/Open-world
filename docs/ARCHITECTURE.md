@@ -33,7 +33,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/things/` | Shapes and movements of the keeper, the player's hand, the warm stones, the lamp, the smoke and what flies about in a fight. Files that import three.js need a browser | some |
 | `src/things.js`, `src/hand.js` | Draw them | yes |
 | `src/tell.js`, `src/hud.js`, `src/sounds.js`, `src/hearing.js` | How the player notices what happens: signs on the screen, and sounds | `hud.js`, `sounds.js` |
-| `src/view.js`, `src/dawn.js` | The camera in the player's eyes; the light at the end | no |
+| `src/view.js`, `src/attend.js`, `src/dawn.js` | The camera in the player's eyes; turning the view to whoever starts to talk; the light at the end | no |
 | `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
@@ -153,10 +153,11 @@ adventure.things                   // what there is to draw: stones, pebbles, fi
 
 - **Ids are for ever.** Saved games name stones, pebbles, fires and folk by their ids in `places.js`. Never change one, and never use one again.
 - The health of the player is called warmth. At zero the player wakes at the last fire they passed, and keeps every stone they had.
-- `tests/journeys.test.js` finishes the quest on foot in every order. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
+- `tests/journeys.test.js` finishes the quest in every order, on foot or with "Go to" from the menu, and checks that nobody who carries a stone walks for two minutes without meeting somebody. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
 - To make a fight easier or harder, change the numbers at the top of `fight.js`, then look at what `npm test` says about those three.
 - The stone folk are never among the colliders, like the animals, so nobody can be shut in by them.
-- Before every blow, both arms go up. That is the sign to guard, or to step aside.
+- Before every blow, both arms go up. That is the sign to guard, or to step aside. The big ones slow down a player who walks into them (`room` and `press` in `fight.js`), so that their arms stay in view.
+- What people say waits for its turn on the screen. A line that is only true at that moment is `urgent` and goes first, and tips about the keys have their own place below.
 
 ### Saving
 
@@ -168,7 +169,7 @@ All of one size are one instanced mesh of boulders. For each of them `src/folk/m
 
 ### Warm light
 
-Up to four warm things can light what is around them at one time. `src/things/lights.js` picks the four that matter most, and lets one fade out before another takes its place. `src/air.js` adds their light to everything.
+Up to four warm things can light what is around them at one time. `src/things/lights.js` picks the four that matter most, and lets one fade out before another takes its place. `src/air.js` adds their light to everything, and most of it to the side that faces them.
 
 ## Animals
 
