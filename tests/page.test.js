@@ -275,12 +275,19 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
         const { player, controls, world, session } = window.game;
         const { keeper } = placesIn(world);
         Object.assign(player, { x: keeper.x - 1.6, z: keeper.z + 1.4, y: world.heightAt(keeper.x - 1.6, keeper.z + 1.4) });
-        controls.look.yaw = Math.atan2(player.x - keeper.x, player.z - keeper.z);
+        controls.look.yaw = Math.atan2(player.x - keeper.x, player.z - keeper.z) + 0.8;
         session.adventure.jumped();
       });
       await visit.waitForSelector('.playing .prompt.seen');
       await visit.keyboard.press('KeyE');
       await visit.waitForSelector('.playing .talk.seen');
+      await visit.waitForTimeout(1500);
+      const [face, panel] = await visit.evaluate(() => { // where they are on the screen, from the top
+        const { x, y, z } = window.game.session.adventure.signs.talk.face;
+        const at = window.game.camera.position.clone().set(x, y, z).project(window.game.camera);
+        return [{ x: at.x, y: (innerHeight * (1 - at.y)) / 2, ahead: at.z < 1 }, document.querySelector('.playing .talk .panel').getBoundingClientRect().top];
+      });
+      assert.ok(face.ahead && Math.abs(face.x) < 0.5 && face.y > 0 && face.y < panel - 20, `the words begin at ${panel}, and the face is at ${JSON.stringify(face)}`);
       const heard = new Set();
       for (let i = 0; i < 60 && (await sword()) !== 'hand'; i++) {
         heard.add(await words());

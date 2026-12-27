@@ -24,6 +24,7 @@ const rad = Math.PI / 180;
 const REACH = { keeper: 3.4, stone: 2, lamp: 2.8, gate: 3 };
 const BUSY = 10; // metres: nobody talks while one of the stone folk is up this near
 const TALK = { far: 4.2, first: 0.6, box: 0.35, nudge: 8 }; // metres until it breaks off, and seconds before a key counts
+const FACE = 1.22; // metres from the ground to the eyes of the keeper, who sits
 const COLD = { dark: 0.8, moved: 2.5, up: 3.3, light: 4.4, tip: 6 }; // seconds after the player went cold
 const EASE = 0.8; // and those who did it strike this much less hard the next time
 const FLARE = 9; // metres from a cold hearth at which it flares up
@@ -91,6 +92,8 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
 
   const emit = (what, more) => events.push({ what, ...more });
   const say = (line, who = '') => emit('say', { line, who });
+  /** What Tallow calls out in the first fight. It makes sense only at once, so it does not wait for other lines. */
+  const call = (line) => emit('say', { line, who: SPEAKERS.tallow, urgent: true });
   const after = (seconds, act) => soon.push({ at: clock + seconds, act });
 
   /** Something that is said only once: in a visit, or in a whole game if it is one of those in state.js. */
@@ -118,9 +121,10 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
 
   // Talking
 
-  function open(at, says) {
+  /** Begins a talk at this spot. `face` is where to look, if there is anybody to look at. */
+  function open(at, says, face = null) {
     const from = held?.id === says.id ? held.at : 0;
-    talk = { ...says, spot: at, t: 0, shown: 0, asked: false };
+    talk = { ...says, spot: at, face, t: 0, shown: 0, asked: false };
     talk.run = createTalk({
       ...says, from,
       onAsk(id) {
@@ -198,9 +202,10 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   /** What the talk shows now, with a word for the button that goes on. */
   function showTalk() {
     if (!talk) return null;
-    const { name, text, answers } = talk.run.now;
-    if (talk.id !== 'meeting' || !atEnd()) return { name, text, answers };
-    return { name, text: talk.shown > TALK.nudge ? MEETING.nudge : text, answers, next: PROMPTS.sword };
+    const { face, run } = talk;
+    const { name, text, answers } = run.now;
+    if (talk.id !== 'meeting' || !atEnd()) return { name, text, answers, face };
+    return { name, text: talk.shown > TALK.nudge ? MEETING.nudge : text, answers, face, next: PROMPTS.sword };
   }
 
   // What the player can do here
@@ -208,7 +213,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   function look(player) {
     const at = keeperAt();
     if (at && near(player, at, REACH.keeper) && !folk.all.some((f) => awake(f) && near(f, player, BUSY, 6))) {
-      return { prompt: PROMPTS.talk, act: () => open(at, keeperSays(state)) };
+      return { prompt: PROMPTS.talk, act: () => open(at, keeperSays(state), { x: at.x, y: at.y + FACE, z: at.z }) };
     }
     const stone = places.stones.find((s) => !state.stones.includes(s.id) && inReach(player, s, REACH.stone));
     if (stone) return { prompt: PROMPTS.summerstone, act: () => (hasSword() ? take(stone) : say(TAKEN.bare)) };
@@ -341,13 +346,13 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     const practice = e.foe === first.id;
     switch (e.what) {
       case 'up':
-        if (practice) once('raised', () => say(MEETING.fight.raised, SPEAKERS.tallow));
+        if (practice) once('raised', () => call(MEETING.fight.raised));
         if (e.move === 'wave') hint('jump');
         break;
       case 'hurt':
         close();
         if (practice) {
-          once('hurt', () => say(MEETING.fight.hit, SPEAKERS.tallow));
+          once('hurt', () => call(MEETING.fight.hit));
           hint('guard');
         }
         break;
@@ -362,7 +367,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
         if (!state.beaten.includes(e.foe)) state.beaten.push(e.foe);
         if (practice && state.stage === 'practice') {
           state.stage = 'hear';
-          say(MEETING.done, SPEAKERS.tallow);
+          call(MEETING.done);
         }
         emit('save');
         break;

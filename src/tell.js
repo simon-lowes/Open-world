@@ -4,7 +4,6 @@
 import { bearing, turnBetween } from './angles.js';
 import { FOLK } from './hearing.js';
 
-const HINT = 5.5; // seconds a hint stays at least
 const SIDE = (42 * Math.PI) / 180; // further from the middle than this, the player does not see it
 
 /**
@@ -70,7 +69,7 @@ export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, 
     },
 
     // Words
-    say: ({ line, who, hint }) => hud.say(line, who, hint ? HINT : 0),
+    say: ({ line, who, hint, urgent }) => (hint ? hud.hint(line) : hud.say(line, who, { urgent })),
     title: ({ name, under }) => hud.title(name, under),
     pockets: ({ text }) => hud.pockets(text),
     task({ task }) {

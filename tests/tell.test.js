@@ -12,7 +12,7 @@ function page() {
   const note = (name) => (...what) => heard.push({ name, what });
   const tell = createTell({
     sounds: { play: (sound, how = {}) => heard.push({ name: 'sound', sound, ...how }) },
-    hud: { say: note('say'), title: note('title'), task: note('task'), pockets: note('pockets'), blow: note('blow'), warn: note('warn'), hush: note('hush') },
+    hud: { say: note('say'), hint: note('hint'), title: note('title'), task: note('task'), pockets: note('pockets'), blow: note('blow'), warn: note('warn'), hush: note('hush') },
     onSave: note('save'), onWake: note('wake'), onKick: note('kick'),
   });
   return { heard, tell, of: (name) => heard.filter((h) => h.name === name) };
@@ -75,10 +75,16 @@ describe('a blow', () => {
 });
 
 describe('words', () => {
-  it('are said by who says them, and a hint stays longer', () => {
-    const { of } = told({ what: 'say', line: 'It’s nothing personal.', who: 'Tallow' });
-    assert.deepEqual(of('say')[0].what.slice(0, 2), ['It’s nothing personal.', 'Tallow']);
-    assert.ok(told({ what: 'say', line: 'Click to strike.', who: '', hint: true }).of('say')[0].what[2] >= 5);
+  it('are said by who says them, and at once when they only make sense now', () => {
+    const say = (more) => told({ what: 'say', line: 'Arms up, see.', who: 'Tallow', ...more }).of('say')[0].what;
+    assert.deepEqual(say({}).slice(0, 2), ['Arms up, see.', 'Tallow']);
+    assert.ok(!say({})[2]?.urgent);
+    assert.ok(say({ urgent: true })[2].urgent);
+  });
+
+  it('about how to play have a place of their own', () => {
+    const { of } = told({ what: 'say', line: 'Click to strike.', who: '', hint: true });
+    assert.deepEqual([of('say').length, of('hint')[0].what], [0, ['Click to strike.']]);
   });
 
   it('are dropped when the player goes cold, and then only that is said', () => {

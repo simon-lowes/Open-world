@@ -150,7 +150,12 @@ describe('the keeper', () => {
   it('watches the first fight, and has more to say when the stone lies down', () => {
     const game = practised();
     assert.equal(game.of('crumble').length, 1);
-    for (const line of [MEETING.fight.raised, MEETING.done]) assert.equal(game.lines.filter((l) => l === line).length, 1, line);
+    for (const line of [MEETING.fight.raised, MEETING.done]) {
+      const said = game.of('say').filter((e) => e.line === line);
+      assert.equal(said.length, 1, line);
+      assert.ok(said[0].urgent, `it only makes sense at once: ${line}`);
+    }
+    assert.ok(!game.of('say').find((e) => e.line === MEETING.sword).urgent);
     assert.equal(game.adventure.signs.task.text, QUEST.tasks.hear);
     assert.equal(game.adventure.signs.talk, null, 'it does not open by itself, because somebody may still be clicking');
     game.go([guest], { fights: false });
@@ -440,6 +445,7 @@ describe('the lake castle', () => {
     assert.equal(game.adventure.signs.prompt, PROMPTS.knock);
     const talk = knock(game);
     assert.deepEqual([talk.name, talk.text, talk.answers], [SPEAKERS.gate, GATE.dark.first[0], GATE.dark.answers.map((a) => a.ask)]);
+    assert.equal(talk.face, null, 'there is nobody to look at');
     game.wait(0.4).answer(1);
     const heard = game.read();
     assert.deepEqual(heard, [...GATE.dark.answers[0].say, ...GATE.dark.then, ...GATE.dark.unmet]);

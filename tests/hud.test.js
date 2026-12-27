@@ -199,20 +199,56 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       assert.equal((await see('.line')).text, 'Saved');
     });
 
-    it('stay longer when that is asked for, as with a hint', async () => {
-      await call('say', 'Click to strike.', '', 5);
-      await show({}, 4.7);
-      assert.ok(await see('.line'));
-      await show({}, 0.6);
-      assert.equal(await see('.line'), null);
+    it('can cut in when they only make sense now, and then the same person says nothing older any more', async () => {
+      await call('say', 'It’s been a poker for thirty years. Blunt as a spoon.', 'Tallow');
+      await call('say', 'And another thing.', 'Tallow');
+      await call('say', 'A pocketstone.');
+      await show({}, 1);
+      await call('say', 'Arms up, see.', 'Tallow', { urgent: true });
+      await show({}, 0.1);
+      assert.match((await see('.line')).text, /Arms up, see\.$/);
+      await show({}, 3.2);
+      assert.equal((await see('.line')).text, 'A pocketstone.');
     });
 
     it('can all be dropped', async () => {
       await call('say', 'One');
       await call('say', 'Two');
+      await call('hint', 'Three');
       await call('hush');
       await show({}, 0.5);
       assert.equal(await see('.line'), null);
+      assert.equal(await see('.tip'), null);
+    });
+  });
+
+  describe('hints', () => {
+    it('have a place of their own, so that one can read them while somebody says something', async () => {
+      await call('say', 'It’s been a poker for thirty years. Blunt as a spoon.', 'Tallow');
+      await call('hint', 'Click to strike.');
+      await show({}, 0.2);
+      const [line, hint] = [await see('.line'), await see('.tip')];
+      assert.match(line.text, /Blunt as a spoon\.$/);
+      assert.equal(hint.text, 'Click to strike.');
+    });
+
+    it('come one after the other, and stay for long enough to be noticed', async () => {
+      await call('hint', 'Click to strike.');
+      await call('hint', 'Hold Q or the right mouse button to guard.');
+      await show({}, 5);
+      assert.equal((await see('.tip')).text, 'Click to strike.');
+      await show({}, 1.5);
+      assert.equal((await see('.tip')).text, 'Hold Q or the right mouse button to guard.');
+      await show({}, 6);
+      assert.equal(await see('.tip'), null);
+    });
+
+    it('wait while somebody talks', async () => {
+      await call('hint', 'Click to strike.');
+      await show({ talk: { name: 'Tallow', text: 'There.', answers: [] } }, 8);
+      assert.equal(await see('.tip'), null);
+      await show({}, 0.5);
+      assert.ok(await see('.tip'));
     });
   });
 
@@ -324,23 +360,57 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
     assert.deepEqual(full, [true, true, false]);
   });
 
-  it('fits on small and large screens without anything on top of something else', async () => {
-    const long = 'Now. Three stones fed that light. Summerstones. A hundred summers in the sun, each of them, and it’s all still in there. And some more words here.';
-    for (const [width, height] of [[1024, 600], [1280, 720], [1920, 1080], [2560, 1440], [760, 900]]) {
-      await page.setViewportSize({ width, height });
-      await call('task', { title: 'Three hundred summers', text: 'Take the summerstones to the light tower at the high castle', parts: [{ text: 'The bridge: in the water, under an arch', done: true }, { text: 'The ruined hall: up in the great window', done: false }, { text: 'The waterfall: behind the water', done: false }] });
-      await show({ warmth: 30, most: 180, stones: 3, marks: [{ id: 'a', label: 'The ruined hall', bearing: 0 }], talk: { name: 'Behind the gate', text: long, answers: ['Why don’t you?', 'Did nobody know about the stones?', 'Why did it go out?', 'I’m off.'] } }, 1);
+  describe('fits on small and large screens without anything on top of something else', () => {
+    const SCREENS = [[1024, 600], [1280, 720], [1920, 1080], [2560, 1440], [760, 900]];
+    const task = { title: 'Three hundred summers', text: 'Take the summerstones to the light tower at the high castle', parts: [{ text: 'The bridge: in the water, under an arch', done: true }, { text: 'The ruined hall: up in the great window', done: false }, { text: 'The waterfall: behind the water', done: false }] };
+    const signs = { warmth: 30, most: 180, stones: 3, marks: [{ id: 'a', label: 'The ruined hall', bearing: 0 }] };
+
+    const WIDE = ['.prompt', '.title', '.line', '.tip']; // they reach from edge to edge, with their words in the middle
+    const wordsOf = (selector) => page.evaluate((selector) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(selector));
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }, selector);
+
+    async function apart(names, [width, height]) {
       const boxes = {};
-      for (const name of ['.compass', '.task', '.talk .panel', '.warmth', '.carried', '.dot']) boxes[name] = await see(name);
+      for (const name of names) {
+        assert.ok(await see(name), `${name} cannot be seen at ${width} x ${height}`);
+        boxes[name] = await (WIDE.includes(name) ? wordsOf : see)(name);
+      }
       for (const [name, b] of Object.entries(boxes)) {
-        assert.ok(b, `${name} cannot be seen at ${width} x ${height}`);
         assert.ok(b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height, `${name} sticks out at ${width} x ${height}`);
         for (const [other, o] of Object.entries(boxes)) {
           if (other <= name) continue;
-          const apart = b.right <= o.left || o.right <= b.left || b.bottom <= o.top || o.bottom <= b.top;
-          assert.ok(apart, `${name} and ${other} lie on top of each other at ${width} x ${height}`);
+          const clear = b.right <= o.left || o.right <= b.left || b.bottom <= o.top || o.bottom <= b.top;
+          assert.ok(clear, `${name} and ${other} lie on top of each other at ${width} x ${height}`);
         }
       }
     }
+
+    it('while somebody talks', async () => {
+      const text = 'Now. Three stones fed that light. Summerstones. A hundred summers in the sun, each of them, and it’s all still in there. And some more words here.';
+      for (const size of SCREENS) {
+        await page.setViewportSize({ width: size[0], height: size[1] });
+        await call('task', task);
+        await show({ ...signs, talk: { name: 'Behind the gate', text, answers: ['Why don’t you?', 'Did nobody know about the stones?', 'Why did it go out?', 'I’m off.'] } }, 1);
+        await apart(['.compass', '.task', '.talk .panel', '.warmth', '.carried', '.dot'], size);
+      }
+    });
+
+    it('while everything else happens at once', async () => {
+      for (const size of SCREENS) {
+        await page.setViewportSize({ width: size[0], height: size[1] });
+        await call('hush');
+        await call('task', task);
+        await call('title', 'The ruined hall', 'No roof. The best window in the valley.');
+        await call('say', 'It’s been a poker for thirty years. Blunt as a spoon. But it’s warm, and warm is all they want.', 'Tallow');
+        await call('hint', 'Hold Q or the right mouse button to guard.');
+        await call('pockets', 'Pocketstones: 12 of 24');
+        await show({ ...signs, prompt: 'Take the summerstone' }, 1);
+        await apart(['.compass', '.task', '.prompt', '.title', '.line', '.tip', '.pockets', '.warmth', '.carried', '.dot'], size);
+      }
+    });
   });
 });

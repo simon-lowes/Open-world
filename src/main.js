@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { addDaylight, aimSunShadow, airUniforms } from './air.js';
 import { buildAnimals } from './animals.js';
+import { createAttention } from './attend.js';
 import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
@@ -133,6 +134,7 @@ async function start() {
     },
   });
   const look = ({ yaw, pitch }) => Object.assign(controls.look, { yaw, pitch });
+  const attention = createAttention(controls.look, { steady: () => steady.matches });
 
   let burning = '';
   /** Fires that have been lit since are heard as well. */
@@ -184,6 +186,7 @@ async function start() {
       tell(events, player, adventure);
       things.happened(events, player);
       controls.spent();
+      attention.step(dt, player, adventure.signs.talk);
       listen(adventure.things);
       feet.follow(player);
       folkFeet.follow(adventure.folk.all, player);

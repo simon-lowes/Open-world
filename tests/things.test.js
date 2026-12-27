@@ -173,6 +173,19 @@ describe('the keeper', () => {
     assert.ok(look(from(3, 0.1)).pitch > look(from(40, 0)).pitch, 'up at somebody who stands, down into the fire');
   });
 
+  it('has the eyes where the player looks during a talk, by the fire and on the tower', () => {
+    const eyes = corners(PART.head).filter(([, y, z]) => z < -0.17 && y > 1.2 && y < 1.3).map(([, y]) => y);
+    const height = (Math.min(...eyes) + Math.max(...eyes)) / 2;
+    for (const [seat, from] of [[places.keeper, null], [places.perch, saved({ stage: 'done', stones: ['bridge', 'ruins', 'waterfall'] })]]) {
+      const [x, z] = [seat.x - Math.sin(seat.yaw) * 1.8, seat.z - Math.cos(seat.yaw) * 1.8];
+      const game = begin({ from, at: { x, y: seat.y, z, yaw: seat.yaw + Math.PI } });
+      game.wait(0.3).use();
+      const { face } = game.adventure.signs.talk;
+      assert.ok(apart(face, seat) < 0.4, `${apart(face, seat)} m beside the seat`);
+      assert.ok(Math.abs(face.y - seat.y - height) < 0.08, `${face.y - seat.y} m up, and the eyes are at ${height}`);
+    }
+  });
+
   it('turns the head smoothly', () => {
     const gaze = createGaze();
     let [was, worst] = [0, 0];

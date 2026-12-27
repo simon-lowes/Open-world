@@ -126,16 +126,17 @@ h1 {
   box-shadow: 0 0 2px rgb(var(--dark) / 0.6);
   opacity: 0.5;
 }
-.hint {
+.hint, .tip {
   position: absolute;
   inset: auto 0 0;
   padding: 4rem var(--edge) 1.6rem;
   background: linear-gradient(to top, rgb(var(--dark) / 0.6), rgb(var(--dark) / 0));
-  font-size: 0.95rem;
   text-align: center;
   text-wrap: balance;
-  opacity: 0;
 }
+.hint { font-size: 0.95rem; opacity: 0; }
+.tip { font-size: 1.1rem; }
+@media (max-width: 60rem) { .tip { padding-bottom: 3.6rem; } } /* above the warmth, not beside it */
 [data-state='playing'] .hint { animation: hint 8s; }
 @keyframes hint { 10%, 75% { opacity: 1; } }
 .when-dragging, canvas.drag ~ main .when-held { display: none; }
@@ -144,7 +145,7 @@ canvas.drag ~ main .when-dragging { display: revert; }
 /* Playing: signs that come and go. Those with the class "seen" show. */
 
 .playing > * { z-index: 1; }
-.prompt, .title, .line, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .warn, .dark, .compass .name, .answers, .next {
+.prompt, .title, .line, .tip, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .warn, .dark, .compass .name, .answers, .next {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.35s, visibility 0.35s;
@@ -188,10 +189,11 @@ kbd {
 .mark.beyond { opacity: 0.6; }
 .compass .name { position: absolute; top: 2.3rem; left: -4rem; right: -4rem; font-size: 0.9rem; text-align: center; }
 
-.prompt { position: absolute; top: calc(50% + 2.4rem); inset-inline: 0; font-size: 1.1rem; text-align: center; }
-.title { position: absolute; inset: auto 0 24vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; transition-duration: 0.9s; }
-.title .name { font: 400 2.6rem/1.2 var(--serif); }
-.title .under { font: 400 1.25rem/1.4 var(--serif); }
+/* From the middle down: what the key does, the name of a place, two lines that somebody says, and how to play. */
+.prompt { position: absolute; top: calc(50% + 2rem); inset-inline: 0; font-size: 1.1rem; text-align: center; }
+.title { position: absolute; inset: auto 0 28.5vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; transition-duration: 0.9s; }
+.title .name { font: 400 min(2.6rem, 5.6vh) / 1.2 var(--serif); }
+.title .under { font: 400 min(1.25rem, 3.2vh) / 1.4 var(--serif); }
 .line { position: absolute; inset: auto 0 14vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; }
 .task { position: absolute; top: 4.6rem; left: var(--edge); max-width: 19rem; }
 .task::before { content: ''; position: absolute; inset: -4rem -9rem -4rem calc(-1 * var(--edge)); z-index: -1; background: radial-gradient(farthest-side at 30% 50%, rgb(var(--dark) / 0.62), rgb(var(--dark) / 0.4) 50%, rgb(var(--dark) / 0)); }
@@ -217,12 +219,12 @@ kbd {
 .next.seen { display: block; }
 .drag ~ main .talk.seen button { pointer-events: auto; }
 .talk button { text-align: left; }
-.playing:has(.talk.seen) .hint { visibility: hidden; }
+.playing:has(.talk.seen, .tip.seen) .hint { visibility: hidden; }
 
 .warmth { position: absolute; bottom: 1.4rem; left: var(--edge); font-size: 0.85rem; }
 .all { width: calc(var(--most, 100) * 0.09rem); height: 0.4rem; border-radius: 0.2rem; background: rgb(var(--dark) / 0.55); box-shadow: 0 0 0 1px rgb(251 246 234 / 0.35); overflow: hidden; }
 .left { height: 100%; background: var(--warm); transform: scaleX(var(--left, 1)); transform-origin: left; transition: transform 0.2s; }
-.pockets { position: absolute; bottom: 4rem; left: var(--edge); font-size: 0.95rem; }
+.pockets { position: absolute; bottom: 3.6rem; left: var(--edge); font-size: 0.95rem; }
 .carried { position: absolute; right: var(--edge); bottom: 1.6rem; display: flex; gap: 0.7rem; }
 .carried i { width: 0.75rem; height: 0.75rem; border: 1px solid var(--warm); transform: rotate(45deg); }
 .carried .full { background: var(--warm); box-shadow: 0 0 0.7rem var(--warm); }

@@ -9,6 +9,7 @@ const REACH = 75; // degrees from the middle of the compass to its ends
 const NAMED = 7; // degrees: a mark this close to the middle is named
 const POINTS = ['N', 'E', 'S', 'W'];
 const COLD_BELOW = 0.65; // the share of all warmth below which frost creeps in
+const HINT = 5.5; // seconds a hint stays at least, because nobody waits for one
 const deg = 180 / Math.PI;
 
 const $ = (selector) => document.querySelector(selector);
@@ -16,10 +17,10 @@ const $ = (selector) => document.querySelector(selector);
 /** How long it takes to read this, in seconds. */
 const reading = (text) => 1.5 + 0.32 * text.split(/\s+/).length;
 
-/** @returns { update(seconds, state), say(line, who, least), title(name, under), task(task), blow(from), warn(from, seconds), hush() } */
+/** @returns { update(seconds, state), say(line, who, { urgent }), hint(text), title(name, under), task(task), pockets(text), blow(from), warn(from, seconds), hush() } */
 export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
   const parts = Object.fromEntries(
-    ['compass', 'prompt', 'talk', 'line', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow', 'warn', 'dark'].map((name) => [name, $(`.playing .${name}`)]),
+    ['compass', 'prompt', 'talk', 'line', 'tip', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow', 'warn', 'dark'].map((name) => [name, $(`.playing .${name}`)]),
   );
   const show = (el, seen) => el.classList.toggle('seen', Boolean(seen));
 
@@ -98,25 +99,51 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
     });
   }
 
-  // Things that show for a while: lines one after the other, the name of a place, a new task
+  // Words that come one after the other, each for as long as it takes to read: what is said, and how to play
 
-  const lines = [];
-  const left = { line: 0, title: 0, task: 0, pockets: 0, warmth: 0, blow: 0, warn: 0 }; // seconds
-  let pause = 0;
+  function row(el, write, least = 0) {
+    let waiting = []; // [{ text, who }]
+    let left = 0; // seconds of the one that shows
+    let pause = 0;
+    return {
+      add: (words) => waiting.push(words),
+      /** Shows this now. What the same person still had to say is out of date. */
+      cutIn(words) {
+        waiting = [words, ...waiting.filter((w) => w.who !== words.who)];
+        left = pause = 0;
+      },
+      drop() {
+        waiting = [];
+        left = 0;
+      },
+      pass(dt, quiet) {
+        if (left > 0) {
+          left -= dt;
+          if (left <= 0) pause = 0.4;
+        } else if (pause > 0) {
+          pause -= dt;
+        } else if (waiting.length && quiet) {
+          const words = waiting.shift();
+          write(words);
+          left = Math.max(least, reading(words.text));
+        }
+        show(el, left > 0 && quiet);
+      },
+    };
+  }
+  const lines = row(parts.line, ({ text, who }) => {
+    parts.line.querySelector('.who').textContent = who;
+    parts.line.querySelector('.words').textContent = text;
+  });
+  const hints = row(parts.tip, ({ text }) => (parts.tip.textContent = text), HINT);
+
+  // Things that show for a while: the name of a place, a new task, how many pocketstones, a warning
+
+  const left = { title: 0, task: 0, pockets: 0, warmth: 0, blow: 0, warn: 0 }; // seconds
 
   function passTime(dt, quiet) {
-    if (left.line > 0) {
-      left.line -= dt;
-      if (left.line <= 0) pause = 0.4;
-    } else if (pause > 0) {
-      pause -= dt;
-    } else if (lines.length && quiet) {
-      const { line, who, least } = lines.shift();
-      parts.line.querySelector('.who').textContent = who;
-      parts.line.querySelector('.words').textContent = line;
-      left.line = Math.max(least, reading(line));
-    }
-    show(parts.line, left.line > 0 && quiet);
+    lines.pass(dt, quiet);
+    hints.pass(dt, quiet);
     for (const name of ['title', 'task', 'pockets', 'warn']) {
       left[name] -= dt;
       show(parts[name], left[name] > 0);
@@ -167,12 +194,15 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
     },
 
     /**
-     * Adds a line, which somebody may say. It shows when the ones before it have been read, and when nobody talks, for as
-     * long as it takes to read and for `least` seconds at the least.
+     * Adds a line, which somebody may say. It shows when the ones before it have been read, and when nobody talks. An
+     * `urgent` one makes sense only now, so it does not wait for the others.
      */
-    say(line, who = '', least = 0) {
-      lines.push({ line, who, least });
+    say(line, who = '', { urgent = false } = {}) {
+      (urgent ? lines.cutIn : lines.add)({ text: line, who });
     },
+
+    /** Says how something is done. It has a place of its own, so that it can be read while somebody says something. */
+    hint: (text) => hints.add({ text }),
 
     title(name, under = '') {
       parts.title.querySelector('.name').textContent = name;
@@ -205,7 +235,8 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
 
     /** Drops every line that waits, and whatever else would only make sense where the player was. */
     hush() {
-      lines.length = 0;
+      lines.drop();
+      hints.drop();
       for (const name of Object.keys(left)) left[name] = 0;
     },
   };

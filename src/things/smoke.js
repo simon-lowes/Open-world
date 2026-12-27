@@ -24,7 +24,7 @@ vSmoke = vec3( position.x, dot( round, normalize( vec3( toEye.x, 0.0, toEye.z ) 
 `;
 
 const FADE = /* glsl */ `
-diffuseColor.a = 0.8 * smoothstep( 0.0, 0.85, vSmoke.y ) * mix( 0.42, 1.0, smoothstep( 14.0, 90.0, vSmoke.z ) );
+diffuseColor.a = 0.8 * smoothstep( 0.0, 0.85, vSmoke.y ) * mix( 0.2, 1.0, smoothstep( 6.0, 90.0, vSmoke.z ) );
 diffuseColor.a *= smoothstep( 0.0, 0.02, vSmoke.x ) * pow( 1.0 - vSmoke.x, 1.15 );
 #include <opaque_fragment>
 `;
