@@ -49,11 +49,11 @@ describe('the last run', () => {
       tell(what, { adventure, player }) {
         const following = adventure.folk.all.filter((f) => f.group === 'high' && f.act === 'climb');
         if (/on top of the tower/.test(what)) climbing = following.length;
-        if (/lamp has been lit/.test(what)) near = following.filter((f) => f.y > player.y - 3).length;
+        if (/lamp has been lit/.test(what)) near = following.filter((f) => f.y > player.y - 8).length; // on the last turns of the stairs, or up here
       },
     });
     finished(game);
     assert.ok(climbing >= 7, `only ${climbing} are on their way up`);
-    assert.ok(near >= 3, `only ${near} are near when the lamp is lit`);
+    assert.ok(near >= 6, `only ${near} are near when the lamp is lit`);
   });
 });

@@ -210,21 +210,17 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     const top = [-44, -4.2];
     const over = [40, 900]; // out over the valley
     const plain = await lookInFarCastle(top, 43, over, -0.12);
-    const { x, z } = CASTLES.find((c) => c.id === 'high');
-    const ring = (radius, bright, gloom) => page.evaluate(async (v) => {
-      const { airUniforms } = await import('/src/air.js');
-      airUniforms.uDawn.value.set(...v.slice(0, 4));
-      airUniforms.uGloom.value = v[4];
-    }, [x, z, radius, bright, gloom]);
+    /** As if the lamp had been burning for so many seconds (src/dawn.js). */
+    const burning = (seconds) => page.evaluate((lit) => Object.defineProperty(window.game.session.adventure, 'lit', { get: () => lit, configurable: true }), seconds);
     const mean = (column, from, to) => {
       const part = column.slice(Math.round(from * column.length), Math.round(to * column.length));
       return part.reduce((a, b) => a + b, 0) / part.length;
     };
-    await ring(0, 0, 1);
+    await burning(1.6); // the light is drawn in, and has not broken out yet
     const dark = await lookInFarCastle(top, 43, over, -0.12);
-    await ring(1100, 1, 1);
+    await burning(6.03); // the ring is 1100 m away
     const lit = await lookInFarCastle(top, 43, over, -0.12);
-    await ring(0, 0, 0);
+    await burning(-1);
     const again = await lookInFarCastle(top, 43, over, -0.12);
     // The column runs from the bottom of the picture up: the castle, the meadows from about 0.4, the far cliffs, the sky.
     assert.ok(mean(dark.column, 0, 1) < 0.75 * mean(plain.column, 0, 1), 'the valley is dark');

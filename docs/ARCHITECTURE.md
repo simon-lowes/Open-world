@@ -2,7 +2,7 @@
 
 The game is a plain web page: `index.html`, JavaScript modules in `src/`, and three.js in `vendor/`. There is no build step. `npm start` serves it and `npm test` checks it.
 
-Everything you see is made by code when the page loads. There are no model files and no pictures.
+Everything you see and hear is made by code. There are no model files, no pictures and no sound files.
 
 ## Directions and units
 
@@ -15,7 +15,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | File | What it does | Needs a browser |
 | --- | --- | --- |
 | `src/config.js` | Sizes, movement speeds, colours, kinds of tree and ground | no |
-| `src/layout.js` | The map: ledge, castles, things to find between them, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
+| `src/layout.js` | The map: ledge, castles, things to find between them, the keeper's camp, river, lake, streams, paths, cliffs, mountains, homes of animals | no |
 | `src/world/valley.js`, `curves.js`, `noise.js` | The planned shape of the valley, its water and its paths | no |
 | `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
 | `src/world/step.js` | The step of rock that the waterfall drops from | no |
@@ -23,9 +23,17 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/world/bake.js` | Where the sun reaches | no |
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
-| `src/finds/` | Builds the bridge and the ruined hall, with the tools of the castles | no |
-| `src/castles.js` | Turns the shapes of castles, bridge and ruins into meshes; flags | yes |
+| `src/finds/` | Builds the bridge, the ruined hall, the camp and the small things along the ways, with the tools of the castles | no |
+| `src/castles.js` | Turns the shapes of castles, bridge, ruins and camp into meshes; flags | yes |
 | `src/flames.js` | The flames of every fire | yes |
+| `src/quest/` | The adventure: its places, its words, the stone folk, the fight, and what happens when | no |
+| `src/saves.js` | Keeps saved games | no |
+| `src/folk/` | What the stone folk look like, and how they move. Only `drawing.js` needs a browser | no |
+| `src/folk.js` | Draws the stone folk | yes |
+| `src/things/` | Shapes and movements of the keeper, the player's hand, the warm stones, the lamp, the smoke and what flies about in a fight. Files that import three.js need a browser | some |
+| `src/things.js`, `src/hand.js` | Draw them | yes |
+| `src/tell.js`, `src/hud.js`, `src/sounds.js`, `src/hearing.js` | How the player notices what happens: signs on the screen, and sounds | `hud.js`, `sounds.js` |
+| `src/view.js`, `src/dawn.js` | The camera in the player's eyes; the light at the end | no |
 | `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
@@ -37,8 +45,8 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
 | `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
 | `src/main.js` | Puts it all together and draws each frame | yes |
-| `tests/` | Checks on each part, the player and the finished page. `stones.js` and `walks.js` hold what several of them use | only `page.test.js` |
-| `tools/` | A small web server, and pictures of one part at a time | |
+| `tests/` | Checks on each part, the player and the finished page. Files without `.test` in their name hold what several of them use | only `page.test.js`, `ui`, `hud`, `controls` and `sounds` |
+| `tools/` | A small web server, pictures of one part at a time, and the script that makes `src/folk/poses.js` | |
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
 
@@ -62,7 +70,7 @@ world.trees     // { count, x, y, z, size, turn, kind, tint }  one array entry p
 world.farTrees  // the same, for slopes nobody can reach
 world.rocks     // { count, x, y, z, size, turn, tint }        size is the rock's radius in metres
 world.castles   // what src/castles/build.js returned, one per castle
-world.finds     // the same, for the bridge and the ruins
+world.finds     // the same, for the bridge, the ruins, the camp and the things along the ways
 world.places    // spots the player can jump to: [{ id, label, x, z, yaw, pitch }], the opening view first
 world.valley    // the plan behind the land: distances to water and paths, trails, cliffs
 world.water     // { channels: [{ id, points: [{ x, z, y, half, depth }] }], lakes: [{ level, outline: [[x, z]] }],
@@ -116,6 +124,51 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 - A path that a find `carries` is not drawn on the ground below it.
 - `tests/finds.test.js` walks over the bridge, into the hall and behind the water, and checks that people on the path see the hall and the waterfall. `tests/walks.js` holds the walks, and `tests/stones.js` looks for holes, as it does in the castles.
 - To add another, give it an entry in `FINDS` and a path in `TRAILS`. If it is built of stone, write a plan in `src/finds/` and name it in `build.js`.
+
+## The adventure
+
+One quest, from the smoke below the ledge to the lamp on the high castle's tower. How it ends is not told here, so that it can surprise you.
+
+What happens is worked out in `src/quest/`, without a browser and without drawing anything. So a test can play the whole quest in a few seconds, in every order, with players who fight well and players who do not.
+
+```js
+const session = createSession({ world, places, saves, player, onLook, onBegin })
+session.adventure                  // the game that is being played
+const events = session.step(dt, input) // one tick; returns what happened: [{ what: 'hit', foe, soft, x, z }, ...]
+adventure.signs                    // what the player can see on the screen: marks, prompt, talk, warmth, task
+adventure.things                   // what there is to draw: stones, pebbles, fires, keeper, sword, lamp
+```
+
+`src/main.js` hands the events to `src/tell.js` (sounds and signs) and to `src/things.js` (chips, dust, flames), and both read the rest from `signs` and `things`.
+
+| File in `src/quest/` | What it holds |
+| --- | --- |
+| `words.js`, `says.js`, `talk.js` | Every word that is said; who says what when; how a talk runs. To change a line, change `words.js` |
+| `places.js` | Where everything is: the keeper, the three stones, the pebbles, the fires, and where each of the stone folk rests |
+| `adventure.js`, `state.js`, `signs.js` | What happens when; how far the player has come, which is also what is saved; where the marks point |
+| `fight.js` | The rules of the fight: how long a blow takes and what it does, what each kind of the stone folk does, and how much they can take |
+| `folk.js`, `legs.js`, `roads.js` | Who wakes and who rests; how they get about; the footprints they follow, so that they find doors and climb stairs |
+| `gathering.js` | The end |
+| `session.js` | Goes on with a saved game or begins a new one, and keeps it every 20 seconds unless there is a fight |
+
+- **Ids are for ever.** Saved games name stones, pebbles, fires and folk by their ids in `places.js`. Never change one, and never use one again.
+- The health of the player is called warmth. At zero the player wakes at the last fire they passed, and keeps every stone they had.
+- `tests/journeys.test.js` finishes the quest on foot in every order. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
+- To make a fight easier or harder, change the numbers at the top of `fight.js`, then look at what `npm test` says about those three.
+- The stone folk are never among the colliders, like the animals, so nobody can be shut in by them.
+- Before every blow, both arms go up. That is the sign to guard, or to step aside.
+
+### Saving
+
+`src/saves.js` writes to the browser's own storage, and on claude.ai also to a place that only the player can read, so that the game comes back on another computer. The game never waits for either. It keeps two games, the newest one and the one before it, so starting again throws nothing away. A saved game that cannot be read is left alone.
+
+### Drawing the stone folk
+
+All of one size are one instanced mesh of boulders. For each of them `src/folk/motion.js` works out where every boulder is, and the shader reads that from a small texture. The poses in `poses.js` are made by `node tools/make-poses.mjs` from the joints in `tools/folk-joints.mjs`: change them there.
+
+### Warm light
+
+Up to four warm things can light what is around them at one time. `src/things/lights.js` picks the four that matter most, and lets one fade out before another takes its place. `src/air.js` adds their light to everything.
 
 ## Animals
 
