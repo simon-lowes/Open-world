@@ -380,6 +380,16 @@ describe('what is drawn of the adventure', () => {
   });
   const beside = (at) => ({ x: at.x + 1.5, y: world.heightAt(at.x + 1.5, at.z), z: at.z });
 
+  it('has a place in the world for everything', () => {
+    open();
+    things.object.traverse((part) => assert.ok(part.matrixWorld && part.getWorldPosition(new THREE.Vector3()).toArray().every(Number.isFinite), part.name || part.type));
+  });
+
+  it('lets smoke rise from the fire of the camp', () => {
+    const [smoke, fire] = [see('smoke').position, places.fires.find((f) => f.id === 'camp')];
+    assert.ok(Math.hypot(smoke.x - fire.x, smoke.y - fire.y, smoke.z - fire.z) < 0.5, `it is at ${smoke.toArray()}`);
+  });
+
   it('shows each summerstone, and its light, until the player has taken it', () => {
     for (const id of ALL) {
       open({ stones: [] }, beside(stone(id)));

@@ -50,7 +50,7 @@ export function buildThings(world, places, session) {
   const fires = createFires();
   const flameAt = (name, at, size) => put(name, makeFlames([{ x: 0, y: 0, z: 0, size }]), at);
   const wayside = wayFires(places, places.fires.map((f) => f.id)).map((f) => ({ id: f.id, flame: flameAt(`fire ${f.id}`, f, f.size) }));
-  put('smoke', makeSmoke(), places.camp);
+  put('smoke', makeSmoke(), places.fires.find((f) => f.id === 'camp'));
 
   const lamp = makeLamp();
   put('lamp', lamp.object, places.lamp);
