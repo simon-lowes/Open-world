@@ -23,6 +23,7 @@ const around = ([x, z], r, turn) => [x + r * Math.sin((turn * Math.PI) / 180), z
  * What people should find in the castles that are open. Spots are given in castle coordinates, and heights are counted from
  * the ground in front of the castle.
  *   places   [what it is, x, z, height], first of all the middle of the yard
+ *   things   how high people get by climbing about on what stands in the yard, if nothing else leads up from the ground
  *   view     where people stand to look over the valley: goes along it from 0 to 1 and gives [spot, height, which way they
  *            look, in degrees from the front]
  *   tower    a tower to climb: its middle, the spot in front of its door, the heights of its foot and of its top, and which
@@ -42,6 +43,21 @@ const OPEN = {
     ],
     view: (t) => [[-12 + 18 * t, -37.3], 13, 180],
     most: { triangles: 20000, colliders: 180 },
+  },
+  lake: {
+    places: [
+      ['the middle of the yard', 14, 19, 0],
+      ['the inner end of the way in', 0, 24, 0],
+      ['the corner behind the wall', 20, 28, 0],
+      ['the landing by the boat', 31.5, 14, 0],
+      ['the nook between the chapel and the palace', -7, 9, 0],
+      ['the lane past the tower', 14.6, -8, 0],
+      ['the lane behind the hall', 31, -8, 0],
+      ['the garden behind the tower', 13, -25, 0],
+      ['the corner behind the palace', -9, -34, 0],
+    ],
+    things: 2.4,
+    most: { triangles: 24000, colliders: 220 },
   },
   high: {
     places: [
@@ -146,7 +162,8 @@ for (const site of CASTLES) {
 
       it('has a yard to explore, with walls that nobody gets over', () => {
         const edge = site.radius;
-        const [lowest, highest] = [Math.min, Math.max].map((most) => most(...inside.map(([, , , y]) => y)));
+        const [lowest, top] = [Math.min, Math.max].map((most) => most(...inside.map(([, , , y]) => y)));
+        const highest = Math.max(top, lowest + (open.things ?? 0));
         const height = explore(site, [...colliders, barrier(site)], [start], (x, z, y) => {
           assert.ok(Math.hypot(x - site.x, z - site.z) < edge, `there is a way out over the walls`);
           assert.ok(y > lowest - 0.02, `people fall through the floor at ${x.toFixed(1)}, ${z.toFixed(1)}`);
@@ -155,7 +172,7 @@ for (const site of CASTLES) {
         for (const [what, x, z, y] of inside) assert.ok(Math.abs(height(x, z) - y) < 0.02, `${what} is reached at ${(height(x, z) - site.y).toFixed(2)} m`);
       });
 
-      it('gives a wide view over the valley from its highest walk', () => {
+      if (open.view) it('gives a wide view over the valley from its highest walk', () => {
         let clear = 0;
         for (let i = 0; i < 400; i++) {
           // Look up to 50 degrees to either side, from the skyline down to 12 degrees below it.

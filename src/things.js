@@ -1,6 +1,6 @@
-// What there is to see of the adventure besides the stone folk: the keeper, the warm stones, the fires that catch along the
-// way, the great lamp, and what flies about in a fight. What happens is worked out in src/quest/, shapes and movements are in
-// src/things/, and here they are drawn.
+// What there is to see of the adventure besides the stone folk: the keeper, the people in the lake castle, the warm stones, the
+// fires that catch along the way, the great lamp, and what flies about in a fight. What happens is worked out in src/quest/,
+// shapes and movements are in src/things/, and here they are drawn.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { airUniforms } from './air.js';
@@ -17,6 +17,7 @@ import { makeGlints, makeStar } from './things/points.js';
 import { makeSmoke } from './things/smoke.js';
 import { makeLamp } from './things/table.js';
 import { makePebbles, makeShelf, makeSummerstone } from './things/warm.js';
+import { makeYard } from './things/yard.js';
 import { random } from './world/noise.js';
 
 const FLAME = 1.45; // metres: the great lamp's
@@ -37,6 +38,8 @@ export function buildThings(world, places, session) {
   const keeper = makeKeeper();
   const gaze = createGaze();
   put('keeper', keeper.object);
+  const yard = makeYard(world, places);
+  object.add(yard.object);
 
   // What the player looks for
   const stones = places.stones.map((at, i) => ({ id: at.id, mesh: put(`summerstone ${at.id}`, makeSummerstone(i), at) }));
@@ -160,6 +163,7 @@ export function buildThings(world, places, session) {
       time += dt;
 
       showKeeper(dt, things, player);
+      yard.show(dt, things, camera.position, player, time);
       showWarm(things);
       fires.step(dt, adventure);
       for (const { id, flame } of wayside) {

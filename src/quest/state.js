@@ -1,14 +1,21 @@
 // How far the adventure has come: plain data, which is also what a saved game holds. Runs in Node.
 
+import { PEOPLE } from '../castles/people.js';
+
 /** In this order. `practice`: has the sword. `hear`: the keeper has more to say. `set`: the stones lie in the lamp. */
 export const STAGES = ['start', 'practice', 'hear', 'fetch', 'set', 'lit', 'done'];
 
 /** What is told only once, and the questions that make a difference later. Never use one of these names for something else. */
-const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard'];
+const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard', 'welcome', 'boil', 'warm'];
 const ASKED = ['you', 'known', 'why', 'where', 'advice', 'soup', 'plenty'];
 const PLACES = ['camp', 'near', 'bridge', 'lake', 'ruins', 'waterfall', 'high', 'tower', 'peak'];
 
 const FAR = 5000; // metres: nothing of the world is further out than this
+
+export const isLit = ({ stage }) => stage === 'lit' || stage === 'done';
+/** By this name it is counted how often the player has talked to one of the people in the lake castle, before the light and after it. */
+export const talksWith = (id, lit) => (lit ? `${id} lit` : id);
+const talks = Object.fromEntries(PEOPLE.flatMap(({ id }) => [[talksWith(id, false), 0], [talksWith(id, true), 0]]));
 
 export const fresh = () => ({
   version: 1, // of this list
@@ -20,7 +27,8 @@ export const fresh = () => ({
   asked: [], said: [],
   // falls: how often the player went cold, `here` at the campfire, and how many of those the keeper has `told` about.
   // kept: 1 after a fall with a summerstone, 2 once the keeper has said something about it. more: the keeper had not finished.
-  counts: { falls: 0, here: 0, told: 0, kept: 0, more: 0, advice: 0, later: 0, lake: 0, thanks: 0 },
+  // lake: knocks at the gate of the lake castle.
+  counts: { falls: 0, here: 0, told: 0, kept: 0, more: 0, advice: 0, later: 0, lake: 0, ...talks },
   fire: 'camp', // the last one that the player sat at
   place: null, // where the player stood: { x, y, z, yaw, pitch }
 });

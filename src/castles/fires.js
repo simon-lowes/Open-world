@@ -1,4 +1,4 @@
-// The fires that light the high castle where the sun does not reach. Each is drawn at the origin of the current part.
+// The fires that light the castles where the sun does not reach. Each is drawn at the origin of the current part.
 
 import { box } from './parts.js';
 import { rect, ring, round, sweep } from './walls.js';

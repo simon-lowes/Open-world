@@ -144,6 +144,47 @@ export function assertWayBack(site, { colliders }, starts) {
   assert.equal(stuck.length, 0, `people get stuck in ${stuck.length} of ${comesFrom.size} places, like ${stuck.slice(0, 5).map(name).join(' and ')} from the middle`);
 }
 
+/**
+ * There is no nook in which people get caught: none behind a slit that they only just fit through, and none behind something
+ * they leap over from a thing `high` metres high but cannot climb from below. `start` is a spot [x, z] from which they walk.
+ */
+export function assertNoNooks(site, { colliders }, [x0, z0], high = 1, step = 0.15) {
+  const near = indexColliders(colliders);
+  const half = Math.ceil((site.radius + 4) / step);
+  const row = 2 * half + 1;
+  const spot = (k) => [x0 + ((k % row) - half) * step, z0 + (Math.floor(k / row) - half) * step];
+  const free = (k, radius, over) => {
+    const [x, z] = spot(k);
+    return !near(x, z).some((c) => c.y1 > site.y + over && c.y0 < site.y + MOVE.height && gap(c, x, z) < radius);
+  };
+  /** Everywhere that somebody this wide gets to who can cross what is at most `over` metres high. */
+  const spread = (radius, over) => {
+    const seen = new Uint8Array(row * row);
+    const open = [half * row + half];
+    seen[open[0]] = 1;
+    while (open.length) {
+      const k = open.pop();
+      const i = k % row;
+      for (const l of [i > 0 ? k - 1 : -1, i < row - 1 ? k + 1 : -1, k - row, k + row]) {
+        if (l < 0 || l >= row * row || seen[l] || !free(l, radius, over)) continue;
+        seen[l] = 1;
+        open.push(l);
+      }
+    }
+    return seen;
+  };
+  const [easy, daring] = [spread(MOVE.radius + 0.05, JUMP), spread(MOVE.radius - 0.05, high + JUMP)];
+  const beside = Math.ceil(0.6 / step);
+  const caught = [];
+  for (let k = 0; k < row * row; k++) {
+    if (!daring[k] || easy[k] || !free(k, MOVE.radius, JUMP)) continue;
+    let out = false;
+    for (let b = -beside; b <= beside && !out; b++) for (let a = -beside; a <= beside && !out; a++) out = Boolean(easy[k + b * row + a]);
+    if (!out) caught.push(spot(k));
+  }
+  assert.equal(caught.length, 0, `people get caught in ${caught.length} spots, like ${caught.filter((_, i) => i % Math.ceil(caught.length / 5) === 0).map(([x, z]) => `${(x - site.x).toFixed(1)}, ${(z - site.z).toFixed(1)}`).join(' and ')} from the middle`);
+}
+
 /** A flat field with nothing on it but these solid things. */
 export const field = (site, colliders) => ({ heightAt: () => site.y, waterAt: () => -Infinity, inside: () => true, collidersNear: indexColliders(colliders) });
 

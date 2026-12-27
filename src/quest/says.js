@@ -1,7 +1,8 @@
-// What the keeper says when they are talked to, and the voice behind the lake castle's gate: which words of words.js, by how
-// far the adventure has come. Asking changes the state, so that nobody says the same thing twice. Runs in Node.
+// What the keeper says when they are talked to, and the people in the lake castle: which words of words.js, by how far the
+// adventure has come. Asking changes the state, so that nobody says the same thing twice. Runs in Node.
 
-import { END, GATE, MEETING, RETURN, SPEAKERS } from './words.js';
+import { isLit, talksWith } from './state.js';
+import { END, GATE, MEETING, RETURN, SPEAKERS, YARD } from './words.js';
 
 /** The box of MEETING.after that tells the player what to do. */
 export const THE_TASK = 3;
@@ -71,22 +72,29 @@ function questions(state) {
   return [...list, leave(RETURN.leave)];
 }
 
-/** Behind the shut gate. */
+const carries = ({ stage, stones }) => stage === 'fetch' && stones.length > 0;
+/** Two answers, or more, that end the talk with some boxes of their own and then the `rest`. */
+const either = (answers, rest) => answers.map((a, i) => ask(`answer ${i}`, { ask: a.ask, say: [...a.say, ...rest] }, { last: true }));
+
+/** Behind the shut gate of the lake castle. */
 export function gateSays(state) {
-  const { dark, lit } = GATE;
   const say = (boxes, questions = []) => ({ id: 'gate', name: SPEAKERS.gate, boxes, questions });
-  const { counts } = state;
-  const visit = counts.lake++;
-  if (state.stage === 'lit' || state.stage === 'done') {
-    const thanked = counts.thanks++;
-    return say(thanked ? [turnOf(lit.again, thanked - 1)] : lit.first);
-  }
+  const rest = carries(state) ? GATE.carrying : GATE.hand;
+  return state.counts.lake++ ? say([GATE.again, ...rest]) : say(GATE.first, either(GATE.answers, rest));
+}
+
+/** What a saved game remembers when they have said how warm the player is. */
+const WARM = { marrow: 'boil', pip: 'warm' };
+
+/** One of the people inside. */
+export function yardSays(state, id) {
+  const say = (boxes, questions = []) => ({ id, name: SPEAKERS[id], boxes, questions });
+  const words = YARD[id][isLit(state) ? 'lit' : 'dark'];
+  const before = state.counts[talksWith(id, isLit(state))]++;
   const met = state.stage !== 'start';
-  const soup = met && first(state, 'soup') ? dark.soup : [];
-  if (!visit) {
-    const rest = [...dark.then, ...(met ? soup : dark.unmet)];
-    return say(dark.first, dark.answers.map((a, i) => ask(`answer ${i}`, { ask: a.ask, say: [...a.say, ...rest] }, { last: true })));
-  }
-  if (state.stones.length && first(state, 'carrying')) return say([...dark.carrying, ...soup]);
-  return say([...dark.again, ...soup]);
+  const about = !met ? (words.unmet ?? []) : words.tallow && first(state, 'soup') ? words.tallow : [];
+  if (!before) return words.answers ? say(words.first, either(words.answers, about)) : say([...words.first, ...about]);
+  if (met && about.length) return say(about);
+  if (words.warm && carries(state) && first(state, WARM[id])) return say(words.warm);
+  return say([turnOf(words.again, before - 1)]);
 }

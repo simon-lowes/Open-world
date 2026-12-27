@@ -74,6 +74,17 @@ describe('a blow', () => {
   });
 });
 
+describe('the lake castle', () => {
+  it('can be heard opening its gate, from where the gate is', () => {
+    const [sound] = told({ what: 'gate', x: 5, z: 8 }).of('sound');
+    assert.deepEqual([Boolean(SOUNDS[sound.sound]), sound.x, sound.z], [true, 5, 8]);
+  });
+
+  it('has soup that one hears going down', () => {
+    assert.equal(told({ what: 'soup' }).of('sound')[0].sound, 'heal');
+  });
+});
+
 describe('words', () => {
   it('are said by who says them, and at once when they only make sense now', () => {
     const say = (more) => told({ what: 'say', line: 'Arms up, see.', who: 'Tallow', ...more }).of('say')[0].what;

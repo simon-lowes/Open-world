@@ -6,7 +6,7 @@ A first-person adventure in a wide valley with castles, woods, streams, mountain
 
 The great light on the high castle's tower has gone out. Without its warmth, the loose stones of the valley have got up and started walking. Follow the smoke below the ledge: the old keeper of the light waits there by a campfire, with a sword and a quest that takes you across the valley. It takes about half an hour, and your game is saved as you go.
 
-You can also leave the quest for later and walk anywhere in the valley. The gates of two castles are open. In the nearest one, look around the yard and climb the stairs at the back for a view from the wall. The farthest one has a tower with winding stairs: follow the fires to its door, and from the top you look back over the whole valley. The castle by the lake is shut.
+You can also leave the quest for later and walk anywhere in the valley, and into all three castles. In the nearest one, look around the yard and climb the stairs at the back for a view from the wall. The gate of the castle by the lake is barred, because people have fled there from the stones. Knock, and they will ask you something. The farthest castle has a tower with winding stairs: follow the fires to its door, and from the top you look back over the whole valley.
 
 There are three things to find along the paths between the castles: a stone bridge over the river, a ruined hall with a fire still burning in it, and a waterfall. You can walk behind the water, and up to the top of the fall.
 
@@ -43,7 +43,7 @@ Everything you see and hear is made by code: the mountains, the trees, the castl
 npm test
 ```
 
-This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, in at the open gates, up the tower, over the bridge, into the ruins and behind the waterfall, that nobody can walk through a wall, fall through a floor or leave the valley, that animals run from the player without getting stuck, that the whole quest can be finished on foot in every order, that nobody gets stuck in it, that a saved game comes back as it was, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
+This checks that water always runs downhill, that a player can run from the ledge to every castle and to the peak, in at the gates, up the tower, over the bridge, into the ruins and behind the waterfall, that nobody can walk through a wall, fall through a floor or leave the valley, that animals run from the player without getting stuck, that the whole quest can be finished on foot in every order, that nobody gets stuck in it, that a saved game comes back as it was, and that the page opens without errors in a real browser. The browser check needs [Playwright](https://playwright.dev) and is skipped if that is missing.
 
 ## Made with
 

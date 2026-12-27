@@ -30,7 +30,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/saves.js` | Keeps saved games | no |
 | `src/folk/` | What the stone folk look like, and how they move. Only `drawing.js` needs a browser | no |
 | `src/folk.js` | Draws the stone folk | yes |
-| `src/things/` | Shapes and movements of the keeper, the player's hand, the warm stones, the lamp, the smoke and what flies about in a fight. Files that import three.js need a browser | some |
+| `src/things/` | Shapes and movements of the keeper, the people in the lake castle and its gate, the player's hand, the warm stones, the lamp, the smoke and what flies about in a fight. Files that import three.js need a browser | some |
 | `src/things.js`, `src/hand.js` | Draw them | yes |
 | `src/tell.js`, `src/hud.js`, `src/sounds.js`, `src/hearing.js` | How the player notices what happens: signs on the screen, and sounds | `hud.js`, `sounds.js` |
 | `src/view.js`, `src/attend.js`, `src/dawn.js` | The camera in the player's eyes; turning the view to whoever starts to talk; the light at the end | no |
@@ -97,6 +97,9 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
 | `lookout.js` | The tower in the high castle that people can climb, with its winding stairs |
 | `things.js` | The well, stalls, cart, spears and everything else that stands about |
+| `refuge.js` | What the people who fled into the lake castle have put up in its yard: a cooking fire, tents, washing, a boat, leeks, wardrobes |
+| `people.js` | Who those people are and where each of them stands |
+| `lakegate.js` | The gate of the lake castle, which opens while people play, and the wardrobes behind it |
 | `fires.js`, `glow.js` | What burns, and the warm light that fires and windows throw on the stones around them |
 | `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs, paving |
 | `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
@@ -104,7 +107,8 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 
 - **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
 - `tests/castles.test.js` goes wherever a player can get to and looks around from there, with the help of `tests/stones.js`. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
-- To open another castle, give it `open: true`, turn its `solidGate` into a `passage`, build the backs of its walls, and add it to `OPEN` in that test, with what people should find there. It also needs a `yard`, unless its courts are paved.
+- To add another castle, write its plan, name it in `build.js`, and give it an entry in `CASTLES`, with a `yard` unless its courts are paved. Then add it to `OPEN` in that test, with what people should find there.
+- **The gate of the lake castle has three states**: `shut`, `ajar` and `open`. `world.gate.set(state)` says which of its colliders are there, those of the people behind it too. `src/quest/adventure.js` decides when it opens, and `src/things/yard.js` turns its leaves and draws the people. `tests/lakegate.test.js` checks all three states.
 - The light of fires is worked out once, and becomes part of the colours of the stones. So more fires cost nothing while playing.
 - `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
 
@@ -143,7 +147,7 @@ adventure.things                   // what there is to draw: stones, pebbles, fi
 
 | File in `src/quest/` | What it holds |
 | --- | --- |
-| `words.js`, `says.js`, `talk.js` | Every word that is said; who says what when; how a talk runs. To change a line, change `words.js` |
+| `words.js`, `says.js`, `talk.js` | Every word that is said, by the keeper and by the people in the lake castle; who says what when; how a talk runs. To change a line, change `words.js` |
 | `places.js` | Where everything is: the keeper, the three stones, the pebbles, the fires, and where each of the stone folk rests |
 | `adventure.js`, `state.js`, `signs.js` | What happens when; how far the player has come, which is also what is saved; where the marks point |
 | `fight.js` | The rules of the fight: how long a blow takes and what it does, what each kind of the stone folk does, and how much they can take |

@@ -4,7 +4,10 @@
 // A question is { ask, say }: what the player can say, and the boxes that answer it.
 // A comment says when a line is for something special.
 
-export const SPEAKERS = { tallow: 'Tallow', gate: 'Behind the gate' };
+export const SPEAKERS = {
+  tallow: 'Tallow', gate: 'Behind the gate',
+  latch: 'Latch', sorrel: 'Sorrel', pip: 'Pip', marrow: 'Marrow', reed: 'Reed', eider: 'Eider', // in the lake castle
+};
 
 /** The first talk: one line of `open`, then `before`, the sword, a practice fight, `after`, and the questions. */
 export const MEETING = {
@@ -97,7 +100,7 @@ export const RETURN = {
     },
     why: { ask: 'Why did it go out?', say: ['Ask me when it’s lit.'] }, // when it has been asked before
     soup: { ask: 'Why didn’t you go with the others?', say: ['There wasn’t enough soup.'] },
-    plenty: { ask: 'They say there’s plenty of soup.', say: ['Do they.', 'Well. I didn’t feel I’d earned any.'] }, // instead of `soup`, after the talk at the lake gate
+    plenty: { ask: 'They say there’s plenty of soup.', say: ['Do they.', 'Well. I didn’t feel I’d earned any.'] }, // instead of `soup`, after a talk with Marrow
   },
   leave: { ask: 'Just warming my hands.', say: ['That’s what it’s for.'] },
 };
@@ -119,7 +122,7 @@ export const END = {
   // Afterwards, one at a time, in turn.
   later: [
     'That small one keeps watching how I do it. I may get a night off yet.',
-    'Somebody should tell them at the lake. They must be sick of soup.',
+    'They’ve opened the gate at the lake. I can see it from here. They must be sick of soup.',
     'They don’t say much. I’ve had worse company. I’ve been worse company.',
     'I expect I’ll get a letter about this. Somebody’s bedroom.',
     'I could have just asked people, you know. It never crossed my mind.',
@@ -128,27 +131,108 @@ export const END = {
   struck: 'That’s enough of that.', // the player strikes one that sits
 };
 
-/** The shut gate of the lake castle. */
+/** At the shut gate of the lake castle. When the talk is over, it opens. */
 export const GATE = {
-  dark: {
-    first: ['Stone or person?'],
-    answers: [
-      { ask: 'Person.', say: ['That’s what a stone would say.'] },
-      { ask: 'Stone.', say: ['Well. At least you’re honest.'] },
-    ],
-    then: ['Nobody comes in until the light’s back.'],
-    unmet: ['If it’s about the light, you want Tallow. South end, by the campfire. You’ll see the smoke.'], // next, if the player has not met Tallow
-    soup: ['Tallow wouldn’t come in with us. Said there wasn’t enough soup.', 'There’s plenty of soup.'],
-    again: ['Is it lit? No? Then no.'],
-    carrying: ['You’re very warm. I can feel it through the wood.', 'They follow you about, don’t they. Could they follow you somewhere else?'], // once, instead of `again`, with a summerstone
+  first: ['Stone or person?'],
+  answers: [
+    { ask: 'Person.', say: ['That’s what a stone would say.'] },
+    { ask: 'Stone.', say: ['Well. At least you’re honest.'] },
+  ],
+  again: 'You again.', // instead of the question, if the player did not hear them out the last time
+  // What follows in the end, and with a summerstone `carrying` instead of `hand`.
+  hand: ['Put your hand on the wood. Flat.', 'It’s warm. It’s a person. Move the wardrobe. No, the other wardrobe.'],
+  carrying: ['You’re very warm. I can feel it through the wood.', 'They follow you about, don’t they. Well, come in quick. Move the wardrobe. No, the other wardrobe.'],
+};
+
+/**
+ * The people in the yard of the lake castle, while the light is out (`dark`) and once it burns again (`lit`): `first` once, and
+ * after that `again`, one at a time, in turn. `warm` comes once in between, if the player carries a summerstone.
+ */
+export const YARD = {
+  // Keeps the gate.
+  latch: {
+    dark: {
+      first: ['Mind the wardrobes. One for every night it’s been dark. That’s eleven.', 'I ask everybody. Stone or person. You’d be surprised how many have to think.'],
+      unmet: ['If it’s about the light, you want Tallow. South end, by the campfire. You’ll see the smoke.'], // next, if the player has not met Tallow
+      again: [
+        'There’s sixty of us. The others are in the hall, asleep. Days we sleep. Nights we listen.',
+        'They come and lean on the gate at night. They don’t push. They just lean.',
+        'Nobody goes out until the light’s back. You can. You were never properly in.',
+        'We run out of wardrobes on Thursday.',
+      ],
+    },
+    lit: {
+      first: ['Stone or person? Oh, never mind.', 'There’s a small one asleep just inside. Pip put a hat on it.'],
+      again: ['Eleven wardrobes out again. They went in a lot easier.', 'I slept with the gate open. I kept getting up to look at it.'],
+    },
+    struck: 'I let you in. Remember that.',
   },
-  lit: {
-    first: [
-      'Stone or person? Oh, never mind.',
-      'Put your hand on the wall. It’s warm. We’ve all got our hands on it in here.',
-      'We’d let you in, but we put a wardrobe against the gate every night. That’s eleven wardrobes.',
-    ],
-    again: ['Ten to go. They went in a lot easier.', 'Nine to go. We found somebody asleep in the last one.'],
+  // Has lent the gate a wardrobe.
+  sorrel: {
+    dark: {
+      first: ['The green one’s mine. They said, just for the one night.', 'That was eleven nights ago. My coat’s still in it.'],
+      again: ['One of the wardrobes is snoring. We can’t work out which.', 'It’s a good wardrobe. It’s holding up half the gate.'],
+    },
+    lit: {
+      first: ['I’ve got my wardrobe back. There’s somebody asleep in it.', 'I don’t like to wake them. It’s been a long eleven nights.'],
+      again: ['They turned over this morning. We’re all very hopeful.', 'I still haven’t got my coat.'],
+    },
+    struck: 'Not the green one.',
+  },
+  // A child.
+  pip: {
+    dark: {
+      first: ['There’s a crack in the gate, down where I am. There’s a small one out there. It waved at me.', 'I waved back. I got sent in.'],
+      warm: ['You’re warm. Can I stand next to you?'],
+      again: ['My mitten went out under the gate. In the morning it was back. Somebody had folded it.', 'I’ve counted them. There’s forty-one. Some of them might be rocks.'],
+    },
+    lit: {
+      first: ['It came in. The small one. It sat down by the gate and went to sleep.', 'I put my hat on it. It’s only a lend.'],
+      again: ['I’m not cold. I’ve got hair.', 'It snores. You have to put your ear right on it.'],
+    },
+    struck: 'I’m a person. I’ve got a hat.',
+  },
+  // Cooks. A bowl of soup warms the player right through.
+  marrow: {
+    dark: {
+      first: ['You’ll have some soup.'],
+      answers: [
+        { ask: 'Please.', say: ['It’s leek. It was leek yesterday.'] },
+        { ask: 'No, thank you.', say: ['It wasn’t a question.'] },
+      ],
+      tallow: ['Tallow wouldn’t come in with us. Said there wasn’t enough soup.', 'There’s plenty of soup.'], // once, if the player has met Tallow
+      warm: ['Stand there a minute. No, nearer the pot.', 'There. It’s never come to the boil that fast.'],
+      again: ['Sixty people, one pot and one spoon. We’re getting to know each other.', 'You’ll have some more. It’s still leek.'],
+    },
+    lit: {
+      first: ['I took a bowl out to the one by the gate. It didn’t eat it. It held it.'],
+      again: ['There’s still soup.', 'I’m thinking of parsnips.'],
+    },
+    struck: 'Not near the pot.',
+  },
+  // Fishes.
+  reed: {
+    dark: {
+      first: ['They won’t touch the lake. I rowed right past them, the first night.', 'They stood along the shore with their arms up. I waved.'],
+      again: ['If it goes badly out there, get your feet wet. They can’t stand it.', 'Fish soup, I said. Marrow said, whose pot is it.'],
+    },
+    lit: {
+      first: ['The boat goes back in the water tomorrow. Nineteen people want the seat at the front.'],
+      again: ['One of them came down to the landing this morning. It looked at the boat. We both decided against it.', 'I’m still the only one who wants fish.'],
+    },
+    struck: 'Mind the boat.',
+  },
+  // Is old, and had a bedroom that the light shone into.
+  eider: {
+    dark: {
+      first: ['It used to shine right in at my window, that light. Every night for thirty years.', 'I wrote a letter about it once.'],
+      again: ['I asked for it to be turned down a bit. I never asked for it to be turned off.', 'I’ve not slept since it went out.'],
+    },
+    lit: {
+      first: ['I’ve written another letter. It says thank you.', 'It took four goes. The first three were about the window.'],
+      again: ['I’ve left the curtains open.', 'I slept like a stone.'],
+    },
+    struck: 'I shall write a letter about that.',
   },
 };
 
@@ -232,7 +316,7 @@ export const PLACES = {
   camp: { label: 'The keeper’s fire' },
   near: { label: 'Near castle', line: 'Near to what, nobody remembers.' },
   bridge: { label: 'The bridge', line: 'Somebody has dropped something.' },
-  lake: { label: 'Lake castle', line: 'The gate is barred. You can smell soup.' },
+  lake: { label: 'Lake castle', line: 'The gate is barred. You can smell soup.', open: 'The gate is wide open. You can smell soup.' }, // `open` once the light burns
   ruins: { label: 'The ruined hall', line: 'No roof. The best window in the valley.' },
   waterfall: { label: 'The waterfall', line: 'The stones are bigger here.' },
   high: { label: 'High castle', line: 'Nobody lives here now. Somebody is feeding the fires.' },

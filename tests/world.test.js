@@ -233,6 +233,43 @@ describe('the nearest castle', () => {
   });
 });
 
+describe('the lake castle', () => {
+  const site = CASTLES.find((c) => c.id === 'lake');
+  const spot = spotsIn(site);
+  const comer = () => {
+    const [x, z] = inCastle(site, 0, site.radius);
+    return createPlayer(world, { x, z });
+  };
+
+  it('has bare ground where people live, and grass along its walls', () => {
+    const kind = (place) => world.groundAt(spot(place).x, spot(place).z).kind;
+    for (const place of [[0, 34], [0, 24], [14, 19], [20, 26], [31, 9], [31, -8], [14.6, -8], [9, -20], [-7, 9]]) {
+      assert.equal(kind(place), GROUND.path, `there is no path at ${place}`);
+    }
+    for (const place of [[37.6, 3], [27.6, 23.4], [20, -32], [-5, 22]]) assert.equal(kind(place), GROUND.grass, `there is no grass at ${place}`);
+  });
+
+  it('keeps its gate shut as long as nobody opens it', () => {
+    assert.equal(world.gate.state, 'shut');
+    assert.throws(() => follow(world, comer(), [[0, 26]].map(spot), { dt: 1 / 60, ahead: 0.6 }), /stuck/);
+  });
+
+  it('leads from the path past the wardrobes through the yard and round to the garden and the nook', () => {
+    try {
+      for (const state of ['ajar', 'open']) {
+        world.gate.set(state);
+        const player = comer();
+        const way = [[0, 44], [1.2, 39.5], [1.2, 34], [0.6, 26], [8.6, 24.5], [8.4, 17], [21, 17], [28, 14], [29.6, 6], [30, -10], [25.6, -23.6], [14.6, -19.4], [6.6, -21], [4.6, -30], [14.4, -19.4], [13.6, -4], [8, 6.4], [0.6, 8], [-7, 9]];
+        const time = follow(world, player, way.map(spot), { dt: 1 / 60, ahead: 0.6 });
+        assert.ok(Math.abs(player.y - site.y) < 0.05, `it ends ${(player.y - site.y).toFixed(1)} m up`);
+        assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
+      }
+    } finally {
+      world.gate.set('shut');
+    }
+  });
+});
+
 describe('the far castle', () => {
   const site = CASTLES.find((c) => c.id === 'high');
   const spot = spotsIn(site);
@@ -278,11 +315,12 @@ describe('trees and rocks', () => {
     for (let i = 0; i < trees.count; i++) {
       const [x, z] = [trees.x[i], trees.z[i]];
       const trunk = TREE_KINDS[trees.kind[i]].trunk * trees.size[i];
-      assert.ok(world.valley.toWater(x, z) > 0, `a tree stands in the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
       if (planted.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.01)) {
+        assert.ok(world.waterAt(x, z) < trees.y[i], `a tree in a yard stands in the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
         found++; // somebody planted it in a castle's yard
         continue;
       }
+      assert.ok(world.valley.toWater(x, z) > 0, `a tree stands in the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
       assert.ok(world.valley.toTrail(x, z) > trunk + MOVE.radius, `a tree stands on a path at ${x.toFixed(0)}, ${z.toFixed(0)}`);
       assert.ok(CASTLES.every((c) => Math.hypot(x - c.x, z - c.z) > c.radius + 4), 'a tree stands in a castle');
     }

@@ -12,12 +12,14 @@ import { BLOWS as FIGHT } from '../src/quest/fight.js';
 import { createHand, HOLD } from '../src/things/hand.js';
 import { createBits, ringStones } from '../src/things/bits.js';
 import { createGaze, keeperShape, JOINTS, PART } from '../src/things/keeper.js';
+import { hatShape, PART as BODY, personShape } from '../src/things/person.js';
+import { PEOPLE, SLEEPER } from '../src/castles/people.js';
 import { CUPS, tableShape } from '../src/things/lamp.js';
 import { createFires, nearest, warmLights } from '../src/things/lights.js';
 import { LONG } from '../src/things/sword.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { saved, start as begin, stone } from './quest.js';
-import { apart, DT, places, site, world } from './valley.js';
+import { apart, DT, places, site, spot, world } from './valley.js';
 import { keys } from './yard.js';
 
 const me = (more = {}) => ({ act: 'ready', t: 0, blow: 0, ...more });
@@ -195,6 +197,66 @@ describe('the keeper', () => {
       was = gaze.yaw;
     }
     assert.ok(worst < 2.5, `${worst.toFixed(1)} degrees from one frame to the next`);
+  });
+});
+
+describe('the people in the lake castle', () => {
+  const shapes = new Map(PEOPLE.map(({ id }) => [id, personShape(id)]));
+  const corners = ({ position }, only = () => true) => Array.from({ length: position.length / 3 }, (_, i) => i).filter(only).map((i) => position.slice(i * 3, i * 3 + 3));
+
+  for (const { id, eyes, sits } of PEOPLE) {
+    const shape = shapes.get(id);
+    const head = corners(shape, (i) => shape.part[i] === BODY.head);
+
+    it(`${id} is a person on the ground, no bigger than one, with a head that is not much of the work`, () => {
+      const all = corners(shape);
+      const low = Math.min(...all.map(([, y]) => y));
+      const high = Math.max(...head.map(([, y]) => y));
+      assert.ok(low > -0.03 && low < 0.04, `reaches down to ${low}`);
+      assert.ok(high > eyes + 0.08 && high < eyes + 0.4, `the head ends ${high - eyes} m above the eyes`);
+      assert.ok(all.length / 3 <= 850, `${all.length / 3} triangles`);
+      // Nobody is met with an elbow in the face: the player's own body ends 0.77 m from the middle.
+      const wide = Math.max(...all.filter(([, y]) => y < 2).map(([x, , z]) => Math.hypot(x, z)));
+      assert.ok(wide < (sits ? 0.75 : 0.66), `${wide} m wide`);
+    });
+
+    it(`${id} has two eyes where the player looks during a talk`, () => {
+      const dark = [];
+      for (let i = 0; i < shape.part.length; i += 3) {
+        const light = Math.max(...shape.color.slice(i * 3, i * 3 + 3));
+        const middle = [0, 1, 2].map((k) => (shape.position[i * 3 + k] + shape.position[i * 3 + 3 + k] + shape.position[i * 3 + 6 + k]) / 3);
+        if (shape.part[i] === BODY.head && light < 0.02 && middle[2] < -0.05 && Math.abs(middle[0]) < 0.09 && Math.abs(middle[1] - eyes) < 0.1) dark.push(middle);
+      }
+      assert.deepEqual(dark.map(([x]) => Math.sign(x)).sort(), [-1, 1], 'one on each side');
+      for (const [, y] of dark) assert.ok(Math.abs(y - eyes) < 0.03, `eyes at ${y} and not at ${eyes}`);
+    });
+  }
+
+  it('are all somebody else', () => {
+    const looks = [...shapes.values()].map(({ color }) => color.slice(0, 900).map((v) => v.toFixed(3)).join());
+    assert.equal(new Set(looks).size, PEOPLE.length);
+  });
+
+  it('look at whoever comes near, up or down as it may be, and straight ahead otherwise', () => {
+    const seen = ({ eyes }, far) => {
+      const gaze = createGaze({ eyes, rest: 0 });
+      for (let i = 0; i < 200; i++) gaze.step(DT, { x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: -far });
+      return gaze.pitch;
+    };
+    const [latch, pip] = ['latch', 'pip'].map((id) => PEOPLE.find((p) => p.id === id));
+    assert.ok(Math.abs(seen(latch, 1.6)) < 8, `${seen(latch, 1.6)}`);
+    assert.ok(seen(pip, 1.6) > 15, `${seen(pip, 1.6)}`);
+    assert.ok(Math.abs(seen(pip, 40)) < 0.5);
+  });
+
+  it('has one who gives a hat away once the light burns', () => {
+    const count = (options) => personShape('pip', options).part.length / 3;
+    const [with_, without] = [personShape('pip'), personShape('pip', { hat: false })];
+    const top = (shape) => Math.max(...corners(shape).map(([, y]) => y));
+    assert.ok(top(with_) > top(without) + 0.05, 'a hat stands higher than hair');
+    assert.ok(count({ hat: false }) <= 850);
+    const hat = hatShape();
+    assert.ok(hat.part.length > 60);
   });
 });
 
@@ -447,6 +509,66 @@ describe('what is drawn of the adventure', () => {
     assert.equal(see('great flame').scale.x, 1);
   });
 
+  describe('in the lake castle', () => {
+    const lit = { stage: 'done', stones: ALL };
+    const inside = spot('lake', 4, 30);
+
+    it('swings the leaves of the gate as far as the adventure says', () => {
+      const turned = () => world.gate.leaves.map((leaf, i) => Math.round(((leaf.yaw - see(`leaf ${i}`).rotation.y) * leaf.side * 180) / Math.PI) + 0);
+      open({}, spot('lake', 0, 42));
+      assert.deepEqual(turned(), [0, 0]);
+      open({ said: ['welcome'] }, inside);
+      assert.deepEqual(turned(), [0, 80]);
+      open(lit, inside);
+      assert.deepEqual(turned(), [90, 90]);
+      world.gate.leaves.forEach((leaf, i) => assert.ok(apart(leaf, see(`leaf ${i}`).position) < 1e-6 && see(`leaf ${i}`).position.y === leaf.y));
+    });
+
+    it('has the wardrobes in the gateway until the light burns, and out in the yard after that', () => {
+      const where = () => ['in', 'out'].filter((place) => see(`wardrobes ${place}`).visible);
+      open({ said: ['welcome'] }, inside);
+      assert.deepEqual(where(), ['in']);
+      open(lit, inside);
+      assert.deepEqual(where(), ['out']);
+    });
+
+    it('shows everybody where the adventure has them, looking the way they stand', () => {
+      for (const [more, when] of [[{ said: ['welcome'] }, 'dark'], [lit, 'lit']]) {
+        open(more, inside);
+        for (const p of places.people) {
+          const drawn = see(p.id);
+          assert.equal(drawn.visible, true, p.id);
+          assert.ok(drawn.position.distanceTo(new THREE.Vector3(p[when].x, p[when].y, p[when].z)) < 1e-6, `${p.id} while it is ${when}`);
+          assert.ok(Math.abs(Math.sin((drawn.rotation.y - p[when].yaw) / 2)) < 1e-6, `${p.id} looks another way`);
+        }
+      }
+    });
+
+    it('does not draw them for somebody far away', () => {
+      open({ said: ['welcome'] }, places.stones[1]);
+      for (const { id } of PEOPLE) assert.equal(see(id).visible, false, id);
+    });
+
+    it('lets their heads turn to the player', () => {
+      const { x, y, z, yaw } = places.people.find((p) => p.id === 'marrow').dark;
+      const heads = [0.6, -0.6].map((turn) => {
+        open({ said: ['welcome'] }, { x: x - Math.sin(yaw + turn) * 1.6, y, z: z - Math.cos(yaw + turn) * 1.6 });
+        frames(2);
+        return see('marrow').getObjectByName('head').rotation.y;
+      });
+      assert.ok(heads[0] > 0.4 && heads[1] < -0.4, `${heads}`);
+    });
+
+    it('has the hat on Pip while it is dark, and on the small one asleep by the gate afterwards', () => {
+      const wears = () => ['pip in a hat', 'pip without a hat', 'asleep in a hat'].filter((name) => see(name).visible);
+      open({ said: ['welcome'] }, inside);
+      assert.deepEqual(wears(), ['pip in a hat']);
+      open(lit, inside);
+      assert.deepEqual(wears(), ['pip without a hat', 'asleep in a hat']);
+      assert.ok(apart(see('asleep in a hat').position, spot('lake', ...SLEEPER.at)) < 1e-6);
+    });
+  });
+
   it('throws chips off one of the stone folk, on the side of the player, where nothing hides them', () => {
     open({ stones: [] }, places.gate);
     for (const [size, high] of [['small', 1.1], ['man', 1.9], ['big', 3.3]]) {
@@ -501,7 +623,7 @@ describe('what is drawn of the adventure', () => {
   });
 
   it('is as bright as ever in another game, whatever the light of the lamp was doing in the last one', () => {
-    game = { player: { ...places.perch, eye: 1.7 }, adventure: { things: { stones: ALL, pebbles: [], fires: ['camp'], keeper: 'stairs', sword: 'down', lamp: 'lit' }, folk: { fight: { waves: [] }, all: [] }, lit: 4 } };
+    game = { player: { ...places.perch, eye: 1.7 }, adventure: { things: { stones: ALL, pebbles: [], fires: ['camp'], keeper: 'stairs', sword: 'down', lamp: 'lit', gate: [90, 90], people: 'lit' }, folk: { fight: { waves: [] }, all: [] }, lit: 4 } };
     frames(DT);
     assert.ok(airUniforms.uGloom.value > 0.1);
     open(null);

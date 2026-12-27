@@ -3,9 +3,9 @@
 // browser.
 
 import { turnBetween } from '../angles.js';
-import { lin } from '../config.js';
-import { add, cross, dot, middle, unit } from '../plants/shape.js';
-import { clamp, random } from '../world/noise.js';
+import { add, middle, unit } from '../plants/shape.js';
+import { clamp } from '../world/noise.js';
+import { tailor } from './cloth.js';
 
 export const PART = { body: 0, head: 1, armR: 2, armL: 3 };
 /** Where each part turns, in metres. */
@@ -17,58 +17,7 @@ const PAINT = {
 };
 
 export function keeperShape() {
-  const rand = random(411);
-  const out = { position: [], normal: [], color: [], part: [] };
-  const near = (v, k) => v + (rand() - 0.5) * k;
-
-  function facet(a, b, c, away, paint, part, light = 1) {
-    let n = cross(add(b, a, -1), add(c, a, -1));
-    if (Math.hypot(...n) < 1e-9) return;
-    const flip = dot(n, away) < 0;
-    n = unit(flip ? n.map((v) => -v) : n);
-    const k = (0.95 + 0.1 * rand()) * light;
-    for (const p of flip ? [a, c, b] : [a, b, c]) {
-      out.position.push(...p);
-      out.normal.push(...n);
-      out.color.push(...lin(PAINT[paint]).map((v) => v * k));
-      out.part.push(part);
-    }
-  }
-  /** Stretch cloth over rings of points. `paint(band, side)` names its colour. */
-  function skin(rings, paint, part, { open = false, inside = false, light = 1 } = {}) {
-    for (let k = 0; k + 1 < rings.length; k++) {
-      const [p, q] = [rings[k], rings[k + 1]];
-      const core = middle([middle(p), middle(q)]);
-      for (let i = 0; i < p.length - (open ? 1 : 0); i++) {
-        const j = (i + 1) % p.length;
-        const away = add(middle([p[i], p[j], q[i], q[j]]), core, -1).map((v) => (inside ? -v : v));
-        const name = typeof paint === 'function' ? paint(k, i) : paint;
-        if ((i + k) % 2) { facet(p[i], p[j], q[i], away, name, part, light); facet(p[j], q[j], q[i], away, name, part, light); }
-        else { facet(p[i], p[j], q[j], away, name, part, light); facet(p[i], q[j], q[i], away, name, part, light); }
-      }
-    }
-  }
-  const cap = (ring, away, paint, part) => { const m = middle(ring); ring.forEach((p, i) => facet(m, p, ring[(i + 1) % ring.length], away, paint, part)); };
-  /** A level ring around [x, y, z]. `front` pushes the side towards the fire further out. */
-  const ring = ([x, y, z], rx, rz, n = 9, { front = 0, rough = 0.02, turn = 0.5 } = {}) => Array.from({ length: n }, (_, i) => {
-    const a = ((i + turn) / n) * Math.PI * 2;
-    const s = -Math.cos(a);
-    return [near(x + Math.sin(a) * rx, rough), near(y, rough), near(z + s * (rz + (s < 0 ? front : 0)), rough)];
-  });
-  /** A tube through points [x, y, z, radius]. */
-  const tube = (path, sides, paint, part, ends = true) => {
-    const rings = path.map(([x, y, z, r], k) => {
-      const along = unit(add(path[Math.min(k + 1, path.length - 1)].slice(0, 3), path[Math.max(k - 1, 0)].slice(0, 3), -1));
-      const side = unit(cross(along, Math.abs(along[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0]));
-      const up = cross(side, along);
-      return Array.from({ length: sides }, (_, i) => {
-        const a = (i / sides) * Math.PI * 2;
-        return [x, y, z].map((v, c) => v + (side[c] * Math.cos(a) + up[c] * Math.sin(a)) * r);
-      });
-    });
-    skin(rings, paint, part);
-    if (ends) { cap(rings[0], add(path[0], path[1], -1), paint, part); cap(rings.at(-1), add(path.at(-1), path.at(-2), -1), paint, part); }
-  };
+  const { out, near, facet, skin, cap, ring, tube } = tailor(PAINT, 411);
 
   // The cloak: over the knees in front, down to the ground all round.
   const cloak = [
@@ -154,18 +103,21 @@ export function keeperShape() {
 const NECK = { most: 65, gives: 110, fast: 130, up: 28, fire: -14 };
 const NEAR = 12; // metres: who is nearer is looked at
 
-/** Where the keeper looks: at whoever is near and not behind them, and otherwise into the fire. In degrees; `pitch` counts up. */
-export function createGaze() {
+/**
+ * Where somebody looks: at whoever is near and not behind them, and otherwise straight ahead, by `rest` degrees up. The keeper
+ * looks into the fire. `eyes` is how high up they have them. In degrees; `pitch` counts up.
+ */
+export function createGaze({ eyes = 1.2, rest = NECK.fire } = {}) {
   const gaze = {
-    yaw: 0, pitch: NECK.fire,
-    /** `keeper` is { x, y, z, yaw }, and `player` where the other one stands. */
-    step(dt, keeper, player) {
-      const [dx, dz] = [player.x - keeper.x, player.z - keeper.z];
+    yaw: 0, pitch: rest,
+    /** `who` looks from { x, y, z, yaw }, and `player` is where the other one stands. */
+    step(dt, who, player) {
+      const [dx, dz] = [player.x - who.x, player.z - who.z];
       const far = Math.hypot(dx, dz);
-      const to = (turnBetween(keeper.yaw, Math.atan2(-dx, -dz)) * 180) / Math.PI;
+      const to = (turnBetween(who.yaw, Math.atan2(-dx, -dz)) * 180) / Math.PI;
       const sees = far < NEAR && Math.abs(to) < NECK.gives;
       const yaw = sees ? clamp(to, -NECK.most, NECK.most) : 0;
-      const pitch = sees ? Math.min(NECK.up, (Math.atan2(player.y + 1.7 - keeper.y - 1.2, Math.max(1, far)) * 180) / Math.PI) : NECK.fire;
+      const pitch = sees ? Math.min(NECK.up, (Math.atan2(player.y + 1.7 - who.y - eyes, Math.max(1, far)) * 180) / Math.PI) : rest;
       const turn = (to, now) => clamp((to - now) * (1 - Math.exp(-dt / 0.25)), -NECK.fast * dt, NECK.fast * dt);
       gaze.yaw += turn(yaw, gaze.yaw);
       gaze.pitch += turn(pitch, gaze.pitch);

@@ -2,6 +2,7 @@
 // Runs without a browser, so tests can walk through it.
 
 import { buildCastle } from '../castles/build.js';
+import { buildLakeGate } from '../castles/lakegate.js';
 import { TREE_KINDS } from '../config.js';
 import { buildFinds, buildWayside } from '../finds/build.js';
 import { CASTLES, FINDS, LAKE, PLACES } from '../layout.js';
@@ -49,7 +50,8 @@ export async function createWorld(onProgress = () => {}) {
   await onProgress(0.75, 'Letting the sun in');
   const sunlight = bakeSunlight({ land, buildings, trees });
 
-  const colliders = buildings.flatMap((b) => b.colliders);
+  const gate = buildLakeGate(CASTLES.find((c) => c.id === 'lake'));
+  const colliders = [...buildings, gate].flatMap((b) => b.colliders);
   for (let i = 0; i < trees.count; i++) {
     const kind = TREE_KINDS[trees.kind[i]];
     colliders.push({ kind: 'cyl', x: trees.x[i], z: trees.z[i], r: kind.trunk * trees.size[i], y0: trees.y[i] - 1, y1: trees.y[i] + kind.height * trees.size[i] });
@@ -68,6 +70,7 @@ export async function createWorld(onProgress = () => {}) {
     land,
     valley,
     castles,
+    gate, // of the lake castle. The adventure opens it
     finds,
     trees,
     farTrees,
