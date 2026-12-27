@@ -179,6 +179,33 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(Math.max(...column) < 1.25 * Math.max(floor, wall), `between a floor of ${floor.toFixed(0)} and a wall of ${wall.toFixed(0)} something shines with ${Math.max(...column).toFixed(0)}`);
   });
 
+  it('can let light roll over a darkened valley: bright up to the ring, dark beyond it', async () => {
+    const top = [-44, -4.2];
+    const over = [40, 900]; // out over the valley
+    const plain = await lookInFarCastle(top, 43, over, -0.12);
+    const { x, z } = CASTLES.find((c) => c.id === 'high');
+    const ring = (radius, bright, gloom) => page.evaluate(async (v) => {
+      const { airUniforms } = await import('/src/air.js');
+      airUniforms.uDawn.value.set(...v.slice(0, 4));
+      airUniforms.uGloom.value = v[4];
+    }, [x, z, radius, bright, gloom]);
+    const mean = (column, from, to) => {
+      const part = column.slice(Math.round(from * column.length), Math.round(to * column.length));
+      return part.reduce((a, b) => a + b, 0) / part.length;
+    };
+    await ring(0, 0, 1);
+    const dark = await lookInFarCastle(top, 43, over, -0.12);
+    await ring(1100, 1, 1);
+    const lit = await lookInFarCastle(top, 43, over, -0.12);
+    await ring(0, 0, 0);
+    const again = await lookInFarCastle(top, 43, over, -0.12);
+    // The column runs from the bottom of the picture up: the castle, the meadows from about 0.4, the far cliffs, the sky.
+    assert.ok(mean(dark.column, 0, 1) < 0.75 * mean(plain.column, 0, 1), 'the valley is dark');
+    assert.ok(mean(lit.column, 0.41, 0.48) > 1.1 * mean(plain.column, 0.41, 0.48), 'the ring has just been here');
+    assert.ok(mean(lit.column, 0.55, 0.65) < 1.02 * mean(dark.column, 0.55, 0.65), 'but not yet here');
+    assert.ok(Math.abs(mean(again.column, 0, 1) - mean(plain.column, 0, 1)) < 2, 'and nothing of it stays');
+  });
+
   it('draws again before the player can see a change of quality', async () => {
     const order = await page.evaluate(() => new Promise((done) => {
       const { quality, renderer } = window.game;
