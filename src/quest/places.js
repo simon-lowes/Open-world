@@ -95,6 +95,18 @@ export const inReach = (feet, thing, reach = 2) => Math.hypot(feet.x - thing.x, 
 /** The way to look from one spot to another, as the player's yaw. */
 export const towards = (from, to) => Math.atan2(from.x - to.x, from.z - to.z);
 
+/** The world as the stone folk see it: they do not walk through the falling water either. */
+export function dryFor(world) {
+  const fall = SITES.waterfall;
+  const [sin, cos] = fall.gate.map((v) => v / Math.hypot(...fall.gate));
+  const behind = (x, z) => {
+    const [dx, dz] = [x - fall.x, z - fall.z];
+    const front = dx * sin + dz * cos;
+    return front > 0 && front < 9 && Math.abs(dx * cos - dz * sin) < 3.8;
+  };
+  return { ...world, waterAt: (x, z) => (behind(x, z) ? 1e9 : world.waterAt(x, z)) };
+}
+
 /** Everything in world coordinates. */
 export function placesIn(world) {
   const spot = (id, [right, front], up = null) => {
