@@ -1,5 +1,6 @@
 // Walking: turns keys and a direction into movement over the land, up steps, along walls and through shallow water.
-// Nothing here needs a browser, so the tests can walk the valley in Node.
+// Nothing here needs a browser, so the tests can walk the valley in Node. The player walks like this, and so does everybody
+// else on two feet: a body has its own width and height, and its own idea of how deep it wades.
 //
 // A frame is cut into steps of at most 1/120 s, so the game feels the same on a slow and a fast screen. In each step
 //  1. the velocity eases towards what the keys ask for, or the player falls,
@@ -45,16 +46,28 @@ const wall = { x: 0, z: 0 }; // from landWall: direction into the wall
 const slope = { x: 0, z: 0 }; // from tooSteep: rise over run towards +x and +z
 
 /** A player standing at (x, z), or at the nearest place where it is possible to stand. */
-export function createPlayer(world, { x, z, yaw = 0, pitch = 0 }) {
-  const player = {
+export function createPlayer(world, place) {
+  const player = createBody(world, { ...place, swims: true });
+  player.clearance = spaceAround(player, world);
+  return player;
+}
+
+/**
+ * Anybody who walks: `radius` wide on each side and `height` tall. They go into water down to `wade`. Who `swims` is carried
+ * ashore from any deeper. The others sink.
+ */
+export function createBody(world, { x, z, yaw = 0, pitch = 0, radius = MOVE.radius, height = MOVE.height, wade = MOVE.wade, swims = false }) {
+  const body = {
+    radius, height, wade, swims,
     x, y: 0, z, // the feet
     vx: 0, vy: 0, vz: 0,
     yaw, pitch,
     eye: CAMERA.eye, // height of the eyes above the feet
     grounded: true,
     wading: false,
+    sunk: false, // lies in deeper water than it wades in
     speed: 0, // over the ground, in metres per second
-    clearance: 0, // free space between the body and the nearest wall
+    clearance: 0, // free space between the body and the nearest wall; only known for the player
     bob: 1, // how much the head moves with each footstep; 0 for people who prefer no such motion
 
     airTime: 0, // seconds since the feet last stood on something
@@ -67,21 +80,26 @@ export function createPlayer(world, { x, z, yaw = 0, pitch = 0 }) {
     stride: 0, // footsteps taken, for the bob of the head
     sag: 0, sagSpeed: 0, // the head's spring
   };
-  findPlace(world, player, canStand, Infinity);
-  player.x = player.shoreX;
-  player.z = player.shoreZ;
-  player.y = world.heightAt(player.x, player.z);
-  player.clearance = spaceAround(player, world);
-  return player;
+  findPlace(world, body, canStand, Infinity);
+  body.x = body.shoreX;
+  body.z = body.shoreZ;
+  body.y = world.heightAt(body.x, body.z);
+  return body;
 }
 
 /** Move the player by `dt` seconds. `input` is { forward: -1..1, right: -1..1, sprint, walk, jump }. */
 export function stepPlayer(player, input, dt, world) {
+  if (!(dt > 0)) return;
+  stepBody(player, input, dt, world);
+  player.clearance = spaceAround(player, world);
+}
+
+/** Move anybody by `dt` seconds. Their `input` may also hold a `pace` of their own, in metres per second. */
+export function stepBody(body, input, dt, world) {
   const time = Math.min(dt, 0.1);
   if (!(time > 0)) return;
   const steps = Math.ceil(time / LONGEST_STEP - 0.01);
-  for (let i = 0; i < steps; i++) step(player, input, time / steps, world);
-  player.clearance = spaceAround(player, world);
+  for (let i = 0; i < steps; i++) step(body, input, time / steps, world);
 }
 
 function step(p, input, dt, world) {
@@ -101,7 +119,7 @@ function step(p, input, dt, world) {
   let free = p.vy;
   if (!p.grounded) free = Math.max(p.vy - MOVE.gravity * dt, -TOP_FALL_SPEED);
   let freeY = p.y + ((p.vy + free) / 2) * dt;
-  const highest = free > 0 && !p.grounded ? ceilingOver(p, near) - MOVE.height : Infinity;
+  const highest = free > 0 && !p.grounded ? ceilingOver(p, near) - p.height : Infinity;
   if (freeY > highest) {
     freeY = highest;
     free = 0;
@@ -116,7 +134,9 @@ function step(p, input, dt, world) {
   y = setDown(p, world, near, feet, y, dt);
   moveHead(p, y - freeY, p.vy - free, dt);
   p.y = y;
-  p.wading = world.waterAt(p.x, p.z) - y > 0.1;
+  const depth = world.waterAt(p.x, p.z) - y;
+  p.wading = depth > 0.1;
+  p.sunk = !p.swims && depth > p.wade + 0.02;
 }
 
 /** Ease the velocity towards what the keys ask for. */
@@ -136,7 +156,7 @@ function steer(p, input, dt, world) {
   }
   const steepness = Math.sqrt(p.slopeX * p.slopeX + p.slopeZ * p.slopeZ);
   const uphill = steepness > 0 ? (wishX * p.slopeX + wishZ * p.slopeZ) / (steepness * steepness) : 0;
-  let pace = input.walk ? MOVE.walk : input.sprint && input.forward > 0 ? MOVE.sprint : MOVE.run;
+  let pace = input.pace ?? (input.walk ? MOVE.walk : input.sprint && input.forward > 0 ? MOVE.sprint : MOVE.run);
 
   if (p.sliding && uphill > 0) {
     // Nobody runs up a cliff.
@@ -155,10 +175,10 @@ function steer(p, input, dt, world) {
 
     const depth = world.waterAt(p.x, p.z) - p.y;
     if (depth > 0) {
-      pace *= 1 - 0.5 * Math.min(1, depth / MOVE.wade);
+      pace *= 1 - 0.5 * Math.min(1, depth / p.wade);
       if (uphill < 0) {
         // The last stretch before deep water gets harder and harder.
-        const hold = clamp(((depth + steepness * REACH) / MOVE.wade - 0.4) / 0.5, 0, 1);
+        const hold = clamp(((depth + steepness * REACH) / p.wade - 0.4) / 0.5, 0, 1);
         wishX -= p.slopeX * uphill * hold;
         wishZ -= p.slopeZ * uphill * hold;
       }
@@ -198,7 +218,7 @@ function ceilingOver(p, near) {
   let lowest = Infinity;
   for (let i = 0; i < near.length; i++) {
     const c = near[i];
-    if (c.y0 < lowest && c.y0 >= p.y + MOVE.height - SKIN && gapTo(c, p.x, p.z) < MOVE.radius - SKIN) lowest = c.y0;
+    if (c.y0 < lowest && c.y0 >= p.y + p.height - SKIN && gapTo(c, p.x, p.z) < p.radius - SKIN) lowest = c.y0;
   }
   return lowest;
 }
@@ -210,14 +230,14 @@ function moveAcross(p, world, near, feet, dx, dz) {
   let z = p.z + dz;
   for (let round = 0; round < 5; round++) {
     let hit = false;
-    const floor = Math.max(feet, floorAt(near, x, z, world.heightAt(x, z), feet + STEP_UP));
+    const floor = Math.max(feet, floorAt(p, near, x, z, world.heightAt(x, z), feet + STEP_UP));
     for (let i = 0; i < near.length; i++) {
       const c = near[i];
-      if (!stands(c, feet, floor + MOVE.height)) continue;
+      if (!stands(c, feet, floor + p.height)) continue;
       const gap = gapTo(c, x, z);
-      if (gap > MOVE.radius - SKIN) continue;
-      const push = MOVE.radius - gap;
-      if (push > DEEP && !stands(c, feet, p.y + MOVE.height)) {
+      if (gap > p.radius - SKIN) continue;
+      const push = p.radius - gap;
+      if (push > DEEP && !stands(c, feet, p.y + p.height)) {
         // The ground rises here under a low ceiling.
         p.vx = p.vz = 0;
         return;
@@ -237,7 +257,7 @@ function moveAcross(p, world, near, feet, dx, dz) {
       }
     }
     if (hit) continue;
-    if (!world.inside(x, z) || world.heightAt(x, z) > feet + STEP_UP || (p.grounded && tooDeep(world, near, x, z, feet))) break;
+    if (!world.inside(x, z) || world.heightAt(x, z) > feet + STEP_UP || (p.grounded && tooDeep(p, world, near, x, z, feet))) break;
     p.x = x;
     p.z = z;
     return;
@@ -248,14 +268,14 @@ function moveAcross(p, world, near, feet, dx, dz) {
 /** Put the feet on the ground, let them slide or float, or let the player fall. Returns the new height of the feet. */
 function setDown(p, world, near, feet, y, dt) {
   const land = world.heightAt(p.x, p.z);
-  const floor = floorAt(near, p.x, p.z, land, feet + STEP_UP);
-  const afloat = world.waterAt(p.x, p.z) - MOVE.wade;
-  if (p.swimTime === 0 && afloat > floor && y <= afloat) {
+  const floor = floorAt(p, near, p.x, p.z, land, feet + STEP_UP);
+  const afloat = world.waterAt(p.x, p.z) - p.wade;
+  if (p.swims && p.swimTime === 0 && afloat > floor && y <= afloat) {
     findPlace(world, p, isShore, afloat);
     p.swimTime = dt;
     p.bankY = afloat;
   }
-  if (p.swimTime > 0 && !isShore(world, p.x, p.z)) {
+  if (p.swimTime > 0 && !isShore(world, p.x, p.z, p)) {
     p.grounded = p.sliding = false;
     const lowest = Math.min(Math.max(floor, afloat, p.bankY), p.y + CLIMB_OUT * dt);
     if (y > lowest) return y;
@@ -362,21 +382,21 @@ function stands(c, feet, head) {
 }
 
 /** What the feet stand on: the land, or the highest top under the body that is not above `highest`. */
-function floorAt(near, x, z, land, highest) {
+function floorAt(p, near, x, z, land, highest) {
   let floor = land;
   for (let i = 0; i < near.length; i++) {
     const c = near[i];
-    if (c.y1 > floor && c.y1 <= highest && gapTo(c, x, z) < MOVE.radius - SKIN) floor = c.y1;
+    if (c.y1 > floor && c.y1 <= highest && gapTo(c, x, z) < p.radius - SKIN) floor = c.y1;
   }
   return floor;
 }
 
-/** True where someone walking with their feet at this height would sink in too deep. */
-function tooDeep(world, near, x, z, feet) {
+/** True where someone walking with their feet at this height would sink in too deep. Only swimmers walk off a bridge. */
+function tooDeep(p, world, near, x, z, feet) {
   const level = world.waterAt(x, z);
-  if (level < feet - ABOVE_WATER) return false;
+  if (p.swims && level < feet - ABOVE_WATER) return false;
   const land = world.heightAt(x, z);
-  return level - land > MOVE.wade && level - floorAt(near, x, z, land, feet + STEP_UP) > MOVE.wade;
+  return level - land > p.wade && level - floorAt(p, near, x, z, land, feet + STEP_UP) > p.wade;
 }
 
 /**
@@ -403,7 +423,7 @@ function shutness(p, world, near, x, y, z, dx, dz, steepest) {
   const ax = x + dx * REACH;
   const az = z + dz * REACH;
   if (!world.inside(ax, az)) return 1;
-  if (p.grounded && tooDeep(world, near, ax, az, y)) return 1;
+  if (p.grounded && tooDeep(p, world, near, ax, az, y)) return 1;
   const climb = (world.heightAt(ax, az) - y) / REACH;
   if (climb <= steepest) return 0;
   // Look twice as far, so that a bump shorter than a metre does not count.
@@ -427,31 +447,31 @@ function tooSteep(world, x, y, z) {
   return Math.min(rise, fall) > MOVE.maxClimb * REACH;
 }
 
-/** True on open, dry ground. */
-function canStand(world, x, z) {
+/** True on open, dry ground, where this body has room. */
+export function canStand(world, x, z, body = MOVE) {
   if (!world.inside(x, z)) return false;
   const y = world.heightAt(x, z);
   if (world.waterAt(x, z) > y || tooSteep(world, x, y, z)) return false;
   const near = world.collidersNear(x, z);
   for (let i = 0; i < near.length; i++) {
-    if (stands(near[i], y, y + MOVE.height) && gapTo(near[i], x, z) < MOVE.radius) return false;
+    if (stands(near[i], y, y + body.height) && gapTo(near[i], x, z) < body.radius) return false;
   }
   return true;
 }
 
 /** True on dry ground that leads on in some direction, so that deep water cannot keep the player there. */
-function isShore(world, x, z) {
-  if (!canStand(world, x, z)) return false;
+function isShore(world, x, z, body) {
+  if (!canStand(world, x, z, body)) return false;
   for (let i = 0; i < 8; i++) {
     let r = 1;
-    while (r <= WAY_ON && canStand(world, x + AROUND_X[i] * r, z + AROUND_Z[i] * r)) r++;
+    while (r <= WAY_ON && canStand(world, x + AROUND_X[i] * r, z + AROUND_Z[i] * r, body)) r++;
     if (r > WAY_ON) return true;
   }
   return false;
 }
 
 /**
- * Set the player's shore to the nearest place that passes `test`. A metre up from `level` counts like three metres
+ * Set the body's shore to the nearest place that passes `test`. A metre up from `level` counts like three metres
  * along, so a low shore can win against a high one. Searches in growing circles.
  */
 function findPlace(world, p, test, level) {
@@ -462,7 +482,7 @@ function findPlace(world, p, test, level) {
       const x = p.x + r * Math.cos((i / spots) * 2 * Math.PI);
       const z = p.z + r * Math.sin((i / spots) * 2 * Math.PI);
       const way = r + 3 * Math.max(0, world.heightAt(x, z) - level);
-      if (way >= best || !test(world, x, z)) continue;
+      if (way >= best || !test(world, x, z, p)) continue;
       best = way;
       p.shoreX = x;
       p.shoreZ = z;
@@ -473,7 +493,7 @@ function findPlace(world, p, test, level) {
 /** Free space between the body and the nearest wall, ceiling or cliff, as seen from the eyes; at most 3 m. */
 function spaceAround(p, world) {
   const eyes = p.y + p.eye;
-  let nearest = 3 + MOVE.radius;
+  let nearest = 3 + p.radius;
   const near = world.collidersNear(p.x, p.z);
   for (let i = 0; i < near.length; i++) {
     const c = near[i];
@@ -489,7 +509,7 @@ function spaceAround(p, world) {
     const up = Math.max(0, eyes - land);
     nearest = Math.min(nearest, Math.sqrt(r * r + up * up));
   }
-  return Math.max(0, nearest - MOVE.radius);
+  return Math.max(0, nearest - p.radius);
 }
 
 function clamp(v, low, high) {
