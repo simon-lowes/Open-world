@@ -251,6 +251,10 @@ void main() {
   c = mix( c, FOAM * ( SUNLIGHT * 0.53 * sun * lit + SKYLIGHT ) * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
   a = mix( a, 1.0, max( foam, flash ) );
 
+  // Something warm lies on the bed: over it the water lets its light through, in a pool two metres wide.
+  float over = pow( min( 1.0, lampGlow( vPos ).r / 5.0 ), 5.0 ) * ( 1.0 - foam );
+  a *= 1.0 - 0.72 * over;
+  c += vec3( 0.42, 0.17, 0.03 ) * over;
   c = applyAir( c, vPos );
   gl_FragColor = vec4( c, a * vWater.w );
   #include <tonemapping_fragment>
@@ -344,6 +348,9 @@ void main() {
     float gaps = mix( 0.12, 0.55, smoothstep( 4.0, 45.0, away ) ); // whoever stands right behind it can look out between the strands
     a = min( 1.0, vWater.z * mix( gaps, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) ) ) * smoothstep( 0.02, 0.3, edge );
   }
+  // Something warm lies behind it: the white water turns to honey.
+  vec3 glow = lampGlow( vPos );
+  c = mix( c, c * vec3( 1.2, 0.74, 0.3 ), min( 0.92, glow.r * 0.3 ) ) + glow * 0.12;
   gl_FragColor = vec4( applyAir( c, vPos ), a );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

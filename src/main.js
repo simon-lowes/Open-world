@@ -7,6 +7,7 @@ import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
 import { buildFolk } from './folk.js';
+import { buildHand } from './hand.js';
 import { createFeet, createFolkFeet, soundPlaces } from './hearing.js';
 import { createHud } from './hud.js';
 import { buildLandMeshes } from './land.js';
@@ -21,6 +22,7 @@ import { buildSky } from './sky.js';
 import { createSounds } from './sounds.js';
 import { useSunlight } from './sunlight.js';
 import { createTell } from './tell.js';
+import { buildThings } from './things.js';
 import { createUI } from './ui.js';
 import { createView } from './view.js';
 import { buildWater } from './water.js';
@@ -141,7 +143,9 @@ async function start() {
   const tell = createTell({ sounds, hud, onSave: () => session.keep(), onWake: look, onKick: view.kick });
   session = createSession({ world, places, saves, player, onLook: look, onBegin: () => hud.hush() });
   const folk = buildFolk(world, places, session);
-  scene.add(folk.object);
+  const things = buildThings(world, places, session);
+  const hand = buildHand(camera, session);
+  scene.add(folk.object, things.object, camera);
   goTo = (id) => {
     session.goTo(session.places.find((p) => p.id === id));
     hud.hush();
@@ -188,6 +192,8 @@ async function start() {
     view.place(played, player, { others: adventure.folk.all, dark: adventure.signs.dark });
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     folk.update(played, camera, player);
+    things.update(played, camera, player);
+    hand.update(played, player);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
     renderer.render(scene, camera);
     if (showStats && now > statsDue) {

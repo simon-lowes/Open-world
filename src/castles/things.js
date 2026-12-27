@@ -69,6 +69,15 @@ export function logs(shape) {
   shape.solidBox(0, -0.05, 2.9, 1.1, 1.1);
 }
 
+/** The keeper's log, across the way they look. It is as solid as whoever sits on it, so nobody gets on top of either. */
+export function seat(shape) {
+  const { wood } = shape.paints;
+  const cut = paint(0xd6b98a, 0xc4a06c, 0.05);
+  pole(shape, [-0.62, 0.17, -0.15], [0.64, 0.17, -0.12], 0.2, 8, wood, wood);
+  pole(shape, [-0.65, 0.17, -0.15], [0.67, 0.17, -0.12], 0.165, 8, cut, cut); // the bark ends a little earlier
+  shape.solidBox(0, 0.12, 1.32, 0.95, 1.42);
+}
+
 export function bench(shape) {
   const { wood } = shape.paints;
   for (const x of [-0.75, 0.75]) box(shape, [x - 0.08, x + 0.08], [-0.1, 0.44], [-0.18, 0.18], wood);

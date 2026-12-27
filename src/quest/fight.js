@@ -30,6 +30,9 @@ const SWORD = {
   sharp: 1.2, // seconds in which it must come
 };
 
+/** When the blows hit and end, for the hand that is seen (src/things/hand.js). */
+export const BLOWS = SWORD.blows;
+
 const GUARD = {
   arc: 70 * rad,
   timed: 0.25, // raised no longer ago than this: a timed guard

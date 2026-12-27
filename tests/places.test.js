@@ -162,10 +162,12 @@ describe('the lamp on the tower', () => {
 
   it('leaves room for the keeper in a corner, out of the way of those who walk round it, with the valley behind', () => {
     const { perch, lamp, seats } = places;
-    const player = createPlayer(world, perch);
     assert.ok(Math.abs(perch.y - lamp.y) < 0.01);
-    assert.equal(Number.isNaN(walkStraight(world, player, { ...lamp, x: lamp.x + (perch.x - lamp.x) * 0.5, z: lamp.z + (perch.z - lamp.z) * 0.5 }, perch)), false, 'something is in the way');
-    assert.ok(distance(perch, lamp) > 4.4 + 0.55 + 0.6, 'they would bump into the keeper');
+    // The keeper's seat is solid, so people walk up to it: from halfway to an arm's length in front of it.
+    const share = (s) => ({ ...lamp, x: lamp.x + (perch.x - lamp.x) * s, z: lamp.z + (perch.z - lamp.z) * s });
+    const far = distance(perch, lamp);
+    assert.equal(Number.isNaN(walkStraight(world, createPlayer(world, share(0.5)), share(0.5), share(1 - 1.3 / far))), false, 'something is in the way');
+    assert.ok(far > 4.4 + 0.55 + 0.6, 'they would bump into the keeper');
     for (const seat of seats) assert.ok(distance(perch, seat) > 2.2);
     assert.ok(perch.z - lamp.z > 4, 'the valley lies to the south');
     assert.ok(Math.abs(turnBetween(perch.yaw, towards(perch, lamp))) < 1e-9);

@@ -132,7 +132,7 @@ export function placesIn(world) {
   const onGround = ({ x, z }) => ({ x, y: world.heightAt(x, z), z });
 
   const camp = spot('camp', [0, 0]);
-  const keeper = spot('camp', [-0.15, -1.45]);
+  const keeper = spot('camp', [-0.15, -1.38]);
   keeper.yaw = towards(keeper, camp);
   const beside = (id, fire, [dx, dz]) => {
     const far = Math.hypot(dx, dz) / 2;

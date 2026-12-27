@@ -3,7 +3,7 @@
 
 import { box } from '../castles/parts.js';
 import { paint } from '../castles/shape.js';
-import { pole } from '../castles/things.js';
+import { pole, seat } from '../castles/things.js';
 import { ring, round, sweep } from '../castles/walls.js';
 import { style as hall } from './ruins.js';
 
@@ -30,7 +30,8 @@ export function draw(shape) {
   const { wood, cut, cloth, iron, canvas } = shape.paints;
   hearth(shape);
   shape.fire([0, FLAME.up, 0], FLAME.size);
-  // A few split logs, a rolled blanket and a pack, within reach of the seat.
+  shape.place([-0.15, 0, -1.38], 6, () => seat(shape));
+  // A few split logs, a rolled blanket and a pack, within reach of it.
   shape.place([-1.35, 0, -1.35], 40, () => {
     for (const [x, y] of [[-0.17, 0.08], [0, 0.08], [0.17, 0.08], [-0.08, 0.23], [0.09, 0.23]]) pole(shape, [x, y, -0.28], [x + 0.02, y, 0.28], 0.085, 6, wood, cut);
   });
