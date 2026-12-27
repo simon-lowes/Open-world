@@ -41,8 +41,8 @@ export function createGathering(folk, { lamp, seats, homes }) {
   function follow() {
     chase = true;
     count = 0;
-    for (const f of eight) {
-      if (f.act === 'heap') continue;
+    for (const f of eight) { // the beaten ones as well: with so much warmth that near, nobody stays down
+      f.hp = f.full;
       f.k = FOLLOWS[f.k.size];
       begin(f, 'climb');
     }

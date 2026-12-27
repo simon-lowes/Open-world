@@ -50,6 +50,16 @@ describe('the last run', () => {
     assert.ok(times[0] < 6 && times[5] < 18, `after ${times.map((t) => t.toFixed(0)).join()} s`);
   });
 
+  it('even those get up again who have been beaten in the court, so that nobody climbs alone', () => {
+    const play = lastRun();
+    play.folk.lay(play.eight.map((f) => f.id));
+    play.wait(3);
+    assert.ok(play.eight.every((f) => f.act === 'heap'));
+    run(play);
+    play.wait(18);
+    assert.ok(play.up().length >= 5, `only ${play.up().length} came up`);
+  });
+
   it('nobody strikes on the platform', () => {
     const play = lastRun();
     run(play);
@@ -150,11 +160,10 @@ describe('when the lamp burns', () => {
     assert.equal(strikes.length, 0);
   });
 
-  it('those come as well who had fallen to pieces', () => {
+  it('those come as well who have fallen to pieces again', () => {
     const play = lastRun();
-    play.folk.lay(play.eight.map((f) => f.id));
     run(play);
-    assert.equal(play.up().length, 0);
+    play.folk.lay(play.eight.map((f) => f.id));
     lightUp(play);
     sit(play);
   });

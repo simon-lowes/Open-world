@@ -22,12 +22,12 @@ export const saved = (more = {}) => ({
 });
 
 /** Begins a game, or goes on with a saved one. The player stands `at` a spot, or where the game says. */
-export function start({ from = null, at, seed = 1 } = {}) {
+export function start({ from = null, at, seed = 1, who = 'average' } = {}) {
   const adventure = createAdventure(world, from, { places, seed });
   const spotNow = at ?? adventure.start ?? LEDGE;
   const player = Object.assign(createPlayer(world, spotNow), spotNow);
   const all = [];
-  const bot = createBot('average', random(1000 + seed));
+  const bot = createBot(who, random(1000 + seed));
   const game = {
     adventure, player, all, now: 0,
     of: (what) => all.filter((e) => e.what === what),
@@ -92,12 +92,15 @@ export function start({ from = null, at, seed = 1 } = {}) {
       return game;
     },
     /**
-     * Goes through all these spots at a run, and fights whoever comes near on the way. Returns false when the player has
-     * gone cold and is somewhere else now.
+     * Goes through all these spots at a run, and fights whoever comes near on the way. In front of a wall it tries further
+     * along, first on one side and then on the other. Returns false when the player has gone cold and is somewhere else now.
      */
     go(points, { fights = true, each = () => {}, seconds = 900, ...pressed } = {}) {
       let next = 0;
       let still = 0;
+      let aside = 0; // seconds that it still walks sideways
+      let side = 1;
+      let walls = 0;
       const falls = game.of('falls').length;
       for (let t = 0; t < seconds; t += DT) {
         while (next < points.length && apart(player, points[next]) < 0.7) next++;
@@ -113,10 +116,13 @@ export function start({ from = null, at, seed = 1 } = {}) {
           still = 0;
         } else {
           const goal = points[next];
-          game.tick({ yaw: towards(player, goal), forward: 1, ...pressed });
+          aside -= DT;
+          game.tick({ yaw: towards(player, goal), forward: aside > 0 ? -0.3 : 1, right: aside > 0 ? side : 0, ...pressed });
           still = player.speed < 0.6 ? still + DT : 0;
-          if (still > 2 && next > 0) [next, still] = [next - 1, 0];
-          else if (still > 8) break;
+          if (still > 1.5) {
+            if (++walls > 24) break;
+            [still, side, aside] = [0, -side, 1 + 0.4 * walls];
+          }
         }
         if (each() === false) return true;
       }
@@ -158,8 +164,8 @@ const behindWater = part(toFall, 3, 8);
 export const WAYS = {
   camp: [...part(down, 1, 7), ...part(toCamp, 0, 4), guest],
   bridge: [...part(toCamp, 0, 3).reverse(), ...part(down, 7, 11), ...part(toLake, 1, 7), ...intoRiver],
-  ruins: [spot('bridge', 14, 32), ...part(toLake, 6, 15), ...part(toHigh, 1, 4), ...part(toRuins, 0, 5), ...upTheWall],
-  waterfall: [...[...upTheWall].reverse(), ...part(toHigh, 4, 6), ...part(toFall, 0, 3), ...behindWater],
+  ruins: [spot('bridge', 13, 26), spot('bridge', 14, 32), ...part(toLake, 6, 15), ...part(toHigh, 1, 4), ...part(toRuins, 0, 5), ...upTheWall],
+  waterfall: [...[...upTheWall].reverse(), ...part(toRuins, 0, 5).reverse(), ...part(toHigh, 4, 6), ...part(toFall, 0, 3), ...behindWater],
   high: [...[...behindWater].reverse(), ...part(toHigh, 6, 14), spot('high', 0, 40), spot('high', 0, 28), ...upTheTower],
 };
 
@@ -171,3 +177,97 @@ export const SHORT = {
   high: [spot('high', 0, 40), spot('high', 0, 28), ...upTheTower],
 };
 export const menu = (id) => PLACES.find((p) => p.id === id);
+
+// All of it
+
+/** The spot in front of the keeper on the tower, from which one looks at the lamp and not at the keeper. */
+const beforePerch = { ...places.perch };
+
+/**
+ * Plays from the start to the end, and fetches the stones in this order. `onFoot` walks all the way, otherwise the menu
+ * takes the player to the places. `reload` saves after every step and goes on with a new page, and `falls` lets the player
+ * go cold once with the first stone. `who` is one of the players in bots.js, and `tell` hears how it goes.
+ */
+export function journey(order, { onFoot = false, reload = false, falls = false, seed = 1, who, tell = () => {} } = {}) {
+  let game = start({ seed, who });
+  let minutes = 0;
+  const report = (what) => tell(`${((minutes + game.now) / 60).toFixed(1)} min  ${what}`, game);
+  const again = () => {
+    if (!reload) return;
+    const data = JSON.parse(JSON.stringify(game.adventure.save(game.player)));
+    minutes += game.now;
+    game = start({ from: data, seed: ++seed, who });
+  };
+  const meet = () => game.go([guest], { fights: false }) && game.wait(0.4, { yaw: guest.yaw }).use();
+  const talking = () => game.adventure.signs.talk;
+
+  if (onFoot) game.go(WAYS.camp);
+  else game.jump(guest);
+  report('at the fire');
+  meet();
+  game.read();
+  again();
+  if (!game.fight()) throw new Error('nobody goes cold at the campfire');
+  report('the first fight is over');
+  again();
+  if (!onFoot) game.jump(guest);
+  meet();
+  if (!talking()) throw new Error('the keeper has nothing more to say');
+  game.read();
+  again();
+
+  for (const id of order) {
+    for (let tries = 1; !game.adventure.things.stones.includes(id); tries++) {
+      if (tries > 8) throw new Error(`${id} is out of reach`);
+      if (!onFoot) game.jump(menu(id));
+      if (!game.go(onFoot && tries === 1 ? WAYS[id] : SHORT[id])) {
+        report(`cold on the way to the ${id}`);
+        continue;
+      }
+      game.wait(0.2);
+      if (game.adventure.signs.prompt) game.use();
+    }
+    report(`has the stone of the ${id}`);
+    again();
+    if (falls && id === order[0]) {
+      game.chill().wait(5);
+      again();
+    }
+    if (!game.fight(40)) report(`cold after the ${id}`);
+    again();
+  }
+
+  const { lamp, perch } = places;
+  const upThere = () => game.player.y > lamp.y - 1;
+  for (let tries = 1; !upThere(); tries++) {
+    if (tries > 8) throw new Error('the tower is out of reach');
+    if (!onFoot) game.jump(menu('high'));
+    if (!game.go(onFoot && tries === 1 ? WAYS.high : SHORT.high)) report('cold on the way to the tower');
+  }
+  report('on top of the tower');
+  const beside = spot('high', -44 + 2, -11 + 1.6, 43);
+  const away = towards(beside, perch) + Math.PI;
+  game.go([beside]);
+  game.wait(0.3, { yaw: away }).use();
+  if (game.adventure.things.lamp !== 'set') throw new Error('the stones cannot be set');
+  if (reload) {
+    again();
+    if (!upThere()) throw new Error('not on the tower any more'); // nobody was after the player
+    game.go([beside]);
+    game.wait(0.3, { yaw: away });
+  }
+  game.use();
+  report('the lamp has been lit');
+  game.wait(90, { yaw: away }, () => game.adventure.things.keeper !== 'tower');
+  if (reload) {
+    again();
+    game.tick();
+  }
+  game.go([beforePerch], { fights: false, each: () => apart(game.player, perch) > 2.4 });
+  game.wait(0.3, { yaw: towards(game.player, perch) }).use();
+  if (!talking()) throw new Error('the keeper does not talk on the tower');
+  game.read();
+  again();
+  report('the end');
+  return Object.assign(game, { minutes: (minutes + game.now) / 60 });
+}
