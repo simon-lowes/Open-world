@@ -1,0 +1,636 @@
+// Checks on the adventure itself: the keeper, the sword, the three stones, going cold, the lamp, and that a saved game comes
+// back as it was. tests/journeys.test.js plays all of it from the start to the end.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { turnBetween } from '../src/angles.js';
+import { awake } from '../src/quest/fight.js';
+import { towards } from '../src/quest/places.js';
+import { CARRIED, EMPTY_CAMP, END, FALL, GATE, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN } from '../src/quest/words.js';
+import { fire, guest, saved, SHORT, start, stone, upTheTower } from './quest.js';
+import { apart, DT, places, spot, world } from './valley.js';
+
+const onTop = spot('high', -44 + 2, -11 + 1.6, 43); // beside the lamp
+const three = ['bridge', 'ruins', 'waterfall'];
+
+describe('before the sword', () => {
+  it('there is smoke on the compass, and after a while on the ledge a word about it', () => {
+    const game = start();
+    game.tick();
+    const [mark, ...others] = game.adventure.signs.marks;
+    assert.equal(others.length, 0);
+    assert.ok(mark.label.startsWith(PROMPTS.smoke));
+    assert.ok(Math.abs(turnBetween(mark.bearing, towards(game.player, places.keeper))) < 0.02);
+    game.wait(8);
+    assert.deepEqual(game.lines, []);
+    game.wait(6);
+    assert.deepEqual(game.lines, [HINTS.smoke]);
+    game.wait(30);
+    assert.equal(game.lines.length, 1, 'once is enough');
+  });
+
+  it('nobody minds the player, not even the biggest', () => {
+    for (const at of [spot('bridge', 0, 12, 6.4), spot('waterfall', 9, 17), spot('ruins', 0, -5, 0), spot('high', 0, 16, 8.4)]) {
+      const game = start({ at });
+      game.wait(4, { forward: 1 });
+      assert.equal(game.of('notice').length + game.of('wake').length, 0, `somebody gets up at ${JSON.stringify(at)}`);
+    }
+  });
+
+  it('a summerstone is too hot to take', () => {
+    const game = start({ at: stone('bridge') });
+    game.tick();
+    assert.equal(game.adventure.signs.prompt, PROMPTS.summerstone);
+    game.use();
+    assert.deepEqual(game.lines, [TAKEN.bare]);
+    assert.equal(game.adventure.signs.stones, 0);
+  });
+
+  it('nothing is worth saving yet', () => {
+    const game = start({ at: guest });
+    game.wait(1);
+    assert.equal(game.adventure.save(game.player), null);
+  });
+});
+
+describe('the keeper', () => {
+  const begun = () => {
+    const game = start({ at: guest });
+    return game.wait(0.5).use();
+  };
+
+  it('talks when asked to, box by box', () => {
+    const game = start({ at: guest });
+    game.wait(0.5);
+    assert.equal(game.adventure.signs.prompt, PROMPTS.talk);
+    assert.equal(game.adventure.signs.talk, null);
+    game.use();
+    for (const text of [MEETING.open.plain, ...MEETING.before]) {
+      assert.deepEqual([game.adventure.signs.talk.name, game.adventure.signs.talk.text], [SPEAKERS.tallow, text]);
+      game.wait(0.5).use();
+    }
+  });
+
+  it('does not let boxes fly by when somebody keeps clicking', () => {
+    const game = start({ at: guest });
+    game.wait(0.5).tick({ use: true });
+    for (let t = 0; t < 0.5; t += 2 * DT) game.tick({ strike: true }).tick();
+    assert.equal(game.adventure.signs.talk.text, MEETING.open.plain, 'whoever clicked before the talk began has not read the first box');
+    game.wait(0.3).tick({ strike: true });
+    assert.equal(game.adventure.signs.talk.text, MEETING.before[0], 'a click goes on as well as the key');
+    game.tick().tick({ strike: true });
+    assert.equal(game.adventure.signs.talk.text, MEETING.before[0]);
+  });
+
+  it('breaks off when the player walks away, and goes on where it was', () => {
+    const game = begun();
+    for (let i = 0; i < 2; i++) game.wait(0.4).use();
+    const { text } = game.adventure.signs.talk;
+    assert.equal(text, MEETING.before[1]);
+    const away = spot('camp', -2, 7);
+    game.go([away], { fights: false });
+    assert.equal(game.adventure.signs.talk, null);
+    game.go([guest], { fights: false });
+    game.wait(0.3, { yaw: guest.yaw }).use();
+    assert.equal(game.adventure.signs.talk.text, text);
+  });
+
+  it('knows whether somebody has been elsewhere first', () => {
+    const game = start({ at: spot('bridge', 0, 20) });
+    game.wait(1);
+    game.jump(guest);
+    game.wait(0.5).use();
+    assert.equal(game.adventure.signs.talk.text, MEETING.open.been);
+  });
+
+  it('gives the sword away when the heap beside the fire gets up', () => {
+    const game = begun();
+    const heap = game.adventure.folk.all.find((f) => f.id === 'camp-1');
+    for (let i = 0; i < MEETING.before.length; i++) {
+      assert.equal(heap.act, 'sleep');
+      assert.equal(game.adventure.folk.me.armed, false);
+      game.wait(0.4).use();
+    }
+    assert.equal(game.adventure.signs.talk.text, MEETING.before.at(-1));
+    assert.equal(game.adventure.signs.talk.next, PROMPTS.sword);
+    game.wait(3);
+    assert.equal(heap.act, 'idle', 'it stands there and waits');
+    game.wait(6);
+    assert.equal(game.adventure.signs.talk.text, MEETING.nudge);
+    game.use();
+    assert.equal(game.adventure.signs.talk, null, 'the fight begins, and nothing covers it');
+    assert.equal(game.adventure.folk.me.armed, true);
+    assert.equal(game.adventure.things.sword, 'hand');
+    assert.deepEqual(game.lines.slice(0, 2), [MEETING.sword, HINTS.strike]);
+    assert.equal(game.adventure.signs.task.text, QUEST.tasks.practice);
+    game.wait(5);
+    assert.ok(awake(heap), heap.act);
+  });
+
+  const practised = () => {
+    const game = begun();
+    game.read();
+    assert.ok(game.fight());
+    return game;
+  };
+
+  it('watches the first fight, and has more to say when the stone lies down', () => {
+    const game = practised();
+    assert.equal(game.of('crumble').length, 1);
+    for (const line of [MEETING.fight.raised, MEETING.done]) assert.equal(game.lines.filter((l) => l === line).length, 1, line);
+    assert.equal(game.adventure.signs.task.text, QUEST.tasks.hear);
+    assert.equal(game.adventure.signs.talk, null, 'it does not open by itself, because somebody may still be clicking');
+    game.go([guest], { fights: false });
+    game.wait(0.3, { yaw: guest.yaw }).use();
+    assert.equal(game.adventure.signs.talk.text, MEETING.after[0]);
+  });
+
+  it('gives the task as soon as it has been said, and keeps it when the player runs off', () => {
+    const game = practised();
+    game.go([guest], { fights: false });
+    game.wait(0.3, { yaw: guest.yaw }).use();
+    game.read((talk) => talk.text === MEETING.after[3]);
+    game.wait(0.2);
+    game.go([spot('camp', -2, 8)], { fights: false });
+    assert.equal(game.adventure.signs.task.text, QUEST.tasks.fetch);
+    assert.deepEqual(game.adventure.signs.task.parts.map((p) => p.done), [false, false, false]);
+    assert.deepEqual(game.of('title').map((e) => e.name), [QUEST.title]);
+    assert.deepEqual(game.adventure.signs.marks.map((m) => m.id).sort(), three);
+    game.go([guest], { fights: false });
+    game.wait(0.3, { yaw: guest.yaw }).use();
+    assert.equal(game.adventure.signs.talk.text, MEETING.after[3], 'there was more to say');
+  });
+
+  it('answers questions, and remembers which were asked', () => {
+    const game = practised();
+    game.go([guest], { fights: false });
+    game.wait(0.3, { yaw: guest.yaw }).use();
+    game.read((talk) => talk.answers.length);
+    const { answers } = game.adventure.signs.talk;
+    assert.deepEqual(answers, ['you', 'known', 'why'].map((id) => MEETING.questions[id].ask).concat(MEETING.leave.ask));
+    assert.equal(game.ask(answers[2]), MEETING.questions.why.say[0]);
+    game.read();
+    assert.deepEqual(game.adventure.save(game.player).asked, ['why']);
+  });
+
+  it('can be talked to instead of fighting', () => {
+    const game = begun();
+    game.read();
+    const heap = game.adventure.folk.all.find((f) => f.id === 'camp-1');
+    game.go([spot('camp', 4, 45), spot('camp', 0, 60)], { fights: false }); // away from it, until it gives up
+    game.wait(12);
+    assert.ok(!awake(heap), heap.act);
+    game.jump(guest);
+    game.wait(0.5).use();
+    assert.equal(game.adventure.signs.talk?.text, MEETING.after[0]);
+  });
+
+  const back = (more) => {
+    const game = start({ from: saved(more), at: guest });
+    return game.wait(0.5).use();
+  };
+  it('has something else to say for every stone that comes back, and says it once', () => {
+    for (const [i, many] of ['none', 'one', 'two', 'three'].entries()) {
+      const game = back({ stones: three.slice(0, i) });
+      assert.equal(game.adventure.signs.talk.text, RETURN[many].first[0]);
+      game.read();
+      game.wait(0.3).use();
+      assert.equal(game.adventure.signs.talk.text, RETURN[many].again[0]);
+    }
+    assert.equal(back({ places: ['camp', 'bridge'] }).adventure.signs.talk.text, RETURN.none.been[0]);
+  });
+
+  it('says where to look for what is still missing', () => {
+    const { ask, say } = RETURN.questions.where;
+    let game = back({ stones: ['bridge'] });
+    assert.equal(game.ask(ask), say.ruins[0]);
+    game.wait(0.4).use();
+    assert.equal(game.adventure.signs.talk.text, say.waterfall[0]);
+    game = back({ stones: three });
+    assert.equal(game.ask(ask), say.tower[0]);
+  });
+
+  it('gives one piece of advice at a time', () => {
+    const game = back();
+    const { ask, say } = RETURN.questions.advice;
+    for (const line of [...say, say[0]]) {
+      assert.equal(game.ask(ask), line);
+      game.read();
+      game.wait(0.3).use();
+    }
+  });
+
+  it('is asked about the light, about the others, and about soup', () => {
+    const { why, soup, plenty } = RETURN.questions;
+    assert.equal(back().ask(why.ask), MEETING.questions.why.say[0], 'the first time there is an answer of a kind');
+    assert.equal(back({ asked: ['why'] }).ask(why.ask), why.say[0]);
+    assert.equal(back().ask(soup.ask), soup.say[0]);
+    assert.equal(back({ said: ['soup'] }).ask(plenty.ask), plenty.say[0]);
+  });
+
+  it('noticed when they carried the player in', () => {
+    const game = back({ stones: ['bridge'], counts: { falls: 1, here: 1, kept: 1 } });
+    assert.equal(game.adventure.signs.talk.text, RETURN.carried[0]);
+    game.wait(0.4).use();
+    assert.equal(game.adventure.signs.talk.text, RETURN.kept[0]);
+    game.read();
+    game.wait(0.3).use();
+    assert.equal(game.adventure.signs.talk.text, RETURN.one.again[0]);
+  });
+
+  it('is not one of them, and says so when struck', () => {
+    const beside = spot('camp', -1.3, -0.4);
+    const yaw = towards(beside, places.keeper);
+    const game = start({ from: saved(), at: { ...beside, yaw } });
+    game.wait(0.5);
+    for (let i = 0; i < 6; i++) game.tick({ strike: true }).wait(0.5);
+    assert.deepEqual(game.lines, [RETURN.struck]);
+    game.wait(8).tick({ strike: true }).wait(0.5);
+    assert.equal(game.lines.length, 2);
+    game.tick({ yaw: yaw + 2, strike: true }).wait(9);
+    game.tick({ strike: true }).wait(0.5);
+    assert.equal(game.lines.length, 2, 'the other way is only air');
+  });
+});
+
+describe('the summerstones', () => {
+  for (const [i, id] of three.entries()) {
+    it(`can be taken at the ${id}, and somebody notices`, () => {
+      const at = { ...stone(id), ...(id === 'ruins' ? spot('ruins', 1.9, -12.9, 3.5) : id === 'waterfall' ? spot('waterfall', 0.1, 2.1) : {}) };
+      const game = start({ from: saved({ stones: three.slice(0, i) }), at });
+      game.adventure.folk.me.hp = 60;
+      game.wait(0.3);
+      assert.equal(game.adventure.signs.prompt, PROMPTS.summerstone);
+      game.use();
+      assert.equal(game.adventure.signs.stones, i + 1);
+      assert.equal(game.adventure.signs.warmth, 100, 'its warmth goes right through');
+      assert.deepEqual(game.lines, [TAKEN[id].line, TAKEN[id].stirs, CARRIED[i]]);
+      assert.equal(game.of('stone').length, 1);
+      assert.ok(game.of('save').length, 'this must not get lost');
+      assert.notEqual(game.adventure.signs.prompt, PROMPTS.summerstone);
+      game.wait(6);
+      const there = game.adventure.folk.all.filter((f) => f.group === id);
+      assert.ok(there.every((f) => f.act !== 'sleep' && f.act !== 'sit'), there.map((f) => f.act).join());
+      assert.equal(game.adventure.signs.task.text, i === 2 ? QUEST.tasks.carry : QUEST.tasks.fetch);
+    });
+  }
+
+  it('make nobody stir where everybody has been beaten', () => {
+    const game = start({ from: saved({ beaten: ['bridge-1', 'bridge-2', 'bridge-3', 'bridge-4'] }), at: stone('bridge') });
+    game.wait(0.3).use();
+    assert.deepEqual(game.lines, [TAKEN.bridge.line, CARRIED[0]]);
+  });
+
+  it('lead on: with all three the compass shows the road to the high castle, and there the lamp', () => {
+    const game = start({ from: saved({ stones: three }), at: spot('bridge', 14, 32) });
+    game.tick();
+    let [mark] = game.adventure.signs.marks;
+    assert.equal(game.adventure.signs.marks.length, 1);
+    assert.ok(mark.label.startsWith(PLACES.high.label));
+    game.jump(spot('high', 0, 70));
+    [mark] = game.adventure.signs.marks;
+    assert.ok(Math.abs(turnBetween(mark.bearing, towards(game.player, places.lamp))) < 0.02);
+  });
+});
+
+describe('the pocketstones', () => {
+  it('go into the pocket by themselves, are told about once, and every fourth makes the player tougher', () => {
+    const game = start({ from: saved(), at: guest });
+    game.tick();
+    const list = places.pebbles.filter((p) => [1, 2, 3, 4, 6, 7, 9, 10, 11].includes(p.id));
+    for (const [i, p] of list.entries()) {
+      game.jump({ ...p, x: p.x + 0.8, y: undefined });
+      game.player.y = p.y - 0.4;
+      game.tick();
+      assert.equal(game.of('pebble').length, i + 1, `number ${p.id}`);
+    }
+    assert.equal(game.adventure.signs.most, 120);
+    assert.deepEqual(game.lines, [POCKETSTONES.first, POCKETSTONES.tougher[0], POCKETSTONES.tougher[1]]);
+    assert.match(game.of('pockets').at(-1).text, /9 .*24/);
+  });
+
+  it('can all be found, and then a lot of people have cold hands', () => {
+    const ids = places.pebbles.map((p) => p.id);
+    const last = places.pebbles.find((p) => p.id === 9);
+    const game = start({ from: saved({ pebbles: ids.filter((id) => id !== 9) }), at: { ...last, x: last.x + 0.8, y: undefined } });
+    game.wait(0.2);
+    assert.equal(game.adventure.signs.most, 160);
+    assert.deepEqual(game.lines, [POCKETSTONES.all]);
+  });
+});
+
+describe('going cold', () => {
+  const cold = (more = {}, at = spot('bridge', 6, 34)) => {
+    const game = start({ from: saved(more), at });
+    return game.wait(0.5).chill();
+  };
+
+  it('gets dark, and the player wakes beside the nearest fire with everything still there', () => {
+    const game = cold({ stones: ['ruins'], pebbles: [1, 2, 3, 4], beaten: ['camp-1', 'ruins-1'] });
+    game.wait(1);
+    assert.equal(game.of('falls').length, 1);
+    assert.equal(game.adventure.signs.dark, 1);
+    const { x, z } = game.player;
+    game.wait(1, { forward: 1, sprint: true });
+    assert.ok(apart(game.player, { x, z }) < 0.2, 'nobody walks while they are cold');
+    game.wait(1.5);
+    const { wake } = fire('bridge');
+    assert.ok(apart(game.player, wake) < 0.1);
+    assert.ok(Math.abs(turnBetween(game.player.yaw, wake.yaw)) < 0.01, 'facing the warm side');
+    assert.equal(game.of('wakes').length, 1);
+    game.wait(2.5);
+    assert.equal(game.adventure.signs.dark, 0);
+    assert.equal(game.adventure.signs.warmth, 110);
+    assert.equal(game.adventure.signs.stones, 1);
+    const now = game.adventure.save(game.player);
+    assert.deepEqual([now.stones, now.pebbles, now.beaten.sort()], [['ruins'], [1, 2, 3, 4], ['camp-1', 'ruins-1']]);
+    assert.ok(now.fires.includes('bridge'), 'somebody has lit it');
+    assert.deepEqual(game.lines, [FALL.down, FALL.woke[0]]);
+  });
+
+  it('sends everybody home, and those of this fight strike less hard the next time', () => {
+    const game = start({ from: saved({ stones: ['bridge'] }), at: spot('bridge', 3, 30) });
+    game.adventure.folk.rouse('bridge');
+    game.wait(9);
+    const up = game.adventure.folk.all.filter(awake);
+    assert.ok(up.length >= 2, `${up.length} are up`);
+    game.chill().wait(3);
+    for (const f of up) {
+      assert.ok(!awake(f), f.act);
+      assert.ok(apart(f, f.home) < 0.5);
+      assert.ok(f.ease < 0.85);
+    }
+  });
+
+  it('says something else each time, and from the second time on gives a tip', () => {
+    const game = cold({ counts: { falls: 1 } });
+    game.wait(9);
+    assert.deepEqual(game.lines, [FALL.down, FALL.woke[1], FALL.tips[0]]);
+    game.chill().wait(9);
+    assert.deepEqual(game.lines.slice(3), [FALL.down, FALL.woke[2], FALL.tips[1]]);
+  });
+
+  it('closes a talk', () => {
+    const game = cold({}, guest);
+    game.adventure.folk.me.hp = 50;
+    game.use();
+    assert.ok(game.adventure.signs.talk);
+    game.chill().wait(0.2);
+    assert.equal(game.adventure.signs.talk, null);
+  });
+});
+
+describe('along the way', () => {
+  it('a cold hearth flares up when the player passes with the sword', () => {
+    const at = { x: fire('ruins').x + 14, z: fire('ruins').z + 3 };
+    const game = start({ from: saved(), at });
+    game.wait(0.5);
+    assert.deepEqual([...game.adventure.things.fires], ['camp']);
+    game.go([{ x: fire('ruins').x + 7, z: fire('ruins').z + 2 }]);
+    assert.deepEqual([...game.adventure.things.fires], ['camp', 'ruins']);
+    assert.deepEqual(game.of('fire').map((e) => e.id), ['ruins']);
+    const early = start({ at: { x: fire('ruins').x + 7, z: fire('ruins').z + 2 } });
+    early.wait(1);
+    assert.deepEqual([...early.adventure.things.fires], ['camp'], 'not before');
+  });
+
+  it('places say their names when one comes there for the first time', () => {
+    const game = start({ from: saved(), at: spot('bridge', 0, 75) });
+    game.go([spot('bridge', 0, 34), spot('bridge', 0, 20)], { fights: false });
+    assert.deepEqual(game.of('title').map((e) => [e.name, e.under]), [[PLACES.bridge.label, PLACES.bridge.line]]);
+    game.jump(spot('bridge', 0, 120));
+    game.go([spot('bridge', 0, 34)], { fights: false });
+    assert.equal(game.of('title').length, 1);
+  });
+
+  it('the menu leaves whoever was awake behind', () => {
+    const game = start({ from: saved({ stones: ['bridge'] }), at: spot('bridge', 3, 30) });
+    game.adventure.folk.rouse('bridge');
+    game.wait(8);
+    assert.ok(game.adventure.folk.all.some(awake));
+    game.jump(spot('bridge', 22, 34));
+    assert.ok(!game.adventure.folk.all.some(awake));
+    assert.equal(game.adventure.signs.danger, false);
+  });
+});
+
+describe('the lake castle', () => {
+  const knock = (game) => {
+    game.wait(0.4).use();
+    return game.adventure.signs.talk;
+  };
+  const before = (more, at = spot('lake', 0, 39)) => start({ from: more && saved(more), at });
+
+  it('does not open, and somebody behind the gate wants to know who it is', () => {
+    const game = before(null);
+    game.tick();
+    assert.equal(game.adventure.signs.prompt, PROMPTS.knock);
+    const talk = knock(game);
+    assert.deepEqual([talk.name, talk.text, talk.answers], [SPEAKERS.gate, GATE.dark.first[0], GATE.dark.answers.map((a) => a.ask)]);
+    game.wait(0.4).answer(1);
+    const heard = game.read();
+    assert.deepEqual(heard, [...GATE.dark.answers[0].say, ...GATE.dark.then, ...GATE.dark.unmet]);
+    assert.equal(knock(game).text, GATE.dark.again[0]);
+  });
+
+  it('knows about the soup, and says so to somebody who has met the keeper', () => {
+    const game = before({});
+    knock(game);
+    game.wait(0.4).answer(2);
+    const heard = game.read();
+    assert.deepEqual(heard.slice(-2), GATE.dark.soup);
+    assert.ok(game.adventure.save(game.player).said.includes('soup'));
+  });
+
+  it('feels a summerstone through the wood, and is glad once the light is back', () => {
+    let game = before({ stones: ['bridge'], counts: { lake: 1 } });
+    assert.equal(knock(game).text, GATE.dark.carrying[0]);
+    game.read();
+    assert.equal(knock(game).text, GATE.dark.again[0]);
+    game = before({ stage: 'done', stones: three });
+    assert.equal(knock(game).text, GATE.lit.first[0]);
+    game.read();
+    assert.equal(knock(game).text, GATE.lit.again[0]);
+    game.read();
+    assert.equal(knock(game).text, GATE.lit.again[1]);
+  });
+});
+
+describe('the lamp', () => {
+  it('wants all three', () => {
+    let game = start({ from: saved(), at: onTop });
+    game.wait(0.5);
+    assert.equal(game.adventure.signs.prompt, null);
+    assert.deepEqual(game.lines, [LAMP.empty]);
+    game = start({ from: saved({ stones: ['ruins'] }), at: onTop });
+    game.wait(0.5);
+    assert.deepEqual(game.lines, [LAMP.some]);
+  });
+
+  it('is lit in two steps, and then everything is different', () => {
+    const game = start({ from: saved({ stones: three }), at: onTop });
+    const { adventure } = game;
+    game.wait(0.5);
+    assert.equal(adventure.signs.prompt, PROMPTS.set);
+    game.use();
+    assert.equal(adventure.things.lamp, 'set');
+    assert.equal(adventure.signs.stones, 0, 'they lie in the lamp now');
+    assert.equal(adventure.signs.task.text, QUEST.tasks.light);
+    assert.equal(adventure.signs.prompt, PROMPTS.light);
+    game.use();
+    assert.equal(adventure.lit, -1, 'it does not take at once');
+    assert.equal(adventure.signs.prompt, null);
+    for (let t = 0; t < 12 && adventure.lit < 0; t += DT) game.tick();
+    assert.ok(adventure.lit >= 0, 'it never takes');
+    assert.equal(game.of('lamp').length, 1);
+    assert.equal(adventure.things.sword, 'down', 'it goes down by itself');
+    assert.equal(adventure.folk.me.armed, false);
+    game.tick({ strike: true });
+    assert.equal(game.of('swing').length, 0);
+    game.wait(24);
+    assert.equal(game.of('hurt').length, 0);
+    assert.ok(game.lines.includes(LAMP.past));
+    const eight = adventure.folk.all.filter((f) => f.group === 'high');
+    assert.ok(eight.every((f) => f.act === 'sit' && apart(f, places.lamp) < 4), eight.map((f) => f.act).join());
+  });
+
+  it('brings the keeper up, but never while one looks', () => {
+    const game = start({ from: saved({ stones: three }), at: onTop });
+    const { adventure, player } = game;
+    const staring = towards(player, places.perch);
+    game.wait(0.5).use().use();
+    game.wait(40, { yaw: staring });
+    assert.ok(adventure.lit > 20);
+    assert.equal(adventure.things.keeper, 'stairs');
+    assert.equal(game.lines.filter((l) => l === END.stairs).length, 1, 'one hears somebody on the stairs');
+    game.wait(1, { yaw: staring + Math.PI });
+    assert.equal(adventure.things.keeper, 'tower');
+    assert.equal(adventure.signs.task.text, QUEST.tasks.talk);
+    const [mark] = adventure.signs.marks;
+    assert.ok(Math.abs(turnBetween(mark.bearing, towards(player, places.perch))) < 0.02);
+  });
+
+  const ended = (more = {}) => {
+    const game = start({ from: saved({ stones: three, ...more }), at: onTop });
+    game.wait(0.5).use().use();
+    game.wait(40, { yaw: towards(onTop, places.perch) + Math.PI }, () => game.adventure.things.keeper !== 'tower');
+    game.go([places.perch], { fights: false, each: () => apart(game.player, places.perch) > 2.2 });
+    game.wait(0.3, { yaw: towards(game.player, places.perch) }).use();
+    return game;
+  };
+
+  it('ends the story with a talk on the tower', () => {
+    const game = ended();
+    const { adventure } = game;
+    const heard = game.read();
+    assert.deepEqual(heard, END.order.flatMap((part) => END[part]));
+    const last = game.of('title').at(-1);
+    assert.deepEqual([last.name, last.under], [QUEST.title, QUEST.end]);
+    assert.equal(adventure.signs.task.text, QUEST.tasks.done);
+    assert.equal(adventure.save(game.player).stage, 'done');
+    for (const line of [...END.later, END.later[0]]) {
+      game.wait(0.3).use();
+      assert.equal(adventure.signs.talk.text, line);
+      game.read();
+    }
+  });
+
+  it('owes an answer to whoever asked why the light went out', () => {
+    const game = ended({ asked: ['why'] });
+    const heard = game.read();
+    assert.ok(heard.includes(END.asked[0]) && !heard.includes(END.confess[0]));
+  });
+
+  it('puts everybody to sleep who is still up anywhere, for good', () => {
+    const game = start({ from: saved({ stage: 'done', stones: three, places: ['camp'] }), at: spot('waterfall', 9, 17) });
+    game.wait(3, { forward: 1 });
+    assert.equal(game.of('wake').length, 0);
+    assert.equal(game.adventure.folk.me.armed, true, 'the sword is there again');
+    game.jump(guest);
+    game.wait(1);
+    assert.deepEqual(game.lines, [EMPTY_CAMP]);
+    assert.equal(game.adventure.signs.prompt, null, 'nobody is there');
+    const sits = game.adventure.folk.all.find((f) => f.id === 'high-2');
+    game.jump({ x: sits.x + 1.2, y: sits.y, z: sits.z + 1.2, yaw: towards({ x: sits.x + 1.2, z: sits.z + 1.2 }, sits) });
+    game.wait(0.2).tick({ strike: true }).wait(0.5);
+    assert.equal(game.lines.at(-1), END.struck);
+  });
+});
+
+describe('the stairs', () => {
+  it('do not stay empty behind whoever carries all three', () => {
+    const game = start({ from: saved({ stones: three }), at: spot('high', 0, 20, 8.4) });
+    game.wait(1);
+    assert.ok(game.lines.includes(LAMP.court));
+    game.go(upTheTower.slice(0, 90), { fights: false, sprint: true });
+    assert.ok(game.lines.includes(LAMP.stairs));
+    assert.ok(game.adventure.folk.all.filter((f) => f.act === 'climb').length >= 3);
+  });
+});
+
+describe('a saved game', () => {
+  const copy = (data) => JSON.parse(JSON.stringify(data));
+  const quiet = spot('near', 0, 60);
+
+  it('comes back as it was, at every stage', () => {
+    const cases = [
+      { stage: 'practice', beaten: [] },
+      { stage: 'hear' },
+      { stones: ['ruins'], pebbles: [3, 9, 1], beaten: ['camp-1', 'bridge-2', 'waterfall-1'], asked: ['why'], fires: ['camp', 'bridge'], places: ['camp', 'near', 'bridge'], said: ['soup'], counts: { falls: 2, advice: 1, lake: 1 }, fire: 'bridge' },
+      { stage: 'set', stones: three },
+      { stage: 'lit', stones: three },
+      { stage: 'done', stones: three, counts: { later: 2 } },
+    ];
+    for (const more of cases) {
+      const before = saved({ ...more, place: { x: quiet.x, y: quiet.y, z: quiet.z, yaw: 1, pitch: -0.1 } });
+      const game = start({ from: copy(before) });
+      assert.ok(apart(game.player, quiet) < 0.01 && game.player.yaw === 1);
+      game.tick();
+      const after = copy(game.adventure.save(game.player));
+      for (const key of ['stage', 'fire']) assert.equal(after[key], before[key], `${before.stage}: ${key}`);
+      for (const key of ['stones', 'pebbles', 'asked', 'fires']) assert.deepEqual(after[key], before[key], `${before.stage}: ${key}`);
+      for (const [key, n] of Object.entries(before.counts)) assert.equal(after.counts[key], n, key);
+      assert.ok(before.places.every((id) => after.places.includes(id)));
+      if (before.stage !== 'lit' && before.stage !== 'done') assert.deepEqual(after.beaten.sort(), before.beaten.sort());
+      assert.ok(apart(after.place, quiet) < 0.05);
+    }
+  });
+
+  it('brings back what the rest of the world looked like', () => {
+    let game = start({ from: saved({ stones: ['bridge'], pebbles: [1, 2, 3, 4, 5, 6, 7, 8], beaten: ['bridge-1'], fires: ['camp', 'high'] }) });
+    let { things, signs, folk } = game.tick().adventure;
+    assert.deepEqual([[...things.stones], things.sword, things.lamp, things.keeper], [['bridge'], 'hand', 'empty', 'fire']);
+    assert.deepEqual([signs.stones, signs.most, signs.warmth, folk.fight.stones], [1, 120, 120, 1]);
+    assert.equal(folk.all.find((f) => f.id === 'bridge-1').act, 'heap');
+    game = start({ from: saved({ stage: 'lit', stones: three }), at: onTop });
+    ({ things, folk } = game.tick().adventure);
+    assert.deepEqual([things.lamp, things.keeper], ['lit', 'tower']);
+    assert.ok(game.adventure.lit > 60, 'the light has reached the end of the valley long ago');
+    assert.ok(folk.all.filter((f) => f.group === 'high').every((f) => f.act === 'sit' && apart(f, places.lamp) < 4));
+  });
+
+  it('puts nobody back among those who are after them: then it begins at the last fire', () => {
+    const game = start({ from: saved({ stones: ['bridge'], fires: ['camp', 'bridge'], fire: 'bridge' }), at: spot('bridge', 3, 30) });
+    game.adventure.folk.rouse('bridge');
+    game.wait(6);
+    const data = game.adventure.save(game.player);
+    assert.equal(data.place, null);
+    const again = start({ from: copy(data) });
+    assert.ok(apart(again.player, fire('bridge').wake) < 0.1);
+  });
+
+  it('is only believed as far as it makes sense', () => {
+    for (const odd of [null, 7, 'x', [], {}, { version: 2, stage: 'done' }, { version: 1, stage: 'nowhere' }]) {
+      const game = start({ from: odd });
+      assert.equal(game.adventure.things.sword, 'fire', JSON.stringify(odd));
+      assert.equal(game.adventure.start, null);
+    }
+    const game = start({ from: saved({ stones: ['bridge', 'moon', 'bridge'], pebbles: [1, 99, 'a', 1], beaten: ['nobody', 'road-1'], fire: 'hell', fires: 5, asked: { a: 1 }, counts: { falls: -3, advice: 'x', later: 1e99 }, place: { x: NaN, y: 1, z: 2, yaw: 0, pitch: 0 } }) });
+    game.wait(0.5);
+    const now = game.adventure.save(game.player);
+    assert.deepEqual([now.stones, now.pebbles, now.beaten, now.fire], [['bridge'], [1], ['road-1'], 'camp']);
+    assert.deepEqual(now.counts.falls, 0);
+    const early = start({ from: saved({ stage: 'done', stones: ['bridge'] }) });
+    assert.equal(early.adventure.things.lamp, 'empty', 'nobody has lit it with one stone');
+  });
+});

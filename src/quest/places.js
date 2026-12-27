@@ -141,6 +141,7 @@ export function placesIn(world) {
     lamp,
     perch: { ...perch, yaw: towards(perch, lamp) },
     gate: spot('lake', [0, GATE], 1.2),
+    court: spot('high', [0, 10.6], COURT), // the great fire
     seats: SEATS.map((turn) => {
       const seat = spot('high', stair(turn, SEAT), TOP);
       return { ...seat, yaw: towards(seat, lamp) };
