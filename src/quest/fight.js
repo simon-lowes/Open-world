@@ -676,7 +676,7 @@ function spread(fight, f, player) {
   return Math.abs(aside) < 0.12 ? 0 : clamp(aside, -1, 1);
 }
 
-/** Nobody stands in anybody. The player is never moved: the stone folk give way. */
+/** Nobody stands in anybody. The stone folk give way, and only the heavy ones slow down a player who walks into them. */
 function makeRoom(fight, player) {
   const up = fight.foes.filter((f) => f.act !== 'heap' && !quiet(f));
   for (const f of up) f.sx = f.sz = 0;

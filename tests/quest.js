@@ -5,7 +5,7 @@ import { createPlayer, stepPlayer } from '../src/player.js';
 import { createAdventure } from '../src/quest/adventure.js';
 import { awake } from '../src/quest/fight.js';
 import { towards } from '../src/quest/places.js';
-import { random } from '../src/world/noise.js';
+import { clamp, lerp, random } from '../src/world/noise.js';
 import { createBot } from './bots.js';
 import { apart, DT, places, spot, world } from './valley.js';
 import { keys } from './yard.js';
@@ -149,33 +149,71 @@ export function start({ from = null, at, seed = 1, who = 'average' } = {}) {
 
 // The ways through the valley, from place to place
 
-const trail = (id) => TRAILS.find((t) => t.id === id).points.map(([x, z]) => ({ x, z }));
-const part = (points, from, to) => points.slice(from, to === undefined ? undefined : to);
-const [down, toCamp, toLake, toHigh, toRuins, toFall] = ['ledge to near castle', 'to the camp', 'near castle to lake castle', 'lake castle to high castle', 'to the ruins', 'to the waterfall'].map(trail);
+const trails = TRAILS.map(({ id, points }) => ({ id, corners: points.map(([x, z]) => ({ x, z, on: [] })) }));
+const join = (a, b) => {
+  a.on.push(b);
+  b.on.push(a);
+};
+/** How far a spot is from the straight line between two others. */
+const beside = (p, a, b) => {
+  const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / apart(a, b) ** 2, 0, 1);
+  return Math.hypot(p.x - lerp(a.x, b.x, t), p.z - lerp(a.z, b.z, t));
+};
+for (const { corners } of trails) {
+  for (let i = 1; i < corners.length; i++) join(corners[i - 1], corners[i]);
+  // Every trail but the first begins somewhere on another one.
+  for (const other of trails) {
+    for (let i = 1; other.corners !== corners && i < other.corners.length; i++) {
+      const [a, b] = [other.corners[i - 1], other.corners[i]];
+      if (beside(corners[0], a, b) < 3) [a, b].forEach((c) => join(corners[0], c));
+    }
+  }
+}
+
+/** The shortest way along the trails from one spot to another. */
+function along(from, to) {
+  const all = trails.flatMap((t) => t.corners);
+  const [first, last] = [from, to].map((spot) => all.reduce((a, b) => (apart(b, spot) < apart(a, spot) ? b : a)));
+  const far = new Map([[first, 0]]);
+  const before = new Map();
+  const open = new Set([first]);
+  for (let here; open.size && here !== last;) {
+    here = [...open].reduce((a, b) => (far.get(b) < far.get(a) ? b : a));
+    open.delete(here);
+    for (const next of here.on) {
+      const d = far.get(here) + apart(here, next);
+      if (d >= (far.get(next) ?? Infinity)) continue;
+      far.set(next, d);
+      before.set(next, here);
+      open.add(next);
+    }
+  }
+  const list = [];
+  for (let corner = last; corner; corner = before.get(corner)) list.unshift({ x: corner.x, z: corner.z });
+  return list;
+}
 
 const inside = (id, list, up = 0) => list.map(([right, front]) => spot(id, right, front, up));
 /** Inside the hall and up the broken wall to the window, from the front of the doorway. */
 export const upTheWall = inside('ruins', [[0, 18], [0, 13.6], [0, 6], [4.2, 1.8], [5.6, 1.2], [5.6, -4], [5.6, -8], [5.6, -12.5], [3, -12.6], [1.9, -12.9]]);
 export const upTheTower = places.roads.find((r) => r.id === 'the tower').points;
 const intoRiver = [spot('bridge', 14, 32), spot('bridge', 13, 26), stone('bridge')];
-const behindWater = part(toFall, 3, 8);
-
-/** From the ledge to the keeper. */
-export const WAYS = {
-  camp: [...part(down, 1, 7), ...part(toCamp, 0, 4), guest],
-  bridge: [...part(toCamp, 0, 3).reverse(), ...part(down, 7, 11), ...part(toLake, 1, 7), ...intoRiver],
-  ruins: [spot('bridge', 13, 26), spot('bridge', 14, 32), ...part(toLake, 6, 15), ...part(toHigh, 1, 4), ...part(toRuins, 0, 5), ...upTheWall],
-  waterfall: [...[...upTheWall].reverse(), ...part(toRuins, 0, 5).reverse(), ...part(toHigh, 4, 6), ...part(toFall, 0, 3), ...behindWater],
-  high: [...[...behindWater].reverse(), ...part(toHigh, 6, 14), spot('high', 0, 40), spot('high', 0, 28), ...upTheTower],
-};
+const behindWater = trails.find((t) => t.id === 'to the waterfall').corners.slice(3, 8);
 
 /** From where the menu puts the player to the thing itself. */
 export const SHORT = {
+  ledge: [LEDGE],
+  camp: [guest],
   bridge: intoRiver,
   ruins: upTheWall,
   waterfall: behindWater,
   high: [spot('high', 0, 40), spot('high', 0, 28), ...upTheTower],
 };
+/** On foot from one of these places to another, the whole way. */
+export function way(from, to) {
+  const out = [...SHORT[from]].reverse();
+  return [...out, ...along(out.at(-1), SHORT[to][0]), ...SHORT[to]];
+}
 export const menu = (id) => PLACES.find((p) => p.id === id);
 
 // All of it
@@ -201,7 +239,7 @@ export function journey(order, { onFoot = false, reload = false, falls = false, 
   const meet = () => game.go([guest], { fights: false }) && game.wait(0.4, { yaw: guest.yaw }).use();
   const talking = () => game.adventure.signs.talk;
 
-  if (onFoot) game.go(WAYS.camp);
+  if (onFoot) game.go(way('ledge', 'camp'));
   else game.jump(guest);
   report('at the fire');
   meet();
@@ -216,11 +254,12 @@ export function journey(order, { onFoot = false, reload = false, falls = false, 
   game.read();
   again();
 
+  let here = 'camp';
   for (const id of order) {
     for (let tries = 1; !game.adventure.things.stones.includes(id); tries++) {
       if (tries > 8) throw new Error(`${id} is out of reach`);
       if (!onFoot) game.jump(menu(id));
-      if (!game.go(onFoot && tries === 1 ? WAYS[id] : SHORT[id])) {
+      if (!game.go(onFoot && tries === 1 ? way(here, id) : SHORT[id])) {
         report(`cold on the way to the ${id}`);
         continue;
       }
@@ -228,6 +267,7 @@ export function journey(order, { onFoot = false, reload = false, falls = false, 
       if (game.adventure.signs.prompt) game.use();
     }
     report(`has the stone of the ${id}`);
+    here = id;
     again();
     if (falls && id === order[0]) {
       game.chill().wait(5);
@@ -242,7 +282,7 @@ export function journey(order, { onFoot = false, reload = false, falls = false, 
   for (let tries = 1; !upThere(); tries++) {
     if (tries > 8) throw new Error('the tower is out of reach');
     if (!onFoot) game.jump(menu('high'));
-    if (!game.go(onFoot && tries === 1 ? WAYS.high : SHORT.high)) report('cold on the way to the tower');
+    if (!game.go(onFoot && tries === 1 ? way(here, 'high') : SHORT.high)) report('cold on the way to the tower');
   }
   report('on top of the tower');
   const beside = spot('high', -44 + 2, -11 + 1.6, 43);

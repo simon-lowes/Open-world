@@ -28,7 +28,7 @@ export const MEETING = {
   done: 'There. You haven’t hurt it. You’ve put it back to bed.', // when it lies down again; nothing stops for it
   after: [
     'Now. Three stones fed that light. Summerstones. A hundred summers in the sun, each of them, and it’s all still in there.',
-    'The first night, the cold ones came up my stairs and took them. And my blanket.',
+    'The first night, the cold ones came up my stairs and took them. Carried them like eggs.',
     'I watched them go, three warm lights across the valley. One stopped at the bridge, one at the ruined hall, one at the waterfall.',
     'Take all three up the tower at the high castle, set them in the lamp and light it.', // from here on the player knows what to do
     'The more you carry, the warmer you are, and they’ll all want some.',
@@ -105,7 +105,7 @@ export const RETURN = {
 /** On top of the tower, once the light has rolled over the valley. The parts of the talk follow each other as in `order`. */
 export const END = {
   stairs: 'Eighty-two steps.', // a voice from the stairs; nothing stops for it
-  order: ['arrive', 'turn', 'confess', 'letter', 'blanket', 'thanks'],
+  order: ['arrive', 'turn', 'confess', 'letter', 'thanks'],
   arrive: ['I came along behind you. One of them gave me an arm on the stairs. I took it.', 'Look at their hands. That was never hitting. That’s what you do at a fire.'],
   turn: ['You were the fire.', 'Thirty years I kept that light, and I never once asked who it was for.'],
   confess: ['I’d better tell you. It didn’t go out. I didn’t light it.'],
@@ -115,7 +115,6 @@ export const END = {
     'So one night I left it. To see if anybody would notice.',
     'Well. They noticed.',
   ],
-  blanket: ['That one has my blanket. No, leave it. It can keep it.'],
   thanks: ['Thank you, by the way. There. It’s not hard to say.'],
   // Afterwards, one at a time, in turn.
   later: [

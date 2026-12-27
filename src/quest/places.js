@@ -62,6 +62,10 @@ export const HOMES = [
   { id: 'ruins-4', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [-2.6, -5.6], up: 0 },
   { id: 'ruins-5', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [1.4, -6.4], up: 0 },
   { id: 'waterfall-1', group: 'waterfall', kind: 'big', act: 'sleep', site: 'waterfall', at: [11, 21] },
+  // Beside the long road up the valley: next to the cairn at the fork, and in the woods.
+  { id: 'fork-1', group: 'fork', kind: 'small', act: 'sleep', x: -97.7, z: 354.9 },
+  { id: 'wood-1', group: 'wood', kind: 'man', act: 'sleep', x: 52.1, z: 135.2 },
+  { id: 'wood-2', group: 'wood', kind: 'small', act: 'sleep', x: 49.5, z: 138.6 },
   // Beside the road to the high castle.
   { id: 'road-1', group: 'meadow', kind: 'man', act: 'sleep', x: 350, z: -330 },
   { id: 'road-2', group: 'road', kind: 'man', act: 'sleep', x: 383, z: -525 },
