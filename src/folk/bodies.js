@@ -6,7 +6,7 @@ import { random } from '../world/noise.js';
 import { stone } from './stones.js';
 
 /** The colour of their stone, by the place where they lay: boulders of the slopes, cobbles of the river, blocks of the ruined hall. */
-export const STONE = { slope: lin(0x7d756c), river: lin(0x747571), hall: lin(0x857f70), wet: lin(0x625e59), pale: lin(0x918a80) };
+export const STONE = { slope: lin(0x7d756c), river: lin(0x747571), hall: lin(0x857f70), wet: lin(0x7a746c), pale: lin(0x918a80) };
 
 const man = {
   hood: { size: [1.08, 1.12, 0.62], seed: 11, block: 1.28, cuts: 15, moss: 0.6, mossy: [0, 0.3, 1], planes: [[0.16, 0.3, -1, 0.42], [-0.22, 0.02, -1, 0.4], [0.1, -0.3, -1, 0.44]] },

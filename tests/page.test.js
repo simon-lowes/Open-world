@@ -175,6 +175,19 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(brightness > 60 && brightness < 110, `the wall is ${middle}`);
   });
 
+  it('shows the big stone one the same way, from the side where it is darkest', async () => {
+    const { middle } = await page.evaluate(() => {
+      const { player, controls, session, world } = window.game;
+      const { x, y, z } = session.adventure.folk.all.find((f) => f.group === 'waterfall' && f.k.size === 'big'); // asleep in the meadow
+      const [east, south] = [0.9, -0.44]; // away from the sun
+      Object.assign(player, { x: x + 4 * east, y: world.heightAt(x + 4 * east, z + 4 * south), z: z + 4 * south });
+      Object.assign(controls.look, { yaw: Math.atan2(east, south), pitch: Math.atan2(y + 0.9 - (player.y + 1.7), 4) });
+      return window.drawOnce();
+    });
+    const brightness = (middle[0] + middle[1] + middle[2]) / 3;
+    assert.ok(brightness > 60 && brightness < 110, `the stone is ${middle}`);
+  });
+
   /** What people see in the far castle: from one spot in it, `up` metres high, towards another. */
   function lookInFarCastle(from, up, to, pitch) {
     const site = CASTLES.find((c) => c.id === 'high');
