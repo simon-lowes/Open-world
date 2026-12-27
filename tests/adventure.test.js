@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { turnBetween } from '../src/angles.js';
+import { SWING } from '../src/castles/lakegate.js';
 import { awake } from '../src/quest/fight.js';
 import { towards } from '../src/quest/places.js';
-import { CARRIED, EMPTY_CAMP, END, FALL, GATE, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN } from '../src/quest/words.js';
+import { CARRIED, EMPTY_CAMP, END, FALL, GATE, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN, YARD } from '../src/quest/words.js';
 import { fire, guest, saved, SHORT, start, stone, upTheTower } from './quest.js';
 import { apart, DT, places, spot, world } from './valley.js';
 
@@ -432,46 +433,206 @@ describe('along the way', () => {
   });
 });
 
-describe('the lake castle', () => {
+describe('the gate of the lake castle', () => {
+  const doorstep = { ...spot('lake', 0, 39), yaw: towards(spot('lake', 0, 39), places.gate) };
   const knock = (game) => {
     game.wait(0.4).use();
     return game.adventure.signs.talk;
   };
-  const before = (more, at = spot('lake', 0, 39)) => start({ from: more && saved(more), at });
+  const before = (more, at = doorstep) => start({ from: more && saved(more), at });
+  const leaves = (game) => game.adventure.things.gate.map((v) => Math.round(v));
 
-  it('does not open, and somebody behind the gate wants to know who it is', () => {
-    const game = before(null);
-    game.tick();
+  it('is shut, and somebody behind it wants to know who it is', () => {
+    const game = before(null).tick();
+    assert.equal(world.gate.state, 'shut');
+    assert.deepEqual(leaves(game), SWING.shut);
     assert.equal(game.adventure.signs.prompt, PROMPTS.knock);
     const talk = knock(game);
-    assert.deepEqual([talk.name, talk.text, talk.answers], [SPEAKERS.gate, GATE.dark.first[0], GATE.dark.answers.map((a) => a.ask)]);
+    assert.deepEqual([talk.name, talk.text, talk.answers], [SPEAKERS.gate, GATE.first[0], GATE.answers.map((a) => a.ask)]);
     assert.equal(talk.face, null, 'there is nobody to look at');
-    game.wait(0.4).answer(1);
-    const heard = game.read();
-    assert.deepEqual(heard, [...GATE.dark.answers[0].say, ...GATE.dark.then, ...GATE.dark.unmet]);
-    assert.equal(knock(game).text, GATE.dark.again[0]);
   });
 
-  it('knows about the soup, and says so to somebody who has met the keeper', () => {
-    const game = before({});
+  it('opens for whoever hears it out, whatever they say they are', () => {
+    for (const n of [1, 2]) {
+      const game = before(null);
+      knock(game);
+      game.wait(0.4).answer(n);
+      assert.deepEqual(game.read(), [...GATE.answers[n - 1].say, ...GATE.hand]);
+      assert.equal(game.of('gate').length, 1);
+      assert.equal(world.gate.state, 'shut', 'it is still in the way');
+      let [was, most] = [game.adventure.things.gate[1], 0];
+      game.wait(5, {}, () => {
+        const now = game.adventure.things.gate[1];
+        [was, most] = [now, Math.max(most, Math.abs(now - was))];
+      });
+      assert.ok(most > 0.2 && most < 1.2, `it jumps by ${most.toFixed(1)} degrees`);
+      assert.equal(world.gate.state, 'ajar');
+      assert.deepEqual(leaves(game), SWING.ajar);
+      assert.equal(game.adventure.signs.prompt, null, 'one can still knock');
+      assert.ok(game.go([spot('lake', 1.2, 37), spot('lake', 0.6, 25)], { seconds: 20 }));
+    }
+  });
+
+  it('stays shut when the talk is broken off, and the next time they remember who it was', () => {
+    const game = before(null);
     knock(game);
-    game.wait(0.4).answer(2);
-    const heard = game.read();
-    assert.deepEqual(heard.slice(-2), GATE.dark.soup);
-    assert.ok(game.adventure.save(game.player).said.includes('soup'));
+    game.wait(0.4).answer(1);
+    game.wait(0.7).use().wait(2, { forward: -1 });
+    assert.equal(game.adventure.signs.talk, null);
+    game.wait(4);
+    assert.equal(world.gate.state, 'shut');
+    game.go([doorstep], { fights: false });
+    assert.equal(knock(game).text, GATE.again);
+    assert.deepEqual(game.read(), [GATE.again, ...GATE.hand]);
+    game.wait(5);
+    assert.equal(world.gate.state, 'ajar');
   });
 
-  it('feels a summerstone through the wood, and is glad once the light is back', () => {
-    let game = before({ stones: ['bridge'], counts: { lake: 1 } });
-    assert.equal(knock(game).text, GATE.dark.carrying[0]);
+  it('opens all the faster for a summerstone, which they feel through the wood', () => {
+    const game = before({ stones: ['bridge'] });
+    knock(game);
+    game.wait(0.4).answer(1);
+    assert.deepEqual(game.read(), [...GATE.answers[0].say, ...GATE.carrying]);
+    game.wait(5);
+    assert.equal(world.gate.state, 'ajar');
+  });
+
+  it('is as it was in a saved game, and shut again in a new one', () => {
+    let game = before({});
+    knock(game);
     game.read();
-    assert.equal(knock(game).text, GATE.dark.again[0]);
-    game = before({ stage: 'done', stones: three });
-    assert.equal(knock(game).text, GATE.lit.first[0]);
-    game.read();
-    assert.equal(knock(game).text, GATE.lit.again[0]);
-    game.read();
-    assert.equal(knock(game).text, GATE.lit.again[1]);
+    game.wait(5).go([spot('lake', 1.2, 37), spot('lake', 0.6, 25)]);
+    const kept = JSON.parse(JSON.stringify(game.adventure.save(game.player)));
+    assert.ok(kept.said.includes('welcome'));
+    start();
+    assert.equal(world.gate.state, 'shut');
+    game = start({ from: kept });
+    assert.equal(world.gate.state, 'ajar');
+    assert.deepEqual(leaves(game), SWING.ajar);
+    assert.ok(apart(game.player, spot('lake', 0.6, 25)) < 1, 'and the player stands where they stood');
+    // from before anybody was let in
+    game = before({ counts: { lake: 1 } });
+    assert.equal(world.gate.state, 'shut');
+    assert.equal(knock(game).text, GATE.again);
+  });
+
+  it('stands wide open once the light burns, and nobody has to knock', () => {
+    for (const stage of ['lit', 'done']) {
+      const game = before({ stage, stones: three }).tick();
+      assert.equal(world.gate.state, 'open');
+      assert.deepEqual(leaves(game), SWING.open);
+      assert.equal(game.adventure.signs.prompt, null);
+      assert.ok(game.of('title').some((t) => t.under === PLACES.lake.open));
+    }
+    const game = start({ from: saved({ stage: 'set', stones: three }), at: onTop });
+    assert.equal(world.gate.state, 'shut');
+    game.wait(0.3, { yaw: towards(onTop, places.lamp) }).use().wait(20);
+    assert.ok(game.adventure.lit > 0);
+    assert.equal(world.gate.state, 'open');
+  });
+});
+
+describe('the people in the lake castle', () => {
+  const done = { stage: 'done', stones: three, said: ['welcome'] };
+  /** The player stands in front of somebody and looks at them. */
+  const by = (id, more = {}, far = 1.5) => {
+    const at = places.people.find((p) => p.id === id)[more?.stage === 'done' ? 'lit' : 'dark'];
+    const from = { x: at.x - far * Math.sin(at.yaw), y: at.y, z: at.z - far * Math.cos(at.yaw), yaw: at.yaw + Math.PI };
+    return start({ from: more && saved({ said: ['welcome'], ...more }), at: from });
+  };
+  const talk = (game) => {
+    game.wait(0.4).use();
+    assert.ok(game.adventure.signs.talk, 'nobody says anything');
+    return game.adventure.signs.talk;
+  };
+  /** Everything they say in one talk. */
+  const hear = (game) => {
+    talk(game);
+    return game.read();
+  };
+
+  it('are the ones who have something to say', () => {
+    assert.deepEqual(places.people.map((p) => p.id).sort(), Object.keys(YARD).sort());
+    for (const { id } of places.people) assert.ok(SPEAKERS[id], id);
+  });
+
+  it('say it to whoever stands in front of them, first one thing and then another, before the light and after it', () => {
+    for (const { id, eyes } of places.people) {
+      for (const [when, more] of [['dark', {}], ['lit', done]]) {
+        const { first, answers, again } = YARD[id][when];
+        const game = by(id, { ...more, said: ['welcome', 'soup'] });
+        const { name, text, face } = talk(game);
+        assert.deepEqual([name, text], [SPEAKERS[id], first[0]]);
+        assert.ok(Math.abs(face.y - game.player.y - eyes) < 0.05 && apart(face, places.people.find((p) => p.id === id)[when]) < 0.01);
+        assert.deepEqual(game.read(), [...first, ...(answers ? answers.at(-1).say : [])]);
+        for (const line of [...again, again[0]]) assert.deepEqual(hear(game), [line], `${id}, ${when}`);
+        const kept = game.adventure.save(game.player);
+        assert.deepEqual(hear(start({ from: kept, at: { ...game.player } })), [again[1]], 'and a saved game knows how far they got');
+        assert.deepEqual(kept.asked, [], 'only what the keeper is asked is kept');
+      }
+    }
+  });
+
+  it('need to be looked at, and are left alone while one of the cold ones is near', () => {
+    const game = by('marrow');
+    game.tick();
+    assert.equal(game.adventure.signs.prompt, PROMPTS.talk);
+    game.tick({ yaw: game.player.yaw + Math.PI });
+    assert.equal(game.adventure.signs.prompt, null);
+    const cold = game.adventure.folk.all.find((f) => f.id === 'fork-1');
+    game.adventure.folk.put(cold, spot('lake', 6, 24));
+    game.adventure.folk.rouse('fork');
+    game.wait(4, { yaw: game.player.yaw + Math.PI }, () => !awake(cold));
+    assert.ok(awake(cold));
+    assert.equal(game.tick().adventure.signs.prompt, null);
+  });
+
+  it('send whoever has not met the keeper to the fire', () => {
+    const at = places.people.find((p) => p.id === 'latch').dark;
+    world.gate.set('ajar');
+    const game = start({ at: { x: at.x - 1.5 * Math.sin(at.yaw), y: at.y, z: at.z - 1.5 * Math.cos(at.yaw), yaw: at.yaw + Math.PI } });
+    assert.deepEqual(hear(game), [...YARD.latch.dark.first, ...YARD.latch.dark.unmet]);
+  });
+
+  it('have soup, which warms right through, and something to say about the keeper', () => {
+    const { first, answers, tallow, again } = YARD.marrow.dark;
+    for (const n of [1, 2]) {
+      const game = by('marrow', {});
+      game.adventure.folk.me.hp = 12;
+      talk(game);
+      game.wait(0.4).answer(n);
+      assert.deepEqual([...first, ...game.read()], [...first, ...answers[n - 1].say, ...tallow]);
+      assert.equal(game.tick().adventure.signs.warmth, game.adventure.signs.most);
+      assert.equal(game.of('soup').length, 1);
+      assert.ok(game.adventure.save(game.player).said.includes('soup'), 'the keeper can be asked about it');
+      game.adventure.folk.me.hp = 12;
+      assert.deepEqual(hear(game), [again[0]]);
+      assert.equal(game.tick().adventure.signs.warmth, game.adventure.signs.most);
+    }
+  });
+
+  it('like to have a summerstone near, once each', () => {
+    for (const id of ['marrow', 'pip']) {
+      const game = by(id, { stones: ['ruins'], said: ['welcome', 'soup'], counts: { [id]: 1 } });
+      assert.deepEqual(hear(game), YARD[id].dark.warm);
+      assert.ok(YARD[id].dark.again.includes(hear(game)[0]));
+    }
+  });
+
+  it('do not like to be struck at', () => {
+    for (const { id } of places.people) {
+      const game = by(id);
+      game.wait(0.4).tick({ strike: true }).wait(1);
+      assert.deepEqual(game.lines, [YARD[id].struck]);
+      assert.equal(game.of('say')[0].who, SPEAKERS[id]);
+    }
+  });
+
+  it('stop talking to whoever walks off', () => {
+    const game = by('reed');
+    talk(game);
+    game.wait(3, { forward: -1 });
+    assert.equal(game.adventure.signs.talk, null);
   });
 });
 
@@ -595,10 +756,10 @@ describe('a saved game', () => {
     const cases = [
       { stage: 'practice', beaten: [] },
       { stage: 'hear' },
-      { stones: ['ruins'], pebbles: [3, 9, 1], beaten: ['camp-1', 'bridge-2', 'waterfall-1'], asked: ['why'], fires: ['camp', 'bridge'], places: ['camp', 'near', 'bridge'], said: ['soup'], counts: { falls: 2, advice: 1, lake: 1 }, fire: 'bridge' },
+      { stones: ['ruins'], pebbles: [3, 9, 1], beaten: ['camp-1', 'bridge-2', 'waterfall-1'], asked: ['why'], fires: ['camp', 'bridge'], places: ['camp', 'near', 'bridge'], said: ['soup', 'welcome', 'boil'], counts: { falls: 2, advice: 1, lake: 1, marrow: 2, pip: 1 }, fire: 'bridge' },
       { stage: 'set', stones: three },
       { stage: 'lit', stones: three },
-      { stage: 'done', stones: three, counts: { later: 2 } },
+      { stage: 'done', stones: three, counts: { later: 2, 'pip lit': 3 } },
     ];
     for (const more of cases) {
       const before = saved({ ...more, place: { x: quiet.x, y: quiet.y, z: quiet.z, yaw: 1, pitch: -0.1 } });

@@ -282,6 +282,13 @@ describe('the homes of the stone folk', () => {
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > KINDS[a.kind].radius + KINDS[b.kind].radius, `${a.id} and ${b.id} lie in each other`);
     }
   });
+
+  it('lie so far from the lake castle that nobody is followed into its yard', () => {
+    for (const h of places.homes) {
+      const away = distance(h, site('lake')) - site('lake').radius;
+      assert.ok(away > 2 * KINDS[h.kind].leash, `${h.id} lies ${away.toFixed(0)} m from its walls`);
+    }
+  });
 });
 
 describe('the ways laid beforehand', () => {

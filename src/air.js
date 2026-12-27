@@ -266,13 +266,14 @@ function install() {
     throw new Error('three.js changed its sunlight shader; update src/air.js');
   }
   // Something thin, such as a leaf, would throw spots of shadow on itself, so whatever is close behind a thing counts as lit.
-  // Walls are thick and need no such slack. With it, sunlight would show along their foot on the shady side.
+  // Walls are thick and need no such slack, and neither does the land. With it, sunlight would show along the foot of a wall
+  // on its shady side.
   sun = sun.replace(slack, 'SHADOW_SLACK').replace(shadowLine, 'nearShadow = $1;').replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n    float nearShadow = 1.0;',
   );
   chunk.lights_fragment_begin = `
-#ifdef WALLS
+#if defined( WALLS ) || defined( LAND )
   #define SHADOW_SLACK 0.0
 #else
   #define SHADOW_SLACK ${slack}

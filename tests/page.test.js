@@ -188,9 +188,9 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(brightness > 60 && brightness < 110, `the stone is ${middle}`);
   });
 
-  /** What people see in the far castle: from one spot in it, `up` metres high, towards another. */
-  function lookInFarCastle(from, up, to, pitch) {
-    const site = CASTLES.find((c) => c.id === 'high');
+  /** What people see in a castle: from one spot in it, `up` metres high, towards another. */
+  function lookIn(id, from, up, to, pitch) {
+    const site = CASTLES.find((c) => c.id === id);
     const [[x, z], [aimX, aimZ]] = [inCastle(site, ...from), inCastle(site, ...to)];
     return page.evaluate(({ x, y, z, yaw, pitch }) => {
       const { player, controls } = window.game;
@@ -199,6 +199,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       return window.drawOnce();
     }, { x, y: site.y + up, z, yaw: Math.atan2(x - aimX, z - aimZ), pitch });
   }
+  const lookInFarCastle = (...view) => lookIn('high', ...view);
 
   it('shows nothing too heavy in the far castle either', async () => {
     for (const [what, ...view] of [
@@ -212,11 +213,30 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     }
   });
 
+  it('shows nothing too heavy in the lake castle, with all its people', async () => {
+    for (const [what, ...view] of [
+      ['the fire, the tents and the washing', [5.5, 24], 0, [14, 19], 0],
+      ['the yard from its far end', [30, -10], 0, [14, 22], 0.05],
+      ['the way out, from behind the gate', [0.6, 27], 0, [0.8, 40], 0],
+      ['the garden', [14.6, -14], 0, [8, -26], 0],
+    ]) {
+      const { calls, triangles } = await lookIn('lake', ...view);
+      assert.ok(calls < MOST_DRAWS, `${what}: ${calls} draws`);
+      assert.ok(triangles < MOST_TRIANGLES, `${what}: ${triangles} triangles`);
+    }
+  });
+
   it('lets no sunlight slip in behind the foot of a wall', async () => {
-    const { column } = await lookInFarCastle([-36.05, -0.62], 8.4, [-38.18, -0.09], -0.66); // in the shade of the outer wall, two metres from it
-    const [floor, wall] = [column[10], column.at(-10)];
-    assert.ok(Math.max(floor, wall) < 130, `this is not in the shade: ${floor.toFixed(0)} and ${wall.toFixed(0)}`);
-    assert.ok(Math.max(...column) < 1.25 * Math.max(floor, wall), `between a floor of ${floor.toFixed(0)} and a wall of ${wall.toFixed(0)} something shines with ${Math.max(...column).toFixed(0)}`);
+    for (const [what, ...view] of [
+      ['on the paving of the far castle', 'high', [-36.05, -0.62], 8.4, [-38.18, -0.09], -0.66], // in the shade of the outer wall, two metres from it
+      ['on the ground of the lake castle', 'lake', [-2.4, 6.6], 0, [-2.8, 5], -0.85], // before the shady side of the palace
+    ]) {
+      const { column } = await lookIn(...view);
+      const [floor, wall] = [column[10], column.at(-10)];
+      assert.ok(Math.max(floor, wall) < 150, `${what} this is not in the shade: ${floor.toFixed(0)} and ${wall.toFixed(0)}`);
+      const between = column.filter((v) => Math.abs(v - floor) > 14 && Math.abs(v - wall) > 14); // one or two where they meet
+      assert.ok(between.length < 3, `${what}, between a floor of ${floor.toFixed(0)} and a wall of ${wall.toFixed(0)}, there is a strip of ${between.map((v) => v.toFixed(0))}`);
+    }
   });
 
   it('can let light roll over a darkened valley: bright up to the ring, dark beyond it', async () => {

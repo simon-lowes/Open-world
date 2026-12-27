@@ -1,19 +1,21 @@
-// Draws the old keeper: four parts that turn about their joints, and the blade in the right hand until the player has it.
+// Draws the old keeper, with the blade in the right hand until the player has it, and the people in the lake castle.
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { meshOf, shaded } from './drawing.js';
 import { JOINTS, keeperShape, PART } from './keeper.js';
+import { neckOf, personShape } from './person.js';
 import { swordShape } from './sword.js';
 
 const rad = Math.PI / 180;
 const GRIP = [0.155, 0.665, -0.41]; // where the right hand holds the blade ...
 const EMBERS = [0.02, 0.13, -1.28]; // ... and where its point is, in the fire
 
-export function makeKeeper() {
-  const shape = keeperShape();
+const cloth = () => shaded(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+
+/** A figure of several parts, each of which turns about its joint. `shape.part` says which part a corner belongs to. */
+function jointed(shape, joints, material) {
   const object = new THREE.Group();
-  const material = shaded(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  const parts = JOINTS.map((joint, part) => {
+  const parts = joints.map((joint, part) => {
     const own = { position: [], normal: [], color: [] };
     shape.part.forEach((p, i) => {
       if (p !== part) return;
@@ -26,6 +28,12 @@ export function makeKeeper() {
     object.add(mesh);
     return mesh;
   });
+  return { object, parts };
+}
+
+export function makeKeeper() {
+  const material = cloth();
+  const { object, parts } = jointed(keeperShape(), JOINTS, material);
   const blade = meshOf(swordShape(), material);
   const [grip, embers] = [GRIP, EMBERS].map((v) => new THREE.Vector3(...v));
   const along = embers.sub(grip).normalize();
@@ -42,6 +50,21 @@ export function makeKeeper() {
       parts[PART.body].scale.y = 1 + breath * 0.004;
       parts[PART.armL].rotation.set(lift * rad, lift * 0.35 * rad, 0);
       parts[PART.armR].rotation.x = breath * 0.01;
+    },
+  };
+}
+
+/** One of the people in the lake castle (src/castles/people.js). Pip can be had without the `hat`. */
+export function makePerson(person, options) {
+  const { object, parts: [body, head] } = jointed(personShape(person.id, options), [[0, 0, 0], neckOf(person)], cloth());
+  head.name = 'head';
+  return {
+    object,
+    /** Where the head looks, in degrees, and the time in seconds, for the breath. */
+    pose({ yaw, pitch }, time) {
+      const breath = Math.sin(time * 1.5);
+      head.rotation.set(pitch * rad + breath * 0.01, yaw * rad, 0);
+      body.scale.y = 1 + breath * 0.003;
     },
   };
 }

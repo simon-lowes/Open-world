@@ -4,24 +4,25 @@
 // Runs in Node.
 
 import { turnBetween } from '../angles.js';
+import { SWING } from '../castles/lakegate.js';
 import { dawn } from '../dawn.js';
 import { CASTLES, FINDS, LEDGE, PEAK } from '../layout.js';
 import { createPlayer, stepPlayer } from '../player.js';
-import { clamp, random } from '../world/noise.js';
+import { clamp, lerp, random, smooth } from '../world/noise.js';
 import { awake, HEALTH } from './fight.js';
 import { createFolk } from './folk.js';
 import { createGathering } from './gathering.js';
 import { dryFor, inReach, placesIn, towards } from './places.js';
-import { gateSays, keeperSays, THE_TASK } from './says.js';
+import { gateSays, keeperSays, THE_TASK, yardSays } from './says.js';
 import { marksOf, taskOf } from './signs.js';
-import { fresh, readState } from './state.js';
+import { fresh, isLit, readState } from './state.js';
 import { createTalk } from './talk.js';
-import { CARRIED, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN } from './words.js';
+import { CARRIED, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN, YARD } from './words.js';
 
 const rad = Math.PI / 180;
 
 /** Metres within which the key does something. */
-const REACH = { keeper: 3.4, stone: 2, lamp: 2.8, gate: 3 };
+const REACH = { keeper: 3.4, stone: 2, lamp: 2.8, gate: 3, person: 3 };
 const BUSY = 10; // metres: nobody talks while one of the stone folk is up this near
 const TALK = { far: 4.2, first: 0.6, box: 0.35, nudge: 8 }; // metres until it breaks off, and seconds before a key counts
 const FACE = 1.22; // metres from the ground to the eyes of the keeper, who sits
@@ -30,8 +31,10 @@ const EASE = 0.8; // and those who did it strike this much less hard the next ti
 const FLARE = 9; // metres from a cold hearth at which it flares up
 const TOUGH = { every: 4, more: 10 }; // so many warm pebbles, so much more warmth
 const LAMP_TAKES = { least: 2, most: 10 }; // seconds after it has been lit: it waits until the first of them has come up
+const GATE_MOVES = { from: 1.3, to: 4.2, clear: 0.85 }; // seconds after somebody has been let in, and the share of the way at which it lets people through
 const STEPS_HEARD = 20; // seconds after the lamp has taken
 const BEHIND = 65 * rad; // whatever is this far from the middle of the view is not seen
+const FACING = 75 * rad; // whoever is this far from the middle of the view is not talked to
 const LONG_AGO = 1000; // seconds
 const FELT = 8; // seconds between two complaints
 const ARRIVED = { camp: 14, near: 60, bridge: 30, lake: 62, ruins: 26, waterfall: 34, high: 70, peak: 14 }; // metres
@@ -45,8 +48,8 @@ const near = (a, b, far, up = 2.5) => apart(a, b) < far && Math.abs(a.y - b.y) <
 /**
  * `saved` is what save() has returned in an earlier visit, or null for a new game. After every tick of the player, call
  * step() with what the keys ask for: { use, choice, strike, guard, walk }. It returns what happened as a list that is used
- * again: the events of the fight, and `say`, `title`, `task`, `pockets`, `stone`, `pebble`, `fire`, `set`, `kindled`,
- * `lamp`, `falls`, `wakes` and `save`.
+ * again: the events of the fight, and `say`, `title`, `task`, `pockets`, `stone`, `pebble`, `fire`, `gate`, `soup`, `set`,
+ * `kindled`, `lamp`, `falls`, `wakes` and `save`.
  */
 export function createAdventure(world, saved = null, { places = placesIn(world), seed = 1 } = {}) {
   const before = readState(saved, places);
@@ -82,11 +85,16 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   me.most = me.hp = HEALTH.most + TOUGH.more * Math.floor(state.pebbles.length / TOUGH.every);
   fight.stones = state.stones.length;
   folk.lay(state.beaten);
-  if (state.stage === 'lit' || state.stage === 'done') {
+  if (isLit(state)) {
     lit = LONG_AGO;
     keeper = 'tower';
     gathering.sitDown();
   }
+
+  // The gate of the lake castle opens for whoever has talked to them, and for everybody once the light burns.
+  const gateIs = () => (lit >= 0 ? 'open' : state.said.includes('welcome') ? 'ajar' : 'shut');
+  const gate = { now: [...SWING[gateIs()]], from: null, to: gateIs(), since: GATE_MOVES.to }; // in degrees
+  world.gate.set(gateIs());
 
   // Telling
 
@@ -130,7 +138,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       onAsk(id) {
         talk.asked = true;
         if (id === 'advice') counts.advice++;
-        if (id !== 'leave' && says.id !== 'gate' && !state.asked.includes(id)) state.asked.push(id);
+        if (id !== 'leave' && says.name === SPEAKERS.tallow && !state.asked.includes(id)) state.asked.push(id);
       },
     });
     clicked = {};
@@ -181,6 +189,8 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     held = !over && (id === 'meeting' || id === 'after') ? { id, at: talk.asked ? talk.boxes.length - 1 : talk.run.at } : null;
     talk = null;
     if (over && id === 'meeting') takeSword();
+    if (over && id === 'gate') letIn();
+    if (over && id === 'marrow') eat();
     if (over && id === 'end') {
       state.stage = 'done';
       me.armed = true;
@@ -199,6 +209,27 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     emit('save');
   }
 
+  function letIn() {
+    state.said.push('welcome');
+    emit('gate', { x: places.gate.x, z: places.gate.z });
+    emit('save');
+  }
+
+  function moveGate(dt) {
+    const to = gateIs();
+    if (to !== gate.to) Object.assign(gate, { from: gate.now, to, since: 0 });
+    if (gate.since >= GATE_MOVES.to) return;
+    gate.since += dt;
+    const share = smooth(GATE_MOVES.from, GATE_MOVES.to, gate.since);
+    gate.now = SWING[to].map((degrees, i) => lerp(gate.from[i], degrees, share));
+    if (share > GATE_MOVES.clear) world.gate.set(to);
+  }
+
+  function eat() {
+    me.hp = me.most;
+    emit('soup');
+  }
+
   /** What the talk shows now, with a word for the button that goes on. */
   function showTalk() {
     if (!talk) return null;
@@ -210,11 +241,27 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
 
   // What the player can do here
 
+  const yard = Object.fromEntries(['dark', 'lit'].map((when) => [when, places.people.map((p) => ({ id: p.id, eyes: p.eyes, ...p[when] }))]));
+
+  /** Whom of the people in the lake castle the player has in front of them, no further away than `far` and no further to the side than `aside`. */
+  function facing(player, far, aside) {
+    let [who, least] = [null, aside];
+    for (const p of yard[lit >= 0 ? 'lit' : 'dark']) {
+      if (!near(player, p, far)) continue;
+      const turn = Math.abs(turnBetween(player.yaw, towards(player, p)));
+      if (turn < least) [who, least] = [p, turn];
+    }
+    return who;
+  }
+
   function look(player) {
     const at = keeperAt();
-    if (at && near(player, at, REACH.keeper) && !folk.all.some((f) => awake(f) && near(f, player, BUSY, 6))) {
+    const quiet = !folk.all.some((f) => awake(f) && near(f, player, BUSY, 6));
+    if (at && quiet && near(player, at, REACH.keeper)) {
       return { prompt: PROMPTS.talk, act: () => open(at, keeperSays(state), { x: at.x, y: at.y + FACE, z: at.z }) };
     }
+    const who = quiet && facing(player, REACH.person, FACING);
+    if (who) return { prompt: PROMPTS.talk, act: () => open(who, yardSays(state, who.id), { x: who.x, y: who.y + who.eyes, z: who.z }) };
     const stone = places.stones.find((s) => !state.stones.includes(s.id) && inReach(player, s, REACH.stone));
     if (stone) return { prompt: PROMPTS.summerstone, act: () => (hasSword() ? take(stone) : say(TAKEN.bare)) };
     if (near(player, places.lamp, REACH.lamp) && kindled < 0 && lit < 0) {
@@ -223,7 +270,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       if (!state.stones.length) once('empty', () => say(LAMP.empty), { ever: true });
       else once('some', () => say(LAMP.some), { ever: true });
     }
-    if (near(player, places.gate, REACH.gate, 3)) return { prompt: PROMPTS.knock, act: () => open(places.gate, gateSays(state)) };
+    if (gateIs() === 'shut' && near(player, places.gate, REACH.gate, 3)) return { prompt: PROMPTS.knock, act: () => open(places.gate, gateSays(state)) };
     return null;
   }
 
@@ -376,18 +423,20 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
         else if (keeper === 'tower' && apart(player, places.perch) < 15) complain(END.struck);
         break;
       case 'swing': {
+        if (folk.all.some((f) => awake(f) && near(f, player, 4))) break;
         const at = keeperAt();
-        const aimed = at && near(player, at, 2.6) && Math.abs(turnBetween(player.yaw, towards(player, at))) < 50 * rad;
-        if (aimed && !folk.all.some((f) => awake(f) && near(f, player, 4))) complain(keeper === 'tower' ? END.struck : RETURN.struck);
+        const who = facing(player, 2.6, 50 * rad);
+        if (at && near(player, at, 2.6) && Math.abs(turnBetween(player.yaw, towards(player, at))) < 50 * rad) complain(keeper === 'tower' ? END.struck : RETURN.struck);
+        else if (who) complain(YARD[who.id].struck, SPEAKERS[who.id]);
         break;
       }
     }
   }
 
-  function complain(line) {
+  function complain(line, who = SPEAKERS.tallow) {
     if (clock - felt < FELT) return;
     felt = clock;
-    say(line, SPEAKERS.tallow);
+    say(line, who);
   }
 
   function lookAround(player) {
@@ -417,8 +466,8 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   function arrive(id) {
     if (state.places.includes(id)) return;
     state.places.push(id);
-    const { label, line } = PLACES[id];
-    if (line) emit('title', { name: label, under: line });
+    const { label, line, open: welcome = line } = PLACES[id];
+    if (line) emit('title', { name: label, under: lit >= 0 ? welcome : line });
   }
 
   function waterNear({ x, z }) {
@@ -467,10 +516,15 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     get lit() {
       return lit;
     },
-    /** What to draw: what has been taken, which fires burn, and where the sword, the keeper and the lamp's stones are. And where the player has been. */
+    /**
+     * What to draw: what has been taken, which fires burn, and where the sword, the keeper and the lamp's stones are. How many
+     * degrees the two leaves of the lake castle's gate stand open, and in which of their places the people there are. And
+     * where the player has been.
+     */
     get things() {
       return {
         stones: state.stones, pebbles: state.pebbles, fires: state.fires, places: state.places, keeper,
+        gate: gate.now, people: lit >= 0 ? 'lit' : 'dark',
         sword: !hasSword() ? 'fire' : state.stage === 'lit' ? 'down' : 'hand',
         lamp: lit >= 0 ? 'lit' : kindled >= 0 ? 'kindled' : state.stage === 'set' ? 'set' : 'empty',
       };
@@ -500,6 +554,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
         if (me.hp <= 0) goCold();
         else lookAround(player);
         burn(dt, player);
+        moveGate(dt);
       }
       tellTask();
       show(player);

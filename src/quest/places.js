@@ -3,6 +3,7 @@
 // ground of its site. Everything saved in a game goes by its id: never change one, and never use one again.
 // Runs in Node.
 
+import { PEOPLE, SLEEPER } from '../castles/people.js';
 import { MOVE } from '../config.js';
 import { FLAME } from '../finds/camp.js';
 import { PILE } from '../finds/wayside.js';
@@ -106,7 +107,7 @@ export const wayFires = (places, lit) => places.fires.filter((f) => f.id !== 'ca
 const SEATS = [32, -4, -40, -76, -112, -148, -184, -220]; // turns around the lamp, clear of the hole that the stairs come up through
 const SEAT = 2.8; // metres from its middle
 const PERCH = [-22, 6.2]; // where the keeper sits in the end: in the corner of the platform that looks over the valley
-const GATE = 37.6; // metres from the middle of the lake castle to its shut gate
+const GATE = 37.6; // metres from the middle of the lake castle to its gate
 
 /** Can somebody whose feet are at `feet` reach this thing? It may lie a little below them, or as high as they can lift an arm. */
 export const inReach = (feet, thing, reach = 2) => Math.hypot(feet.x - thing.x, feet.z - thing.z) < reach && thing.y > feet.y - 0.5 && thing.y < feet.y + 2.2;
@@ -134,6 +135,10 @@ export function placesIn(world) {
     return { x, y: up === null ? world.heightAt(x, z) : site.y + up, z };
   };
   const onGround = ({ x, z }) => ({ x, y: world.heightAt(x, z), z });
+  const inYard = ({ at, to }) => {
+    const place = spot('lake', at);
+    return { ...place, yaw: towards(place, spot('lake', to)) };
+  };
 
   const camp = spot('camp', [0, 0]);
   const keeper = spot('camp', [-0.15, -1.38]);
@@ -158,6 +163,8 @@ export function placesIn(world) {
     lamp,
     perch: { ...perch, yaw: towards(perch, lamp) },
     gate: spot('lake', [0, GATE], 1.2),
+    people: PEOPLE.map(({ id, eyes, dark, lit }) => ({ id, eyes, dark: inYard(dark), lit: inYard(lit) })), // in the lake castle
+    sleeper: inYard(SLEEPER), // one of the stone folk who comes in there, once the light burns
     court: spot('high', [0, 10.6], COURT), // the great fire
     seats: SEATS.map((turn) => {
       const seat = spot('high', stair(turn, SEAT), TOP);

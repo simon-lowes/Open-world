@@ -82,6 +82,20 @@ export const SOUNDS = {
     s.noise({ at: 0.05, rise: 0.12, long: 0.5, level: 0.25, from: 900, over: 2200, to: 1100, sharp: 0.8 });
   },
   heal: (s) => s.chord([196, 293.7, 392], { rise: 0.6, long: 2.6, level: 0.09 }),
+  gate: (s) => { // one wardrobe is pushed aside in three goes, a bar comes up, and heavy wood turns on old iron
+    for (const at of [0, 0.42, 0.8]) {
+      s.noise({ at, rise: 0.05, long: 0.34, level: 0.55, from: 190 + 60 * s.random(), over: 330, to: 210, sharp: 2.2 });
+      s.noise({ at: at + 0.03, rise: 0.05, long: 0.26, level: 0.12, from: 900, to: 640, sharp: 3 });
+    }
+    s.tone({ at: 1.2, long: 0.16, level: 0.3, from: 118, to: 62 });
+    s.noise({ at: 1.2, long: 0.07, level: 0.45, from: 760, to: 420, sharp: 1.4 });
+    for (let i = 0; i < 15; i++) { // the hinges, in little jerks that get slower
+      const at = 1.42 + 2.1 * (i / 14) ** 1.25;
+      s.tone({ shape: 'sawtooth', at, rise: 0.03, long: 0.15 + 0.05 * s.random(), level: 0.028, from: 168 + 34 * Math.sin(i * 0.9) + 14 * s.random(), to: 150 });
+    }
+    s.noise({ kind: 'lowpass', at: 1.35, rise: 0.8, long: 2.5, level: 0.34, from: 150, over: 230, to: 120 });
+    s.tone({ at: 3.72, long: 0.3, level: 0.34, from: 84, to: 44 });
+  },
   // Things found
   pebble: (s) => {
     s.tone({ rise: 0.006, long: 0.32, level: 0.12, from: 1046.5 });

@@ -66,9 +66,10 @@ function portcullis(shape, at, { u, u0, u1, v1 }) {
  * the two leaves are folded back against the walls.
  *   narrow, end   how far behind the front of the gateway each of the two stretches ends
  *   wide, high    size of the vault, and `spring` the height where its walls begin to curve
+ *   folded        false if the leaves are not there, because something else draws them
  */
-export const passage = ({ narrow, end, wide, high, spring }) => (shape, at, hole) => {
-  const { stone, trim, wood, iron } = shape.paints;
+export const passage = ({ narrow, end, wide, high, spring, folded = true }) => (shape, at, hole) => {
+  const { stone, trim } = shape.paints;
   const { u, v0, inner, depth } = hole;
   const arch = [...inner.slice(1), inner[0]]; // from the right foot over the top to the left foot
   const last = arch.length - 1;
@@ -86,8 +87,14 @@ export const passage = ({ narrow, end, wide, high, spring }) => (shape, at, hole
   tunnel(shape, at, vault(0.25), rib, rib + 0.6, trim);
   around(shape, at, vault(0.25), vault(0), rib, trim, false);
   around(shape, at, vault(0.25), vault(0), rib + 0.6, trim, true);
+  if (folded) foldedLeaves(shape, at, u, v0, arch, narrow, wide);
+  portcullis(shape, at, hole);
+};
 
-  // The leaves, each with the height of its half of the arch.
+/** The two leaves of a gate, folded back against the walls of the passage behind it. Each has the height of its half of the arch. */
+function foldedLeaves(shape, at, u, v0, arch, narrow, wide) {
+  const { wood, iron } = shape.paints;
+  const last = arch.length - 1;
   const rows = [0, 0.5, 0.85, 2.45, 2.8, 4.3, 4.65].map((y) => v0 + y);
   for (const side of [1, -1]) {
     const half = side > 0 ? arch.slice(1, last / 2 + 1) : arch.slice(last / 2, last).reverse(); // from the hinge to the edge
@@ -104,8 +111,7 @@ export const passage = ({ narrow, end, wide, high, spring }) => (shape, at, hole
     const wall = (y) => at(u + (side * wide) / 2, y, narrow + edge);
     quad(face(edge, v0), wall(v0), wall(top), face(edge, top), wood);
   }
-  portcullis(shape, at, hole);
-};
+}
 
 /** The inside of a tunnel along a path of [u, y] points: up its right wall, over the top and down its left wall. */
 function tunnel(shape, at, path, front, back, paint = shape.paints.stone) {
@@ -129,13 +135,6 @@ function around(shape, at, inner, outer, depth, paint, out) {
     const corners = [inner[i], inner[i + 1], outer[i + 1], outer[i]].map((p) => at(...p, depth));
     shape.quad(...(out ? corners : corners.reverse()), shape.shade(paint, inner[i][1], 0.68));
   }
-}
-
-/** What stops people at a gateway in the wall at z = 0: the wall on both sides, and the shut doors `depth` metres further in. */
-export function solidGate(shape, { width, gap, depth, y1 }) {
-  const side = (width - gap) / 2;
-  for (const x of [-1, 1]) shape.solidBox((x * (gap + side)) / 2, -depth / 2, side, depth, y1);
-  shape.solidBox(0, -depth - 1, width, 2, y1);
 }
 
 // Small solids -----------------------------------------------------------------------------------------------
