@@ -5,17 +5,25 @@
 //  - low mist lying in the valley
 //  - drifting cloud shadows
 //  - baked sunlight for anything far away, swapped for real-time shadows close to the player
-//  - the light of up to four warm things close to the player (src/things/lights.js)
+//  - the light of up to eight warm things close to the player (src/things/lights.js)
+//  - eyes that see hardly any colour where it is dark
 //  - the ring of light that rolls over the valley once, at the end of the adventure (src/dawn.js)
 //
-// How the baked sunlight works: the sun never moves, so for every spot in the valley we can work out once
-// the height below which that spot is in shadow (src/world/bake.js). A point is lit when it is above that
+// How the baked sunlight works: at each time of day the sun stands still, so for every spot in the valley we can
+// work out the height below which that spot is in shadow (src/world/bake.js). A point is lit when it is above that
 // height. One lookup gives shadows on land, walls and treetops alike.
+//
+// What the light is like at each time of day stands in src/times.js, and src/daylight.js changes it.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { NEAR_SHADOW, SUN_DIR } from './config.js';
+import { NEAR_SHADOW } from './config.js';
+import { START, TIMES } from './times.js';
 
 const CLOUD_TEXTURE_SIZE = 256;
+
+/** How many warm things can shine at once. */
+export const LAMPS = 8;
+const lamps = (make) => Array.from({ length: LAMPS }, make);
 
 /** Tileable soft noise for clouds and their shadows. Red is broad shapes, green is detail. */
 function makeCloudTexture() {
@@ -77,24 +85,27 @@ function blankTexture(data, format, type) {
   return tex;
 }
 
+/** A uniform that starts with a number, or with a list of two or three. */
+const uniform = (v) => ({ value: typeof v === 'number' ? v : v.length === 2 ? new THREE.Vector2(...v) : new THREE.Vector3(...v) });
+
 /** Shared by every material. Change `.value` once and the whole world follows. */
 export const airUniforms = {
   uTime: { value: 0 },
-  uSunDir: { value: new THREE.Vector3(...SUN_DIR) },
+  // All that changes with the time of day: src/times.js tells what each of them is.
+  ...Object.fromEntries(Object.entries(TIMES[START].shown).map(([name, v]) => [name, uniform(v)])),
+  uSunDir: uniform(TIMES[START].from),
+  uSunPick: { value: new THREE.Vector4(0, 1, 0, 0) }, // 1 for the present one of the four times, 0 for the others
   uCloudTex: { value: makeCloudTexture() },
-  // Light scattered into the view: away from the sun, and towards it.
-  uAirSky: { value: new THREE.Color(0.5, 0.66, 0.87) },
-  uAirSun: { value: new THREE.Color(1.35, 0.98, 0.62) },
   // Haze per metre for red, green and blue at valley height. Blue fades first, so distance turns blue.
   uAirHaze: { value: new THREE.Vector3(0.000052, 0.000074, 0.000112) },
   // Valley height, metres over which haze thins, mist per metre, metres over which mist thins.
   uAirShape: { value: new THREE.Vector4(130, 1900, 0.0001, 26) },
   uNearShadow: { value: new THREE.Vector2(NEAR_SHADOW.full, NEAR_SHADOW.gone) },
-  uCloudShade: { value: 0.55 },
-  // Warm things: how many of them shine, where each one is and how many metres it reaches, and its colour.
+  // Warm things: how many of them shine, where each one is and how many metres it reaches, its colour, and 1 if it lies under water.
   uLampCount: { value: 0 },
-  uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -1e4, 0, 1)) },
-  uLampColor: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+  uLamps: { value: lamps(() => new THREE.Vector4(0, -1e4, 0, 1)) },
+  uLampColor: { value: lamps(() => new THREE.Vector4()) },
+  uHome: { value: 0 }, // 1 once the great light burns, and people live in all the castles again (src/castles/windows.js)
   // The ring of light: x and z of the lamp it comes from, how far it has come, how bright it is. And how dark it is beyond.
   uDawn: { value: new THREE.Vector4(0, 0, 0, 0) },
   uGloom: { value: 0 },
@@ -116,8 +127,10 @@ uniform vec4 uAirShape;
 uniform vec2 uNearShadow;
 uniform float uCloudShade;
 uniform int uLampCount;
-uniform vec4 uLamps[ 4 ];
-uniform vec3 uLampColor[ 4 ];
+uniform vec4 uLamps[ ${LAMPS} ];
+uniform vec4 uLampColor[ ${LAMPS} ];
+uniform float uDark;
+uniform float uPale;
 uniform vec4 uDawn;
 uniform float uGloom;
 uniform vec4 uSunBox;
@@ -144,16 +157,18 @@ float lampAt( int i, vec3 worldPos ) {
 }
 vec3 lampGlow( vec3 worldPos ) {
   vec3 sum = vec3( 0.0 );
-  for ( int i = 0; i < uLampCount; i ++ ) sum += uLampColor[ i ] * lampAt( i, worldPos );
+  for ( int i = 0; i < uLampCount; i ++ ) sum += uLampColor[ i ].rgb * lampAt( i, worldPos );
   return sum;
 }
 
-// The ring of light on something this many metres from the lamp. Its front is sharp, and the glow behind it fades.
+// The ring of light on something this many metres from the lamp. Its front is sharp, and the glow behind it fades. By
+// moonlight there is much less for it to add to, so it adds more.
 vec3 dawnGlow( vec3 color, float far ) {
   float behind = uDawn.z - far;
   float wide = 90.0 + 0.12 * uDawn.z;
   float glow = uDawn.w * exp( behind > 0.0 ? - behind / wide : 8.0 * behind / wide );
-  return color * ( 1.0 + glow * vec3( 2.6, 1.5, 0.35 ) ) + glow * vec3( 0.09, 0.05, 0.01 );
+  vec3 more = vec3( 2.6, 1.5, 0.35 ) + uPale * vec3( 20.0, 9.0, 1.5 );
+  return color * ( 1.0 + glow * more ) + glow * vec3( 0.09, 0.05, 0.01 );
 }
 
 // The gloom beyond the ring.
@@ -162,8 +177,15 @@ vec3 inGloom( vec3 color, float far ) {
   return color * mix( vec3( 1.0 ), vec3( 0.3, 0.38, 0.56 ), uGloom * ahead );
 }
 
+// What eyes make of a colour in the dark: hardly more than how bright it is, in silver blue. Near a fire they see it as it is.
+vec3 inTheDark( vec3 color ) {
+  float light = dot( color, vec3( 0.21, 0.72, 0.07 ) );
+  return mix( color, light * vec3( 0.7, 1.0, 1.55 ), uPale * ( 1.0 - smoothstep( 0.03, 0.22, light ) ) );
+}
+
 // Add haze and mist to a surface colour, in linear light.
 vec3 applyAir( vec3 color, vec3 worldPos ) {
+  if ( uPale > 0.0 ) color = inTheDark( color );
   float fromLamp = distance( worldPos.xz, uDawn.xy );
   if ( uGloom > 0.0 ) color = dawnGlow( color, fromLamp );
   vec3 v = worldPos - cameraPosition;
@@ -208,7 +230,8 @@ function install() {
 #ifdef USE_FOG
   varying vec3 vAirPos;
   #ifdef LAND
-    attribute float aSun; // baked sun per triangle, for the mountains outside the baked box
+    attribute vec4 aSun; // baked sun per triangle at each time of day, for the mountains outside the baked box
+    uniform vec4 uSunPick;
     varying float vSun;
   #endif
 #endif
@@ -221,7 +244,7 @@ function install() {
   #endif
   vAirPos = ( modelMatrix * airPos ).xyz;
   #ifdef LAND
-    vSun = aSun;
+    vSun = dot( aSun, uSunPick );
   #endif
 #endif
 `;
@@ -297,8 +320,8 @@ function install() {
     reflectedLight.indirectDiffuse *= mix( vec3( 1.0 ), vec3( 1.3, 0.85, 0.45 ), warmth );
     for ( int i = 0; i < uLampCount; i ++ ) {
       vec3 way = normalize( uLamps[ i ].xyz - vAirPos + 0.0001 );
-      float faces = 0.1 + 0.9 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
-      reflectedLight.directDiffuse += uLampColor[ i ] * lampAt( i, vAirPos ) * faces * BRDF_Lambert( diffuseColor.rgb );
+      float faces = 0.1 * ( 1.0 - 0.8 * uDark ) + 0.9 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
+      reflectedLight.directDiffuse += uLampColor[ i ].rgb * lampAt( i, vAirPos ) * faces * BRDF_Lambert( diffuseColor.rgb );
     }
   }
   #ifdef LAND
@@ -337,16 +360,6 @@ export function withAir(material, { land = false, walls = false } = {}) {
     Object.assign(shader.uniforms, airUniforms);
   };
   return material;
-}
-
-/** Sun, sky light, and the fog switch that turns the shared air on. Returns the sun so its shadow can follow the player. */
-export function addDaylight(scene) {
-  scene.fog = new THREE.Fog(0xffffff, 1, 2); // only a switch: the real haze is in the shaders above
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.83, 0.61), 4.3);
-  sun.position.set(...SUN_DIR).multiplyScalar(300);
-  const sky = new THREE.HemisphereLight(new THREE.Color(0.58, 0.74, 1), new THREE.Color(0.42, 0.36, 0.26), 1.6);
-  scene.add(sun, sun.target, sky);
-  return { sun, sky };
 }
 
 /** Point the real-time shadow at the player. Call every frame; it moves in whole texels so edges do not crawl. */

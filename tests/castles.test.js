@@ -276,3 +276,49 @@ for (const site of CASTLES) {
     });
   });
 }
+
+describe('the windows after dark', () => {
+  const castles = Object.fromEntries(CASTLES.map((site) => [site.id, buildCastle(site)]));
+  /** The lit windows of a castle: the middle of each pane. `when` is 0 while everybody hides in the lake castle, and 1 once the great light burns. */
+  function lit({ positions, panes }, when) {
+    const found = [];
+    for (let i = 0; i < positions.length / 3; i += 3) {
+      if (panes[2 * i + when] < 60) continue;
+      found.push([0, 1, 2].map((c) => (positions[3 * i + c] + positions[3 * (i + 2) + c]) / 2));
+      i += 3; // a pane is two triangles
+    }
+    return found;
+  }
+
+  it('says of every corner how much light comes through it, now and once the great light burns', () => {
+    for (const { id, positions, panes } of Object.values(castles)) {
+      assert.ok(panes instanceof Uint8Array, id);
+      assert.equal(panes.length, (positions.length / 3) * 2, id);
+    }
+  });
+
+  it('are lit where the people are: in the lake castle', () => {
+    assert.ok(lit(castles.lake, 0).length > 30, `${lit(castles.lake, 0).length} windows`);
+    assert.deepEqual(['near', 'high'].map((id) => lit(castles[id], 0).length), [0, 0]);
+  });
+
+  it('are lit in all castles once everybody is back at home, but never all of them', () => {
+    for (const [id, least] of [['near', 25], ['lake', 30], ['high', 15]]) {
+      const [now, later] = [0, 1].map((when) => lit(castles[id], when).length);
+      assert.ok(later >= least, `${id}: ${later}`);
+      assert.ok(later >= now, id);
+    }
+  });
+
+  it('are the same ones every time', () => {
+    const [near] = CASTLES;
+    assert.deepEqual(buildCastle(near).panes, castles[near.id].panes);
+  });
+
+  it('spills a little of that light on the stones around it, and nowhere else', () => {
+    const { panes } = castles.lake;
+    const values = [...panes].filter((v) => v > 0);
+    assert.ok(values.some((v) => v < 60), 'the stones around a pane catch some of it');
+    assert.ok(values.length < 0.2 * panes.length, 'most of the castle is wall');
+  });
+});

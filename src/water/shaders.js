@@ -1,5 +1,6 @@
 // What water looks like. Shared by the surface (river, streams, lake) and the falls.
 
+import { WINDOW_GLSL } from '../castles/windows.js';
 import { lin, PALETTE } from '../config.js';
 import { SKY_GLSL } from '../sky/dome.js';
 import { REACH } from './mirror.js';
@@ -10,9 +11,9 @@ const color = (hex) => vec3(lin(hex));
 
 const LIGHT = /* glsl */ `
 ${SKY_GLSL}
-// The same sunlight and sky light that addDaylight() in src/air.js gives to solid ground.
-const vec3 SUNLIGHT = vec3( 1.4, 1.16, 0.85 );
-const vec3 SKYLIGHT = vec3( 0.23, 0.3, 0.4 );
+// The same sunlight and sky light that solid ground gets.
+uniform vec3 uSunlight;
+uniform vec3 uSkylight;
 
 uint scramble( uvec2 v ) {
   uint h = v.x * 374761393u ^ v.y * 668265263u;
@@ -49,6 +50,10 @@ uniform vec2 uMirrorCentre;
 uniform sampler2D uCastle;
 uniform mat4 uCastleView;
 uniform vec2 uCastleAt;
+uniform vec3 uShaded;
+uniform vec3 uWhiteSun;
+uniform vec3 uSpark;
+uniform vec3 uSparkPath;
 varying vec3 vPos;
 varying vec4 vFlow;
 varying vec4 vWater;
@@ -142,9 +147,9 @@ vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
   }
   vec3 air = airColor( r );
   vec3 q = vec3( p.x + r.x * hitAt, hill.a + 8.0, p.z + r.z * hitAt ); // above the shadows that trees cast on each other
-  hill.rgb *= mix( vec3( 0.3, 0.36, 0.45 ), vec3( 1.0 ), bakedSun( q ) * cloudSun( q ) );
+  hill.rgb *= mix( uShaded, vec3( 1.0 ), bakedSun( q ) * cloudSun( q ) );
   // The red glow around the sun turns brown on blue water, so here it is white.
-  vec3 sky = skyColor( r ) + vec3( 0.0, 1.5, 2.2 ) * pow( max( dot( r, uSunDir ), 0.0 ), 80.0 );
+  vec3 sky = skyColor( r ) + uWhiteSun * pow( max( dot( r, uSunDir ), 0.0 ), 80.0 );
   vec3 c = mix( mix( air, hill.rgb, clearness( p, r, hitAt ) ), sky, smoothstep( 0.0, 0.02 + soft, open ) );
 
   // The castle has a picture of its own, with 4 pixels to the metre. Look it up where the ray passes the castle's middle.
@@ -193,7 +198,7 @@ void main() {
   vec3 n = normalize( vec3( - slope.x, 1.0, - slope.y ) );
 
   float sun = cloudSun( vPos ) * bakedSun( vPos );
-  vec3 light = SUNLIGHT * 0.53 * sun + SKYLIGHT;
+  vec3 light = uSunlight * uSunDir.y * sun + uSkylight;
 
   // What the surface mirrors, and how strongly: more at a flat angle, less where it runs steep and leans towards you.
   float facing = max( dot( n, eye ), max( 0.7 * eye.y, 0.02 + 0.4 * white ) );
@@ -243,16 +248,18 @@ void main() {
 
   // Light added by the water, and how much of the bed it hides.
   vec3 c = seen * mirror + ( 1.0 - mirror ) * ( body * murk + bed * ( 1.0 - murk ) );
-  c += ( 1.0 - mirror ) * ( 1.0 - murk ) * play * BED * SUNLIGHT * sun * 0.6;
+  c += ( 1.0 - mirror ) * ( 1.0 - murk ) * play * BED * uSunlight * sun * 0.6;
   float a = mirror + ( 1.0 - mirror ) * cover;
   c /= max( a, 0.001 );
-  c += mix( vec3( 2.4, 1.7, 0.9 ), vec3( 6.0, 5.2, 3.8 ), path ) * flash * sun;
+  c += mix( uSpark, uSparkPath, path ) * flash * sun;
   float lit = clamp( dot( n, uSunDir ) / uSunDir.y, 0.6, 1.2 ); // every facet of the foam by itself
-  c = mix( c, FOAM * ( SUNLIGHT * 0.53 * sun * lit + SKYLIGHT ) * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
+  c = mix( c, FOAM * ( uSunlight * uSunDir.y * sun * lit + uSkylight ) * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
   a = mix( a, 1.0, max( foam, flash ) );
 
   // Something warm lies on the bed: over it the water lets its light through, in a pool two metres wide.
-  float over = pow( min( 1.0, lampGlow( vPos ).r / 5.0 ), 5.0 ) * ( 1.0 - foam );
+  float sunk = 0.0;
+  for ( int i = 0; i < uLampCount; i ++ ) sunk += uLampColor[ i ].a * uLampColor[ i ].r * lampAt( i, vPos );
+  float over = pow( min( 1.0, sunk / 5.0 ), 5.0 ) * ( 1.0 - foam );
   a *= 1.0 - 0.72 * over;
   c += vec3( 0.42, 0.17, 0.03 ) * over;
   c = applyAir( c, vPos );
@@ -264,25 +271,30 @@ void main() {
 
 /** For the picture of the castle in portrait.js. */
 export const castleVertex = /* glsl */ `
+attribute vec2 pane;
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec3 vColor;
+varying vec2 vPane;
 void main() {
   vPos = position;
   vNormal = normal;
   vColor = color;
+  vPane = pane;
   gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 );
 }
 `;
 
 export const castleFragment = /* glsl */ `
 ${LIGHT}
+${WINDOW_GLSL}
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec3 vColor;
+varying vec2 vPane;
 void main() {
   float sun = max( dot( vNormal, uSunDir ), 0.0 ) * bakedSun( vPos + vNormal ) * cloudSun( vPos );
-  gl_FragColor = vec4( vColor * ( SUNLIGHT * sun + SKYLIGHT ), 1.0 );
+  gl_FragColor = vec4( vColor * ( uSunlight * sun + uSkylight ) + windowLight( vPane ), 1.0 );
 }
 `;
 
@@ -331,7 +343,7 @@ const vec3 FOAM = ${color(PALETTE.foam)};
 
 void main() {
   float sun = cloudSun( vPos ) * bakedSun( vPos + vec3( 0.0, 2.0, 0.0 ) );
-  vec3 light = SUNLIGHT * 0.85 * sun + SKYLIGHT * 1.3;
+  vec3 light = uSunlight * 0.85 * sun + uSkylight * 1.3;
   vec3 c = FOAM * light;
   float away = distance( vPos, cameraPosition );
   float a;

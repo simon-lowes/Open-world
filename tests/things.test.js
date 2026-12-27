@@ -17,6 +17,7 @@ import { PEOPLE, SLEEPER } from '../src/castles/people.js';
 import { CUPS, tableShape } from '../src/things/lamp.js';
 import { createFires, nearest, warmLights } from '../src/things/lights.js';
 import { LONG } from '../src/things/sword.js';
+import { TIMES } from '../src/times.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { saved, start as begin, stone } from './quest.js';
 import { apart, DT, places, site, spot, world } from './valley.js';
@@ -426,6 +427,88 @@ describe('the bits that fly', () => {
   });
 });
 
+describe('the light of fires after dark', () => {
+  const nothing = { stones: ['bridge', 'ruins', 'waterfall'], pebbles: THINGS.pebbles.map((p) => p.id), fires: ['camp'], lamp: 'empty' };
+  const always = [...world.castles, ...world.finds].flatMap((b) => b.fires); // of the castles, and the one in the camp
+  const after = (dark, things = nothing) => warmLights(places, things, () => 1, { dark, fires: always });
+  /** How much of a light falls on something `far` metres beside it and `below` it that faces the way `n`: the sum that src/air.js does. */
+  const falls = (light, at, n) => {
+    const way = [light.x - at.x, light.y - at.y, light.z - at.z];
+    const d = Math.hypot(...way);
+    return light.color[0] * Math.max(0, 1 / (1 + (d / light.reach) ** 2) - 0.027) * (0.1 + 0.9 * Math.max(0, (way[0] * n[0] + way[1] * n[1] + way[2] * n[2]) / d));
+  };
+  const sunOnTheGround = TIMES.afternoon.sun.strength * TIMES.afternoon.from[1];
+
+  it('leaves the day as it is', () => {
+    const things = { ...nothing, stones: [], fires: ['camp', 'bridge', 'high'] };
+    assert.ok(always.length > 20);
+    assert.deepEqual(after(0, things), warmLights(places, things));
+    assert.deepEqual(after(0), []);
+  });
+
+  it('comes from every fire that burns, and the darker it is, the more', () => {
+    assert.equal(after(1).length, always.length);
+    assert.equal(after(1, { ...nothing, fires: ['camp', 'bridge', 'high'] }).length, always.length + 2);
+    const sum = (dark) => after(dark, { ...nothing, fires: ['camp', 'bridge'] }).reduce((all, l) => all + l.color[0] * l.reach, 0);
+    assert.ok(sum(0) < sum(0.3) && sum(0.3) < sum(0.6) && sum(0.6) < sum(1));
+  });
+
+  it('lights up the ground around a hearth like day, and leaves the dark to begin a few steps further', () => {
+    const fires = after(1, { ...nothing, fires: ['camp', 'bridge'] });
+    for (const id of ['camp', 'bridge']) {
+      const hearth = places.fires.find((f) => f.id === id);
+      const light = fires.find((l) => Math.hypot(l.x - hearth.x, l.z - hearth.z) < 0.5);
+      const at = (far) => falls(light, { x: hearth.x + far, y: hearth.y, z: hearth.z }, [0, 1, 0]) / sunOnTheGround;
+      assert.ok(at(2) > 0.8, `${id}: ${at(2)} two metres away`);
+      assert.ok(at(9) < 0.1, `${id}: ${at(9)} nine metres away`);
+    }
+  });
+
+  it('falls on the wall that a torch hangs on, not only past it', () => {
+    const torches = always.filter((f) => f.out[0] || f.out[1]);
+    assert.ok(torches.length > 12);
+    const lights = after(1);
+    for (const torch of torches) {
+      const away = [torch.out[0], 0, torch.out[1]].map((v) => v / Math.hypot(...torch.out)); // from the wall
+      const light = lights.find((l) => Math.abs(l.x - torch.x - torch.out[0]) + Math.abs(l.z - torch.z - torch.out[1]) < 1e-6);
+      assert.ok(light, 'its light seems to come from a little way out');
+      const beside = { x: torch.x + 1.5 * away[2] - 0.4 * away[0], y: torch.y, z: torch.z - 1.5 * away[0] - 0.4 * away[2] };
+      assert.ok(falls(light, beside, away) > 0.25 * sunOnTheGround, `only ${falls(light, beside, away)}`);
+    }
+  });
+
+  it('reaches from the great light down to the land around its castle, but only once it burns, and not by day', () => {
+    const lit = { ...nothing, lamp: 'lit' };
+    const [x, z] = [places.lamp.x + 60, places.lamp.z + 90]; // on the hill, outside the walls
+    const land = { x, y: world.heightAt(x, z), z };
+    assert.ok(places.lamp.y - land.y > 40);
+    const onTheLand = (dark, things) => after(dark, things).reduce((sum, light) => sum + falls(light, land, [0, 1, 0]), 0);
+    const moon = TIMES.night.sun.strength * TIMES.night.from[1];
+    assert.ok(onTheLand(1, lit) > 0.4 * moon, `it adds ${onTheLand(1, lit)} to the moon's ${moon}`);
+    for (const lamp of ['empty', 'set', 'kindled']) assert.ok(onTheLand(1, { ...nothing, lamp }) < 0.05 * moon, lamp);
+    assert.ok(onTheLand(0.5, lit) < onTheLand(1, lit));
+    assert.deepEqual(after(0, lit), warmLights(places, lit));
+    assert.equal(after(0, lit).length, 1);
+  });
+
+  it('shines from up to eight of them at once, and none of them flashes up on the way through a castle', () => {
+    let most = 0;
+    for (const [id, front, up] of [['lake', 45, 1.7], ['high', 60, 10]]) {
+      let was = null;
+      for (let s = 0; s <= 60; s += 0.1) {
+        const now = new Map(nearest(after(1), spot(id, 10 * Math.sin(s / 9), front - s, up), 8).map((l) => [`${l.x} ${l.y} ${l.z}`, l.color[0]]));
+        most = Math.max(most, now.size);
+        for (const light of was ? new Set([...was.keys(), ...now.keys()]) : []) {
+          const change = Math.abs((was.get(light) ?? 0) - (now.get(light) ?? 0));
+          assert.ok(change < 1.1, `${id}: one of them changes by ${change.toFixed(2)} within ten centimetres`);
+        }
+        was = now;
+      }
+    }
+    assert.equal(most, 8);
+  });
+});
+
 describe('what is drawn of the adventure', () => {
   const ALL = ['bridge', 'ruins', 'waterfall'];
   const camera = new THREE.PerspectiveCamera();
@@ -463,6 +546,32 @@ describe('what is drawn of the adventure', () => {
   it('lets smoke rise from the fire of the camp', () => {
     const [smoke, fire] = [see('smoke').position, places.fires.find((f) => f.id === 'camp')];
     assert.ok(Math.hypot(smoke.x - fire.x, smoke.y - fire.y, smoke.z - fire.z) < 0.5, `it is at ${smoke.toArray()}`);
+  });
+
+  it('puts a glow around every fire that burns after dark, and around none by day', () => {
+    const fires = [...world.castles, ...world.finds].flatMap((b) => b.fires);
+    const halos = see('halos');
+    const glowing = () => {
+      if (!halos.visible) return [];
+      const { position, size } = halos.geometry.attributes;
+      return Array.from({ length: size.count }, (_, i) => ({ x: position.getX(i), z: position.getZ(i), size: size.getX(i) })).filter((h) => h.size > 0);
+    };
+    const near = (at) => glowing().find((h) => Math.hypot(h.x - at.x, h.z - at.z) < 0.5);
+    const hearth = places.fires.find((f) => f.id === 'bridge');
+    open({ fires: ['camp'] });
+    assert.deepEqual(glowing(), [], 'by day');
+    try {
+      airUniforms.uDark.value = 1;
+      frames();
+      for (const fire of fires) assert.ok(near(fire), `none around the one at ${fire.x}, ${fire.z}`);
+      assert.ok(!near(hearth), 'the hearth at the bridge is still cold');
+      assert.ok(!near(places.lamp), 'and so is the great lamp');
+      open({ fires: ['camp', 'bridge'], stones: ALL, stage: 'lit' });
+      assert.ok(near(hearth));
+      assert.ok(near(places.lamp).size > 2 * near(hearth).size, 'the great light has the greatest glow');
+    } finally {
+      airUniforms.uDark.value = 0;
+    }
   });
 
   it('shows each summerstone, and its light, until the player has taken it', () => {

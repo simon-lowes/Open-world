@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { withAir } from '../air.js';
 import { lin } from '../config.js';
+import { TIMES } from '../times.js';
 
 const HIGH = 44; // metres
 const THICK = 1.35;
@@ -23,9 +24,15 @@ vec3 toEye = cameraPosition - ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 vSmoke = vec3( position.x, dot( round, normalize( vec3( toEye.x, 0.0, toEye.z ) ) ), length( toEye ) );
 `;
 
+/** How much light the smoke gets: from all sides, so that it does not matter which way it faces. Its colour is meant for the afternoon. */
+const { uSunlight, uSkylight } = TIMES.afternoon.shown;
+const FULL = uSunlight.map((v, c) => 0.5 * v + uSkylight[c]);
+
 const FADE = /* glsl */ `
+diffuseColor.rgb *= ( 0.5 * uSunlight + uSkylight ) / vec3( ${FULL.map((v) => v.toFixed(4)).join(', ')} );
+diffuseColor.rgb += vec3( 0.9, 0.36, 0.1 ) * uDark * exp( - 26.0 * vSmoke.x ); // the fire below it
 diffuseColor.a = 0.8 * smoothstep( 0.0, 0.85, vSmoke.y ) * mix( 0.2, 1.0, smoothstep( 6.0, 90.0, vSmoke.z ) );
-diffuseColor.a *= smoothstep( 0.0, 0.02, vSmoke.x ) * pow( 1.0 - vSmoke.x, 1.15 );
+diffuseColor.a *= smoothstep( 0.0, 0.02, vSmoke.x ) * pow( 1.0 - vSmoke.x, 1.15 ) * ( 1.0 - 0.6 * uPale );
 #include <opaque_fragment>
 `;
 
@@ -43,7 +50,9 @@ export function makeSmoke() {
   const varying = 'varying vec3 vSmoke; // how far up, how much it faces the eye, metres from the eye';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime;\n${varying}`).replace('#include <begin_vertex>', RISE);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${varying}`).replace('#include <opaque_fragment>', FADE);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 uSunlight;\nuniform vec3 uSkylight;\n${varying}`)
+      .replace('#include <opaque_fragment>', FADE);
   };
   const mesh = new THREE.Mesh(geometry, withAir(material));
   mesh.frustumCulled = false; // its corners are nowhere near where they are drawn

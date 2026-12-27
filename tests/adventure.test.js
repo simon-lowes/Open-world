@@ -260,7 +260,7 @@ describe('the keeper', () => {
   it('is not one of them, and says so when struck', () => {
     const beside = spot('camp', -1.3, -0.4);
     const yaw = towards(beside, places.keeper);
-    const game = start({ from: saved(), at: { ...beside, yaw } });
+    const game = start({ from: saved({ said: ['rest'] }), at: { ...beside, yaw } });
     game.wait(0.5);
     for (let i = 0; i < 6; i++) game.tick({ strike: true }).wait(0.5);
     assert.deepEqual(game.lines, [RETURN.struck]);

@@ -1,12 +1,13 @@
 // How far the adventure has come: plain data, which is also what a saved game holds. Runs in Node.
 
 import { PEOPLE } from '../castles/people.js';
+import { START, TIMES } from '../times.js';
 
 /** In this order. `practice`: has the sword. `hear`: the keeper has more to say. `set`: the stones lie in the lamp. */
 export const STAGES = ['start', 'practice', 'hear', 'fetch', 'set', 'lit', 'done'];
 
 /** What is told only once, and the questions that make a difference later. Never use one of these names for something else. */
-const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard', 'welcome', 'boil', 'warm'];
+const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard', 'welcome', 'boil', 'warm', 'rest'];
 const ASKED = ['you', 'known', 'why', 'where', 'advice', 'soup', 'plenty'];
 const PLACES = ['camp', 'near', 'bridge', 'lake', 'ruins', 'waterfall', 'high', 'tower', 'peak'];
 
@@ -31,6 +32,7 @@ export const fresh = () => ({
   counts: { falls: 0, here: 0, told: 0, kept: 0, more: 0, advice: 0, later: 0, lake: 0, ...talks },
   fire: 'camp', // the last one that the player sat at
   place: null, // where the player stood: { x, y, z, yaw, pitch }
+  time: START, // of day: one of TIMES in src/times.js
 });
 
 const known = (list, ids) => (Array.isArray(list) ? [...new Set(list)].filter((id) => ids.includes(id)) : []);
@@ -54,6 +56,7 @@ export function readState(saved, places) {
     if (Number.isSafeInteger(n) && n > 0) state.counts[key] = n;
   }
   if (state.fires.includes(saved.fire)) state.fire = saved.fire;
+  if (typeof saved.time === 'string' && Object.hasOwn(TIMES, saved.time)) state.time = saved.time;
   const p = saved.place;
   if (p && ['x', 'y', 'z', 'yaw', 'pitch'].every((k) => Number.isFinite(p[k]) && Math.abs(p[k]) < FAR)) state.place = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
   return state;

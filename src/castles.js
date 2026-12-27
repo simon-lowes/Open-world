@@ -3,6 +3,7 @@
 
 import * as THREE from '../vendor/three/three.module.js';
 import { withAir } from './air.js';
+import { WINDOW_GLSL } from './castles/windows.js';
 import { makeFlames } from './flames.js';
 
 const WIND = [0.865, 0.502]; // where it blows to, in x and z: the same way as in src/plants/material.js
@@ -65,9 +66,20 @@ function flagGeometry(flags) {
 /** `buildings` is a list of what buildCastle() and buildFinds() returned. */
 export function makeBuildings(buildings) {
   const object = new THREE.Group();
-  const stone = withAir(new THREE.MeshLambertMaterial({ vertexColors: true }), { walls: true });
-  for (const { positions, normals, colors } of buildings) {
-    const mesh = new THREE.Mesh(geometryOf({ position: positions, normal: normals, color: colors }), stone);
+  const stone = new THREE.MeshLambertMaterial({ vertexColors: true });
+  stone.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 pane;\nvarying vec2 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `varying vec2 vPane;\n${WINDOW_GLSL}\nvoid main() {`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += windowLight( vPane );');
+  };
+  withAir(stone, { walls: true });
+  for (const { positions, normals, colors, panes } of buildings) {
+    const geometry = geometryOf({ position: positions, normal: normals, color: colors });
+    geometry.setAttribute('pane', new THREE.BufferAttribute(panes, 2, true));
+    const mesh = new THREE.Mesh(geometry, stone);
     mesh.castShadow = mesh.receiveShadow = true;
     object.add(mesh);
   }

@@ -3,6 +3,8 @@
 // An outline runs counter-clockwise as seen from above, beginning with its front side, so that walking along
 // it from left to right you always see it from outside.
 
+import { lightBehind } from './windows.js';
+
 /**
  * One straight side of an outline, from a to b as seen left to right from outside. `out` is the way it faces.
  * `outA` and `outB` say how each end moves for every metre the wall grows outward.
@@ -274,8 +276,12 @@ function holeOf({ u, y, w, h, arch = 0, bends = 2, trim = 0, depth = 0.8, back, 
 /** Draw an opening: the wall in the corners above its arch, the trim, its sides going in, and its back. */
 export function cut(shape, at, hole, paint, light) {
   const { inner, outer, u0, u1, v0, v1, trim, depth, back } = hole;
-  const { trim: pale, dark } = shape.paints;
+  const { trim: pale, dark, glow } = shape.paints;
   const wall = shape.shade(paint, v0, light);
+  // After dark there may be a light behind a window. It shines on the stones around it as well.
+  const window = back === undefined || back === glow;
+  const behind = window ? lightBehind(shape.toWorld(at(hole.u, v0, depth)), shape.home, back === glow) : [0, 0];
+  const shines = (...shares) => shares.map((share) => behind.map((v) => v * share));
   for (let i = 2; i + 1 < outer.length; i++) {
     shape.tri(at(...outer[i]), at(i < outer.length / 2 ? u1 : u0, v1), at(...outer[i + 1]), wall);
   }
@@ -284,8 +290,8 @@ export function cut(shape, at, hole, paint, light) {
     const q = inner[j];
     if (trim && i > 0) shape.quad(at(...outer[i]), at(...outer[j]), at(...q), at(...p), shape.shade(pale, v0, light));
     if (i === 0 && (!hole.sill || shape.above(v0) <= 0)) return; // a floor or the ground itself is the sill
-    shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)));
+    shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)), shines(0.02, 0.02, 0.16, 0.16));
   });
   if (typeof back === 'function') back(shape, at, hole);
-  else shape.quad(at(u0, v0 - 0.2, depth), at(u1, v0 - 0.2, depth), at(u1, v1, depth), at(u0, v1, depth), shape.shade(back ?? dark, 20));
+  else shape.quad(at(u0, v0 - 0.2, depth), at(u1, v0 - 0.2, depth), at(u1, v1, depth), at(u0, v1, depth), shape.shade(back ?? dark, 20), shines(1, 1, 0.55, 0.55));
 }

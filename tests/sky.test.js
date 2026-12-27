@@ -5,6 +5,7 @@ import { before, describe, it } from 'node:test';
 import { CASTLES, LEDGE } from '../src/layout.js';
 import { buildSky } from '../src/sky.js';
 import { buildCloud } from '../src/sky/cloudshape.js';
+import { TIMES } from '../src/times.js';
 import { createWorld } from '../src/world/index.js';
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -73,6 +74,48 @@ describe('the whole sky', () => {
     for (let i = 0; i < position.count; i++) base.set(aHome.getX(i), Math.min(base.get(aHome.getX(i)) ?? Infinity, position.getY(i)));
     assert.ok(base.size > 10);
     for (const y of base.values()) assert.ok(y > 1500 && y < 2300, `a base at ${y.toFixed(0)} m`);
+  });
+});
+
+describe('the time of day in the sky', () => {
+  const sky = buildSky();
+
+  it('lights the clouds on the side where the sun or the moon is', () => {
+    const clouds = sky.object.getObjectByName('clouds');
+    const { position, aLight } = clouds.geometry.attributes;
+    const corner = Array.from({ length: 3 }, () => new THREE.Vector3());
+    for (const [id, time] of Object.entries(TIMES)) {
+      sky.setTime(time);
+      clouds.updateMatrixWorld();
+      const lit = new THREE.Vector3();
+      const facing = new THREE.Vector3();
+      for (let i = 0; i < position.count; i += 3) {
+        corner.forEach((c, k) => c.fromBufferAttribute(position, i + k).applyMatrix4(clouds.matrixWorld));
+        facing.crossVectors(corner[1].sub(corner[0]), corner[2].sub(corner[0])).multiplyScalar(clouds.matrixWorld.determinant());
+        lit.addScaledVector(facing, aLight.getX(i));
+      }
+      const [x, , z] = time.from;
+      assert.ok((lit.x * x + lit.z * z) / (Math.hypot(lit.x, lit.z) * Math.hypot(x, z)) > 0.3, `the wrong side of the clouds is bright in the ${id}`);
+    }
+  });
+
+  it('sends the birds to sleep at night, and shows the stars', () => {
+    const seen = (name) => {
+      for (let o = sky.object.getObjectByName(name); o; o = o.parent) if (!o.visible) return false;
+      return true;
+    };
+    for (const [id, time] of Object.entries(TIMES)) {
+      sky.setTime(time);
+      sky.update(1 / 60, 40, { position: new THREE.Vector3(LEDGE.x, LEDGE.y + 1.7, LEDGE.z) });
+      assert.deepEqual(['stork', 'goose', 'eagle', 'raven'].map(seen), Array(4).fill(id !== 'night'), id);
+      assert.equal(seen('stars'), time.shown.uStars > 0, id);
+    }
+    const { position } = sky.object.getObjectByName('stars').geometry.attributes;
+    assert.ok(position.count > 500 && position.count < 5000);
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      assert.ok(Math.abs(Math.hypot(x, y, z) - 24000) < 100 && y > 0, 'a star that nobody can see');
+    }
   });
 });
 

@@ -33,7 +33,7 @@ export function torch(shape) {
   box(shape, [-0.045, 0.045], [-0.5, 0], [-0.045, 0.045], wood, { at: lean, under: true });
   shape.place([0, 0, 0.18], 0, () => {
     sweep(shape, ring(round(6, 0.14)), [[-0.08, -0.08], [0.1, 0, iron], [0.14, 0, iron], [0.14, -0.04, iron], [0.08, -0.06, dark], [0.08, -0.13, dark]], { paint: iron, fine: 1.5 });
-    shape.fire([0, 0.06, 0], 0.55);
+    shape.fire([0, 0.06, 0], 0.55, 0.5);
   });
 }
 
@@ -49,5 +49,5 @@ export function forge(shape) {
   shape.place([0, 0, 0.7], 0, () => {
     sweep(shape, ring(rect(2.4, 1.6)), [[2.1, -0.3, dark], [2.1, 0, stone], [2.4, 0, trim], [4.3, -0.62, stone], [6.4, -0.66, stone], [6.4, -0.56, trim], [6.7, -0.56, trim], [6.7, -0.8, dark]], { paint: stone, fine: 1.4 });
   });
-  shape.fire([0, 0.78, 0.75], 0.75);
+  shape.fire([0, 0.78, 0.75], 0.75, 0.9);
 }

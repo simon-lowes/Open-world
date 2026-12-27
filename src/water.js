@@ -8,7 +8,7 @@ import { createPortrait } from './water/portrait.js';
 import { fallFragment, fallVertex, surfaceFragment, surfaceVertex } from './water/shaders.js';
 import { buildSurface } from './water/surface.js';
 
-/** Build all the water of the valley. Returns { object, update(dt, time, camera, renderer) }. */
+/** Build all the water of the valley. Returns { object, update(dt, time, camera, renderer), setTime(time) }, for src/times.js. */
 export function buildWater(world) {
   const object = new THREE.Group();
   object.name = 'water';
@@ -16,9 +16,8 @@ export function buildWater(world) {
   const { level, outline } = world.water.lakes[0];
   const middle = [0, 1].map((c) => outline.reduce((sum, p) => sum + p[c], 0) / outline.length);
   const mirror = bakeMirror(world, middle);
-  const picture = new THREE.DataTexture(Uint16Array.from(mirror.data, THREE.DataUtils.toHalfFloat), mirror.size, mirror.size, THREE.RGBAFormat, THREE.HalfFloatType);
+  const picture = new THREE.DataTexture(new Uint16Array(mirror.data.length), mirror.size, mirror.size, THREE.RGBAFormat, THREE.HalfFloatType);
   picture.magFilter = picture.minFilter = THREE.LinearFilter;
-  picture.needsUpdate = true;
   const portrait = createPortrait(world.castles?.find((c) => c.id === 'lake'), level);
 
   const surface = new THREE.Mesh(
@@ -42,8 +41,16 @@ export function buildWater(world) {
   falls.frustumCulled = false; // the shader moves the corners
   object.add(falls);
 
-  // The portrait is drawn before the frame begins: many graphics cards slow down when they have to stop halfway for it.
-  return { object, update: (dt, time, camera, renderer) => portrait.draw(renderer, camera.position) };
+  return {
+    object,
+    // The portrait is drawn before the frame begins: many graphics cards slow down when they have to stop halfway for it.
+    update: (dt, time, camera, renderer) => portrait.draw(renderer, camera.position),
+    setTime(time) {
+      mirror.light(time);
+      mirror.data.forEach((v, i) => (picture.image.data[i] = THREE.DataUtils.toHalfFloat(v)));
+      picture.needsUpdate = true;
+    },
+  };
 }
 
 function geometry(sheet, sizes) {

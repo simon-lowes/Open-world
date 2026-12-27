@@ -327,9 +327,23 @@ export const PLACES = {
 /** At the campfire, once Tallow is up on the tower. */
 export const EMPTY_CAMP = 'Nobody here. One stone, asleep, close to the fire.';
 
+/** Beside a fire: the question, what the player can say, and a line for the time of day at which they get `up` again. */
+export const REST = {
+  ask: 'You could stay here for a while.',
+  until: { morning: 'Until the morning.', afternoon: 'Until the afternoon.', evening: 'Until the evening.', night: 'Until night.' },
+  leave: 'Not now.',
+  up: {
+    morning: 'Morning. You slept on a stone. The ordinary kind.',
+    afternoon: 'Afternoon. You have slept right through lunch.',
+    evening: 'Evening. Everything has a longer shadow than it needs.',
+    night: 'Night. The moon is up, and fires show from a long way off.',
+  },
+};
+
 /** What the key does, as in "E  Talk", and what the compass calls things. */
 export const PROMPTS = {
   talk: 'Talk',
+  rest: 'Rest',
   sword: 'Take the sword',
   summerstone: 'Take the summerstone',
   set: 'Set the summerstones',
@@ -351,6 +365,7 @@ export const HINTS = {
   guard: 'Hold Q or the right mouse button to guard.',
   timed: 'Raise the sword at the last moment, and it reels.', // after a few plain guards
   soft: 'Hold C to tread softly past those who sleep.',
+  rest: 'Look into a fire to rest beside it until evening, night or morning.', // once there is time for that
   open: 'It is hard as rock until it has struck. Then it is open.', // after blows that did nothing to the big one
   jump: 'Jump over the ring.',
   water: 'They will not follow you into the water.', // when it goes badly and there is water near

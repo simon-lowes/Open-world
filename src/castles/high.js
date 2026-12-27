@@ -21,6 +21,7 @@ const LOG = [-22, 6.2]; // and a seat in the corner that looks over the valley: 
 
 export const style = {
   seed: 47,
+  home: 'later', // when there are people behind its windows
   deep: 25,
   fine: 0.7,
   gate: { y: TERRACE, z: 27.6 },

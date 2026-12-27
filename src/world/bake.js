@@ -1,10 +1,11 @@
-// Works out where the sun reaches, once, when the world is made.
+// Works out where the sun reaches, for the direction that the light comes from at a time of day.
 //
 // For every spot on a fine grid it finds the height below which that spot lies in shadow. Shadows are carried
 // from the sunny side to the shady side in one sweep: each spot's shadow height is that of its neighbour towards
 // the sun, or the top of whatever stands there, minus what sunlight drops over the distance between them.
 
-import { SUN_DIR, TREE_KINDS } from '../config.js';
+import { TREE_KINDS } from '../config.js';
+import { TIMES } from '../times.js';
 import { Grid } from './curves.js';
 import { clamp, smooth } from './noise.js';
 
@@ -43,26 +44,32 @@ function raise(grid, count, corner) {
   }
 }
 
-/** The sweep described at the top. The sun stands to the west, so it runs from west to east. */
-function sweep(tops, before) {
+/** The sweep described at the top. `from` is the unit vector towards the sun. Outside the grid `before` says how it is. */
+function sweep(tops, before, from) {
   const { x0, z0, step, nx, nz, data } = tops;
   const shade = new Grid(x0, z0, step, nx, nz);
   const s = shade.data;
-  const aside = -SUN_DIR[2] / SUN_DIR[0]; // rows moved per column when stepping towards the sun
-  const drop = (step * SUN_DIR[1]) / Math.abs(SUN_DIR[0]);
-  for (let j = 0; j < nz; j++) s[j * nx] = before ? before.at(x0, z0 + j * step) : -1e4;
-  for (let i = 1; i < nx; i++) {
-    for (let j = 0; j < nz; j++) {
-      const from = j + aside;
-      const a = Math.floor(from);
-      const k = j * nx + i;
-      if (a < 0 || a + 1 >= nz) {
-        s[k] = before ? before.at(x0 + i * step, z0 + j * step) : -1e4;
+  // It goes from row to row, away from the sun. A row runs across the light as nearly as the grid allows.
+  const eastWest = Math.abs(from[0]) >= Math.abs(from[2]);
+  const [rows, length, row, next] = eastWest ? [nx, nz, 1, nx] : [nz, nx, nx, 1];
+  const [towards, across] = eastWest ? [from[0], from[2]] : [from[2], from[0]];
+  const aside = across / Math.abs(towards); // how far along the row the light comes from, for every row towards the sun
+  const drop = (step * from[1]) / Math.abs(towards);
+  const outside = (k) => (before ? before.at(x0 + (k % nx) * step, z0 + Math.floor(k / nx) * step) : -1e4);
+  for (let n = 0; n < rows; n++) {
+    const start = (towards < 0 ? n : rows - 1 - n) * row;
+    const back = towards < 0 ? -row : row;
+    for (let j = 0; j < length; j++) {
+      const k = start + j * next;
+      const origin = j + aside;
+      const a = Math.floor(origin);
+      if (n === 0 || a < 0 || a + 1 >= length) {
+        s[k] = outside(k);
         continue;
       }
-      const f = from - a;
-      const p = a * nx + i - 1;
-      const q = p + nx;
+      const f = origin - a;
+      const p = start + back + a * next;
+      const q = p + next;
       s[k] = Math.max(data[p] * (1 - f) + data[q] * f, s[p] * (1 - f) + s[q] * f) - drop;
     }
   }
@@ -89,10 +96,12 @@ function blur(data, nx, nz, r) {
 }
 
 /**
- * @returns `height`: grid of shadow heights over the valley; `ground`: two bytes for each point, how much sun the
- * ground there gets and how open it is to the sky. Also stores sunlight for each triangle of the land in `land.sun`.
+ * Gets everything ready that throws shadows. Returns `from(direction)`, which works out the light from there:
+ *   height   grid of shadow heights over the valley
+ *   ground   two bytes for each of its points: how much sun the ground there gets, and how open it is to the sky
+ * Also stores in `land.suns` how much sun each triangle of the land gets, as one byte for each time of day in src/times.js.
  */
-export function bakeSunlight({ land, buildings, trees }) {
+export function createSunlight({ land, buildings, trees }) {
   const { x, z, height, triangles, count } = land;
   const landCorner = (t, p) => {
     for (let k = 0; k < 3; k++) {
@@ -106,14 +115,22 @@ export function bakeSunlight({ land, buildings, trees }) {
   // Mountains first, on a coarse grid of the whole world.
   const wide = new Grid(-11200, -11200, 56, 401, 401);
   raise(wide, count, landCorner);
-  const wideShade = sweep(wide, null);
-  land.sun = new Uint8Array(count);
-  for (let t = 0; t < count; t++) {
-    const [a, b, c] = [triangles[t * 3], triangles[t * 3 + 1], triangles[t * 3 + 2]];
-    const mx = (x[a] + x[b] + x[c]) / 3;
-    const mz = (z[a] + z[b] + z[c]) / 3;
-    land.sun[t] = 255 * (1 - smooth(-6, 30, wideShade.at(mx, mz) - wide.at(mx, mz)));
-  }
+  const overMountains = new Map(); // from a direction to what the sweep over them has found
+  const mountains = (from) => {
+    const key = String(from);
+    if (!overMountains.has(key)) overMountains.set(key, sweep(wide, null, from));
+    return overMountains.get(key);
+  };
+  land.suns = new Uint8Array(count * 4);
+  Object.values(TIMES).forEach(({ from }, n) => {
+    const shade = mountains(from);
+    for (let t = 0; t < count; t++) {
+      const [a, b, c] = [triangles[t * 3], triangles[t * 3 + 1], triangles[t * 3 + 2]];
+      const mx = (x[a] + x[b] + x[c]) / 3;
+      const mz = (z[a] + z[b] + z[c]) / 3;
+      land.suns[t * 4 + n] = 255 * (1 - smooth(-6, 30, shade.at(mx, mz) - wide.at(mx, mz)));
+    }
+  });
 
   // Then the valley in detail, with buildings and trees standing on it.
   const ground = new Grid(WEST, NORTH, STEP, ACROSS, DOWN);
@@ -145,15 +162,20 @@ export function bakeSunlight({ land, buildings, trees }) {
       }
     }
   }
-  const shade = sweep(tops, wideShade);
-
   const cover = new Float32Array(ground.data.length);
   for (let k = 0; k < cover.length; k++) cover[k] = Math.min(12, tops.data[k] - ground.data[k]);
   blur(cover, ACROSS, DOWN, 2);
-  const bytes = new Uint8Array(ground.data.length * 2);
-  for (let k = 0; k < cover.length; k++) {
-    bytes[k * 2] = 255 * (1 - smooth(-0.5, 1.1, shade.data[k] - ground.data[k]));
-    bytes[k * 2 + 1] = 255 * (1 - 0.32 * smooth(0, 9, cover[k]));
-  }
-  return { height: shade, ground: bytes };
+  const open = Uint8Array.from(cover, (v) => 255 * (1 - 0.32 * smooth(0, 9, v)));
+
+  return {
+    from(direction) {
+      const shade = sweep(tops, mountains(direction), direction);
+      const bytes = new Uint8Array(ground.data.length * 2);
+      for (let k = 0; k < open.length; k++) {
+        bytes[k * 2] = 255 * (1 - smooth(-0.5, 1.1, shade.data[k] - ground.data[k]));
+        bytes[k * 2 + 1] = open[k];
+      }
+      return { height: shade, ground: bytes };
+    },
+  };
 }

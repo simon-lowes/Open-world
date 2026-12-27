@@ -39,5 +39,5 @@ export function demo({ THREE, scene, camera, withAir }) {
 
   const sky = buildSky();
   scene.add(sky.object);
-  return { update: (dt, time) => sky.update(dt, time, camera) };
+  return { update: (dt, time) => sky.update(dt, time, camera), setTime: sky.setTime };
 }

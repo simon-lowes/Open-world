@@ -98,6 +98,12 @@ describe('words', () => {
     assert.deepEqual([of('say').length, of('hint')[0].what], [0, ['Click to strike.']]);
   });
 
+  it('are dropped when the player rests until another time of day, which has a sound of its own', () => {
+    const { heard, of } = told({ what: 'rests' });
+    assert.deepEqual(heard.map((h) => h.name).sort(), ['hush', 'sound']);
+    assert.ok(SOUNDS[of('sound')[0].sound]);
+  });
+
   it('are dropped when the player goes cold, and then only that is said', () => {
     const it = page();
     it.tell([{ what: 'falls' }, { what: 'say', line: 'You go cold.', who: '' }], player, adventure);

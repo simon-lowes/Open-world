@@ -10,3 +10,10 @@ export function turnBetween(from, to) {
 
 /** The direction in which one spot lies, seen from another. */
 export const bearing = (fromX, fromZ, toX, toZ) => Math.atan2(fromX - toX, fromZ - toZ);
+
+/** How far a spot is from the middle of what the player sees. */
+export function offMiddle({ x, y, z, eye, yaw, pitch }, spot) {
+  const [dx, dy, dz] = [spot.x - x, spot.y - y - eye, spot.z - z];
+  const ahead = Math.sin(pitch) * dy - Math.cos(pitch) * (Math.sin(yaw) * dx + Math.cos(yaw) * dz);
+  return Math.acos(Math.max(-1, Math.min(1, ahead / Math.hypot(dx, dy, dz))));
+}

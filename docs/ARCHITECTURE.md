@@ -8,7 +8,7 @@ Everything you see and hear is made by code. There are no model files, no pictur
 
 Metres. **x is east, y is up, z is south.** The opening view stands on the ledge at z = +1430 and looks north, along −z. A camera or player `yaw` of 0 looks north, and a positive yaw turns left, so forward is `(-sin yaw, 0, -cos yaw)`.
 
-The sun never moves. It stands to the **left of the opening view and a little behind it**, 32 degrees up, so faces turned west and south are lit and shadows fall to the east.
+The sun does not move by itself. The game opens in the afternoon, with the sun to the **left of the opening view and a little behind it**, 32 degrees up: faces turned west and south are lit, and shadows fall to the east. It gets later only when the player rests at a fire. See [Times of day](#times-of-day).
 
 ## Files
 
@@ -20,7 +20,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
 | `src/world/step.js` | The step of rock that the waterfall drops from | no |
 | `src/world/scatter.js` | Where trees and rocks stand | no |
-| `src/world/bake.js` | Where the sun reaches | no |
+| `src/world/bake.js` | Where the sun or the moon reaches at each time of day | no |
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
 | `src/finds/` | Builds the bridge, the ruined hall, the camp and the small things along the ways, with the tools of the castles | no |
@@ -34,13 +34,15 @@ The sun never moves. It stands to the **left of the opening view and a little be
 | `src/things.js`, `src/hand.js` | Draw them | yes |
 | `src/tell.js`, `src/hud.js`, `src/sounds.js`, `src/hearing.js` | How the player notices what happens: signs on the screen, and sounds | `hud.js`, `sounds.js` |
 | `src/view.js`, `src/attend.js`, `src/dawn.js` | The camera in the player's eyes; turning the view to whoever starts to talk; the light at the end | no |
-| `src/air.js`, `src/sunlight.js` | Sunlight, haze, cloud shadows, for every material | yes |
+| `src/times.js` | The four times of day: every number about their light | no |
+| `src/daylight.js` | Hands the light of one of them to the world | yes |
+| `src/air.js` | Sunlight, haze, cloud shadows, the light of fires, and eyes in the dark, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
 | `src/plants.js`, `src/plants/` | Trees, grass, flowers, rocks | yes |
 | `src/animals/` | How animals live and what they look like. Only `drawing.js` and `ripples.js` need a browser | no |
 | `src/animals.js` | Turns the animals into meshes and moves them | yes |
-| `src/sky.js`, `src/sky/` | Sky, clouds, and birds that never land | yes |
+| `src/sky.js`, `src/sky/` | Sky, stars, clouds, and birds that never land | yes |
 | `src/player.js` | Walking, jumping, bumping into things | no |
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
 | `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
@@ -50,7 +52,7 @@ The sun never moves. It stands to the **left of the opening view and a little be
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
 
-Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
+Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. A part that has to do something at another time of day, such as birds that go to sleep, also has a `setTime(time)`, and gets one of `TIMES` in `src/times.js`. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
 
 Import three.js as `import * as THREE from '../vendor/three/three.module.js'`. It is version 0.187.0. Do not use anything from `three/addons`.
 
@@ -100,7 +102,8 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | `refuge.js` | What the people who fled into the lake castle have put up in its yard: a cooking fire, tents, washing, a boat, leeks, wardrobes |
 | `people.js` | Who those people are and where each of them stands |
 | `lakegate.js` | The gate of the lake castle, which opens while people play, and the wardrobes behind it |
-| `fires.js`, `glow.js` | What burns, and the warm light that fires and windows throw on the stones around them |
+| `fires.js`, `glow.js` | What burns, and the warm light that fires throw on the stones around them by day |
+| `windows.js` | Which windows have a light behind them after dark |
 | `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs, paving |
 | `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
 | `shape.js`, `build.js` | Collects the triangles, the colliders, the flags and the fires of one castle |
@@ -109,7 +112,8 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 - `tests/castles.test.js` goes wherever a player can get to and looks around from there, with the help of `tests/stones.js`. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
 - To add another castle, write its plan, name it in `build.js`, and give it an entry in `CASTLES`, with a `yard` unless its courts are paved. Then add it to `OPEN` in that test, with what people should find there.
 - **The gate of the lake castle has three states**: `shut`, `ajar` and `open`. `world.gate.set(state)` says which of its colliders are there, those of the people behind it too. `src/quest/adventure.js` decides when it opens, and `src/things/yard.js` turns its leaves and draws the people. `tests/lakegate.test.js` checks all three states.
-- The light of fires is worked out once, and becomes part of the colours of the stones. So more fires cost nothing while playing.
+- By day the light of fires is part of the colours of the stones, worked out once. So more fires cost nothing while playing. After dark they are warm lights as well: see [Warm light](#warm-light).
+- A castle says when it is `home` to somebody: `now`, or `later`, once the great light burns. After dark, most of its windows are lit then.
 - `valley.toTrail(x, z)` counts a yard as part of the paths, so the ground there is bare and no wild tree or rock lands in it.
 
 ## Things to find
@@ -157,6 +161,7 @@ adventure.things                   // what there is to draw: stones, pebbles, fi
 
 - **Ids are for ever.** Saved games name stones, pebbles, fires and folk by their ids in `places.js`. Never change one, and never use one again.
 - The health of the player is called warmth. At zero the player wakes at the last fire they passed, and keeps every stone they had.
+- **Resting.** Whoever looks into a fire of `places.hearths` can rest there until another time of day, and gets up warm. The rules are at `HEARTH`, `RESTS` and `SAFE` in `adventure.js`: not while one of the stone folk is up close by, and not on the torches along the walls. `state.time` holds the time of day, and is saved. `tests/rest.test.js` checks it all.
 - `tests/journeys.test.js` finishes the quest in every order, on foot or with "Go to" from the menu, and checks that nobody who carries a stone walks for two minutes without meeting somebody. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
 - To make a fight easier or harder, change the numbers at the top of `fight.js`, then look at what `npm test` says about those three.
 - The stone folk are never among the colliders, like the animals, so nobody can be shut in by them.
@@ -173,7 +178,7 @@ All of one size are one instanced mesh of boulders. For each of them `src/folk/m
 
 ### Warm light
 
-Up to four warm things can light what is around them at one time. `src/things/lights.js` picks the four that matter most, and lets one fade out before another takes its place. `src/air.js` adds their light to everything, and most of it to the side that faces them.
+By day up to four warm things can light what is around them at one time, and after dark up to eight, for then every fire counts. `src/things/lights.js` picks those that matter most, and lets one fade out before another takes its place. `src/air.js` adds their light to everything, and most of it to the side that faces them. More of them would cost every pixel something, so from further away one sees a fire by the glow in the air around it: `makeHalos` in `src/things/points.js`.
 
 ## Animals
 
@@ -197,6 +202,16 @@ Up to four warm things can light what is around them at one time. `src/things/li
 - Rabbits keep the grass short around their burrows: `cropped()` in `src/plants/cover.js`.
 - `src/plants/flowers.js` finds real flowers for the butterflies. It grows and bends them with the same sums as the shader in `src/plants/material.js`, so change both together.
 - Mirror images and ripples are drawn after the water, a little nearer to the eye: `onWater()` in `ripples.js`.
+
+## Times of day
+
+`TIMES` in `src/times.js` lists the light of the morning, the afternoon, the evening and the night. Within each of them the sun or the moon stands still. `src/daylight.js` hands those numbers to every material at once, and `src/world/bake.js` works out where the light reaches. That takes about a tenth of a second, and happens while the screen is dark, because the player is resting.
+
+- To make a night brighter or an evening redder, change the numbers there. The comments tell what each of them does. `tests/times.test.js` says whether one still sees the way.
+- All four have the same fields. A number for a shader needs no more than its name in `shown`: it becomes a uniform by itself.
+- Colours that a material makes up by itself look the same at noon and at midnight, and glow in the dark. So take light from the uniforms, or let `MeshLambertMaterial` do it.
+- The moon stands where the sun is in the afternoon, so both cast the same shadows.
+- `uDark` says how much fires and windows shine, `uPale` how much of their colour things lose. Both are 0 by day.
 
 ## Light
 
@@ -226,4 +241,4 @@ Simple, stylised, clear shapes, in the spirit of a painted travel poster. **Not 
 node tools/shot.mjs "tools/harness.html?demo=blocks&cam=80,140,120&look=0,100,-60" shots/blocks.png
 ```
 
-Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.
+Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&day=night` for another time of day, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.
