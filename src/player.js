@@ -102,6 +102,37 @@ export function stepBody(body, input, dt, world) {
   for (let i = 0; i < steps; i++) step(body, input, time / steps, world);
 }
 
+/**
+ * Could this body walk straight from one spot to another? Looks about every 0.4 m for walls, for steps and slopes that are
+ * too steep, for water, and for a drop of more than `drop` metres. Returns the height of the feet at the end, or NaN when
+ * something is in the way.
+ */
+export function walkStraight(world, body, from, to, drop = 1.5) {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const far = Math.sqrt(dx * dx + dz * dz);
+  const strides = Math.ceil(far / 0.4);
+  const steepest = (2 * MOVE.maxClimb * far) / strides; // over two strides, so that a short bump does not count
+  let y = from.y;
+  let before = Infinity;
+  for (let i = 1; i <= strides; i++) {
+    const x = from.x + (dx * i) / strides;
+    const z = from.z + (dz * i) / strides;
+    const land = world.heightAt(x, z);
+    if (!world.inside(x, z) || land > y + STEP_UP || land > before + steepest) return NaN;
+    const near = world.collidersNear(x, z);
+    if (tooDeep(body, world, near, x, z, y)) return NaN;
+    const floor = floorAt(body, near, x, z, land, y + STEP_UP);
+    for (let k = 0; k < near.length; k++) {
+      if (stands(near[k], y, floor + body.height) && gapTo(near[k], x, z) < body.radius - 0.02) return NaN;
+    }
+    if (y - floor > drop) return NaN;
+    before = y;
+    y = floor;
+  }
+  return y;
+}
+
 function step(p, input, dt, world) {
   const near = world.collidersNear(p.x, p.z);
   const oldX = p.vx;

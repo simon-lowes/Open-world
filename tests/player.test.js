@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CAMERA, MOVE } from '../src/config.js';
-import { createBody, createPlayer, stepBody, stepPlayer } from '../src/player.js';
+import { createBody, createPlayer, stepBody, stepPlayer, walkStraight } from '../src/player.js';
 
 const RATES = [30, 60, 144];
 const NORTH = 0;
@@ -523,5 +523,45 @@ describe('bodies of another size', () => {
         }
       }
     }
+  });
+});
+
+describe('asking whether the way is free', () => {
+  const small = createBody(flat, { x: 0, z: 0, radius: 0.4, height: 1.1, wade: 0 });
+  const here = { x: 0, y: 0, z: 0 };
+  const north = (z) => ({ x: 0, z: -z });
+
+  it('says how high the feet are at the end', () => {
+    assert.equal(walkStraight(flat, small, here, { x: 3, z: -9 }), 0);
+    near(walkStraight(ramp(20), small, here, north(6)), 6 * Math.tan(Math.PI / 9), 1e-6, 'up a slope');
+    const step = makeWorld(() => 0, { colliders: [box(0, -5, 3, 2, 0.4), box(0, -6, 3, 1, 0.8)] });
+    assert.equal(walkStraight(step, small, here, north(6)), 0.8, 'up two steps');
+  });
+
+  it('stops at a wall, a step too high and land too steep', () => {
+    const wall = (y1, y0) => makeWorld(() => 0, { colliders: [box(0, -3, 3, 0.1, y1, { y0 })] });
+    assert.ok(Number.isNaN(walkStraight(wall(2), small, here, north(6))), 'a wall');
+    assert.ok(Number.isNaN(walkStraight(wall(0.6), small, here, north(6))), 'a step of 0.6 m');
+    assert.ok(Number.isNaN(walkStraight(wall(3, 0.8), small, here, north(6))), 'a beam at 0.8 m');
+    assert.equal(walkStraight(wall(3, 1.4), small, here, north(6)), 0, 'under a beam at 1.4 m');
+    assert.ok(Number.isNaN(walkStraight(ramp(45), small, here, north(6))), 'a bank of 45 degrees');
+    assert.ok(Number.isNaN(walkStraight(cliff, small, { x: 0, y: 0, z: 2 }, north(3))), 'a cliff');
+  });
+
+  it('knows how wide the body is', () => {
+    const gap = makeWorld(() => 0, { colliders: [box(-3, -4, 2.4, 0.3, 4), box(3, -4, 2.4, 0.3, 4)] }); // 1.2 m wide
+    assert.equal(walkStraight(gap, small, here, north(8)), 0);
+    assert.ok(Number.isNaN(walkStraight(gap, { ...small, radius: 1.1 }, here, north(8))));
+  });
+
+  it('does not lead into water, off a height or over the edge of the map', () => {
+    assert.ok(Number.isNaN(walkStraight(pond, small, { x: 0, y: 0, z: 26 }, { x: 0, z: -26 })), 'through the pond');
+    assert.equal(walkStraight(pond, small, { x: 0, y: 0, z: 26 }, { x: 8, z: 26 }), 0, 'along its bank');
+    const terrace = (y) => makeWorld((x, z) => (z < -3 ? -y : 0));
+    assert.equal(walkStraight(terrace(1.2), small, here, north(6)), -1.2, 'down a drop of 1.2 m');
+    assert.ok(Number.isNaN(walkStraight(terrace(1.8), small, here, north(6))), 'down a drop of 1.8 m');
+    assert.equal(walkStraight(terrace(1.8), small, here, north(6), 2), -1.8, 'when 2 m are allowed');
+    const edge = makeWorld(() => 0, { inside: (x, z) => z > -4 });
+    assert.ok(Number.isNaN(walkStraight(edge, small, here, north(6))), 'over the edge');
   });
 });
