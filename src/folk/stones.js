@@ -95,16 +95,3 @@ export function stone({ size, seed, block = 1.3, cuts = 13, narrow = [0, 0], pla
   });
   return { position, color, own };
 }
-
-/** All stones of a being in one shape. `which` says for every corner which stone it belongs to. */
-export function bodyOf(stones) {
-  const all = { position: [], color: [], own: [], which: [] };
-  stones.forEach((s, i) => {
-    const made = s.made ?? stone(s);
-    all.position.push(...made.position);
-    all.color.push(...made.color);
-    all.own.push(...made.own);
-    for (let k = 0; k < made.own.length; k++) all.which.push(i);
-  });
-  return all;
-}

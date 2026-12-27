@@ -89,6 +89,8 @@ export const FOLLOWS = { small: { ...KINDS.small, ...after }, man: { ...KINDS.ma
 
 /** Following up the stairs: `behind` the player and `apart` from each other, `nearer` for every second the player stands still. */
 const STAIRS = { behind: 4.5, nearer: 0.9, nearest: 1.9, apart: 1.25, fastest: 7.5, still: 1.2, patient: 3, between: 2.2, lie: 2.5, eye: 55 * rad, below: 3, off: 2.7 };
+const ROLLS = 0.8; // seconds that one rolls down when it has been struck on the stairs, ...
+export const LIES = ROLLS + STAIRS.lie; // ... and that pass before it is up again
 // Up there they come this near, at this speed, and do nothing. Whoever is further off than `late` hurries as far as that.
 const TOP = { near: 2.2, apart: 0.6, slow: 1.2, late: 10 };
 
@@ -505,8 +507,8 @@ function stepFoe(fight, f, player, dt) {
     case 'tumble':
       f.pace = -12 * Math.exp(-1.85 * f.t);
       f.now = true;
-      if (f.t > 0.8) f.pace = 0;
-      if (f.t > 0.8 + STAIRS.lie) begin(f, 'climb');
+      if (f.t > ROLLS) f.pace = 0;
+      if (f.t > LIES) begin(f, 'climb');
       break;
     case 'ring': {
       turn = k.turn;
