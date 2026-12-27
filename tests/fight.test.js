@@ -318,6 +318,29 @@ describe('the big one', () => {
     assert.equal(play.of('hurt').slice(before).filter((e) => e.move === 'wave').length, 0);
   });
 
+  it('holds up whoever runs at it, and so does a man-high one: near enough for the sword, and far enough to be seen', () => {
+    for (const [kind, sprint, least, most, far] of [['big', false, 2.9, 3.3, 2.5], ['big', true, 2.9, 3.3, 2.5], ['man', false, 1.3, 2.7, 5]]) {
+      const play = scene([{ x: 0, z: -9, kind, act: 'ring' }]);
+      let nearest = Infinity;
+      let shoved = 0;
+      let [x, z] = [0, -9];
+      play.run(5, () => ({ yaw: facing(play), forward: 1, sprint }), (now) => {
+        nearest = Math.min(nearest, apart(play.player, play.foe));
+        if (now > 3) shoved += Math.hypot(play.foe.x - x, play.foe.z - z);
+        [x, z] = [play.foe.x, play.foe.z];
+      });
+      assert.ok(nearest > least && nearest < most, `${kind}: ${nearest.toFixed(2)} m`);
+      assert.ok(shoved < far, `${kind}: pushed along like a cart, ${shoved.toFixed(1)} m in two seconds`);
+    }
+  });
+
+  it('locks nobody in: the player gets through where it stands in the way and cannot go back', () => {
+    const world = makeWorld(undefined, { colliders: [box(-5.6, -8, 5, 0.5, 4), box(5.6, -8, 5, 0.5, 4)] }); // a wall with a gap that is too narrow for it
+    const play = scene([{ x: 0, z: -6.3, kind: 'big', act: 'ring' }], { world });
+    play.run(12, () => ({ yaw: 0, forward: 1 }), () => play.player.z > -10);
+    assert.ok(play.player.z <= -10, `the player is at ${play.player.x.toFixed(1)}, ${play.player.z.toFixed(1)}, and it is at ${play.foe.x.toFixed(1)}, ${play.foe.z.toFixed(1)}`);
+  });
+
   it('has more health with every stone', () => {
     const full = [0, 1, 2].map((stones) => scene(big, { stones }).run(1).foe.full);
     assert.deepEqual(full, [36, 52, 68]);

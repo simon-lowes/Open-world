@@ -360,6 +360,57 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
     assert.deepEqual(full, [true, true, false]);
   });
 
+  it('can be read in front of the lamp, which is the brightest thing there is', async () => {
+    await page.addStyleTag({ content: 'canvas { background: rgb(255 247 224); }' }); // as bright as the picture gets behind the words
+    await call('title', 'The high castle', 'Its light has gone out.');
+    await call('say', 'They walk straight past you.');
+    await call('hint', 'Hold Q or the right mouse button to guard.');
+    await call('pockets', 'Pocketstones: 12 of 24');
+    await show({ prompt: 'Set the summerstones', warmth: 60, marks: [{ id: 'a', label: 'The high castle', bearing: 0 }] }, 1);
+    // One picture without the letters, but with all that lies behind them, and one with letters of a loud colour, to find them.
+    const picture = async (colour) => {
+      await page.evaluate((colour) => { document.body.style.webkitTextFillColor = colour; }, colour);
+      return (await page.screenshot()).toString('base64');
+    };
+    const pictures = [await picture('transparent'), await picture('rgb(255 0 255)')];
+    const names = ['.prompt', '.title .name', '.title .under', '.line', '.tip', '.pockets', '.warmth', '.compass .name'];
+    const contrasts = await page.evaluate(async ([pictures, names]) => {
+      const [behind, marked] = await Promise.all(pictures.map(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const { width, height } = image;
+        const to = new OffscreenCanvas(width, height).getContext('2d');
+        to.drawImage(image, 0, 0);
+        return to.getImageData(0, 0, width, height);
+      }));
+      const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+      const light = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      const { data, width } = behind;
+      const letter = (x, y) => { const i = 4 * (y * width + x); return marked.data[i] - data[i] - (marked.data[i + 1] - data[i + 1]) > 160; };
+      return Object.fromEntries(names.map((name) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(name));
+        const box = range.getBoundingClientRect();
+        let sum = 0;
+        let count = 0;
+        for (let y = Math.floor(box.top); y < box.bottom; y++) {
+          for (let x = Math.floor(box.left); x < box.right; x++) {
+            if (letter(x, y) || ![[2, 0], [-2, 0], [0, 2], [0, -2]].some(([dx, dy]) => letter(x + dx, y + dy))) continue; // right beside a letter
+            const i = 4 * (y * width + x);
+            sum += light(data[i], data[i + 1], data[i + 2]);
+            count++;
+          }
+        }
+        const paper = getComputedStyle(document.querySelector(name)).color.match(/\d+/g).map(Number);
+        return [name, count > 50 ? (light(...paper) + 0.05) / (sum / count + 0.05) : 0];
+      }));
+    }, [pictures, names]);
+    for (const [name, contrast] of Object.entries(contrasts)) {
+      assert.ok(contrast >= (name === '.title .name' ? 3 : 4.5), `${name}: only ${contrast.toFixed(1)} to 1 (${JSON.stringify(contrasts)})`);
+    }
+  });
+
   describe('fits on small and large screens without anything on top of something else', () => {
     const SCREENS = [[1024, 600], [1280, 720], [1920, 1080], [2560, 1440], [760, 900]];
     const task = { title: 'Three hundred summers', text: 'Take the summerstones to the light tower at the high castle', parts: [{ text: 'The bridge: in the water, under an arch', done: true }, { text: 'The ruined hall: up in the great window', done: false }, { text: 'The waterfall: behind the water', done: false }] };

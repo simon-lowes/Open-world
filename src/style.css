@@ -145,6 +145,7 @@ canvas.drag ~ main .when-dragging { display: revert; }
 /* Playing: signs that come and go. Those with the class "seen" show. */
 
 .playing > * { z-index: 1; }
+.playing * { text-shadow: 0 0 0.12em rgb(var(--dark)), 0 0 0.25em rgb(var(--dark)), 0 0 0.25em rgb(var(--dark)), 0 0 0.8em rgb(var(--dark)), 0 0 1.6em rgb(var(--dark)); } /* they have to stand out from the lamp, too */
 .prompt, .title, .line, .tip, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .warn, .dark, .compass .name, .answers, .next {
   opacity: 0;
   visibility: hidden;

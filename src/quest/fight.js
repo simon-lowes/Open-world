@@ -57,6 +57,10 @@ const TURNS = {
 /** How wide (from the middle) and how tall the stone folk are, for bumping into things. */
 const SIZES = { small: { radius: 0.4, height: 1.1 }, man: { radius: 0.55, height: 1.9 }, big: { radius: 1.15, height: 3.3 } };
 
+/**
+ * `room` is how near the player gets, from middle to middle, before one of them gives way: enough to see it, and near enough
+ * for the sword. `press` is how fast the player can walk into it all the same.
+ */
 export const KINDS = {
   small: {
     ...SIZES.small, size: 'small', hp: 3, walk: 1.3, run: 4.6, circle: 2.2, turn: 400 * rad, ring: 4.0, feels: 14, leash: 45,
@@ -66,12 +70,14 @@ export const KINDS = {
   man: {
     ...SIZES.man, size: 'man', hp: 9, walk: 1.1, run: 3.2, circle: 1.4, turn: 150 * rad, ring: 3.0, feels: 16, leash: 45,
     flinch: 0.6, reel: 1.6, wake: 1.8, again: [1.6, 2.6], stayed: 0.25, steady: true, // only a heavy blow makes it flinch
+    room: 1.4, press: 1.5,
     moves: [{ id: 'fists', from: 3.1, up: 1.0, lock: 0.3, time: 0.16, reach: 2.35, arc: 28 * rad, step: 0.5, lead: 0.4, harm: 22, rest: 1.25, push: 0.8 }],
   },
   big: {
     ...SIZES.big, size: 'big', hp: 36, more: 16, // and this much more for each stone carried
     walk: 2.2, run: 2.6, circle: 1.6, turn: 75 * rad, ring: 3.6, feels: 13, leash: 24,
     flinch: 0, reel: 2.8, wake: 2.6, again: [1.6, 2.6], stayed: 0.3, steady: true, firm: true,
+    room: 3, press: 0.3,
     hard: 0.1, // the share of a blow that it feels while it is not weak
     kneel: 2.0, // seconds, once, at half its health; from then on it is `quicker` and may make two moves in a row, with this chance
     twice: 0.6,
@@ -87,7 +93,7 @@ const LEAP = KINDS.small.moves[0];
 // cold here, and it cannot be beaten until a guard has stopped it once, or it has raised its arms `lesson` times.
 KINDS.first = { ...KINDS.small, hp: 5, glow: 0, shy: 6, lesson: 2, floor: 40, again: [1.4, 2.0], moves: [{ ...LEAP, up: 1.3, lead: 0.3, harm: 6, rest: 1.0, push: 0.2 }] };
 // Those who follow the player up the tower, whatever they were before.
-const after = { follows: true, floor: 15, moves: [{ ...LEAP, from: 3, far: 2.4, up: 1.1, harm: 8, push: 0 }] };
+const after = { follows: true, floor: 15, room: undefined, press: undefined, moves: [{ ...LEAP, from: 3, far: 2.4, up: 1.1, harm: 8, push: 0 }] };
 export const FOLLOWS = { small: { ...KINDS.small, ...after }, man: { ...KINDS.man, ...after, stayed: 0 } };
 
 /** Following up the stairs: `behind` the player and `apart` from each other, `nearer` for every second the player stands still. */
@@ -689,11 +695,16 @@ function makeRoom(fight, player) {
       const over = a.k.radius + b.k.radius + 0.12 - d;
       if (over > 0 && level(a, b)) part(a, b, over, d, a.k.firm ? 0 : b.k.firm ? 1 : 0.5);
     }
+    const { room = a.k.radius + MOVE.radius, press = Infinity } = awake(a) ? a.k : {}; // whoever only walks by may come near
     const d = distance(a, player);
-    const over = a.k.radius + MOVE.radius - d;
-    if (over <= 0 || !level(a, player)) continue;
+    if (d >= room || !level(a, player)) continue;
     const [ux, uz] = d > 1e-6 ? [(a.x - player.x) / d, (a.z - player.z) / d] : [1, 0];
-    a.sx += ux * over;
-    a.sz += uz * over;
+    a.sx += ux * (room - d);
+    a.sz += uz * (room - d);
+    const into = player.vx * ux + player.vz * uz - press;
+    if (into > 0) {
+      player.vx -= ux * into;
+      player.vz -= uz * into;
+    }
   }
 }
