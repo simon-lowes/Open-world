@@ -1,0 +1,198 @@
+// Checks on the sounds. Nobody listens here, so a real browser works each one out and the checks measure the result.
+// Needs Playwright. Without it these checks are skipped.
+
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { openBrowser } from '../tools/shot.mjs';
+import { serve } from '../tools/serve.mjs';
+
+const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'step', 'rise', 'hurt', 'fall', 'pebble', 'stone', 'heal', 'lamp', 'note'];
+const LOOPS = ['fire', 'falls', 'wind'];
+
+const browser = await openBrowser().catch(() => null);
+
+describe('the sounds', { skip: browser ? false : 'Playwright is not installed' }, () => {
+  let web;
+  let page;
+  let measured;
+
+  before(async () => {
+    web = await serve();
+    page = await browser.newPage();
+    await page.goto(`${web.url}package.json`);
+    measured = await page.evaluate(measure, [...NAMES, ...LOOPS]);
+  });
+
+  after(async () => {
+    await browser.close();
+    web.close();
+  });
+
+  /** Runs in the page. Works out each sound three times and reads its numbers. */
+  async function measure(names) {
+    const { SOUNDS, LOOPS, drawSound } = await import('/src/sounds.js');
+    const rate = 44100;
+    const result = { all: [...Object.keys(SOUNDS), ...Object.keys(LOOPS)] };
+    for (const name of names) {
+      result[name] = [];
+      for (const seed of [1, 2, 3]) {
+        const ctx = new OfflineAudioContext(1, 10 * rate, rate);
+        const seconds = drawSound(ctx, ctx.destination, name, { seed });
+        const wave = (await ctx.startRendering()).getChannelData(0);
+        const end = Math.min(wave.length, Math.ceil(seconds * rate));
+        let peak = 0;
+        let sum = 0;
+        let steep = 0;
+        for (let i = 0; i < end; i++) {
+          peak = Math.max(peak, Math.abs(wave[i]));
+          sum += wave[i];
+          if (i) steep += (wave[i] - wave[i - 1]) ** 2;
+        }
+        let power = 0;
+        for (let i = 0; i < end; i++) power += wave[i] ** 2;
+        let late = 0;
+        for (let i = end; i < wave.length; i++) late = Math.max(late, Math.abs(wave[i]));
+        result[name].push({
+          seconds, peak, late, middle: sum / end, first: Math.abs(wave[0]), last: Math.abs(wave[end - 1]),
+          loud: Math.sqrt(power / end),
+          pitch: (Math.sqrt(steep / power) * rate) / (2 * Math.PI), // Hz, about the middle of what is heard
+          mark: [...wave.slice(400, 420)].map((v) => v.toFixed(5)).join(),
+        });
+      }
+    }
+    return result;
+  }
+
+  it('has the ones the game asks for, and no others', () => {
+    assert.deepEqual(measured.all.sort(), [...NAMES, ...LOOPS].sort());
+  });
+
+  for (const name of NAMES) {
+    it(`${name}: can be heard, is not too loud, and starts and ends without a click`, () => {
+      for (const s of measured[name]) {
+        assert.ok(s.peak > 0.04 && s.peak < 0.8, `peak ${s.peak}`);
+        assert.ok(s.first < 0.004 && s.last < 0.004, `starts at ${s.first}, ends at ${s.last}`);
+        assert.ok(s.late === 0, `goes on after its end: ${s.late}`);
+        assert.ok(Math.abs(s.middle) < 0.02, `leans to one side: ${s.middle}`);
+        assert.ok(s.pitch > 40 && s.pitch < 5500, `about ${s.pitch} Hz`);
+        assert.ok(s.seconds > 0.05 && s.seconds < 9, `${s.seconds} s`);
+      }
+    });
+  }
+
+  it('repeats itself never quite the same', () => {
+    for (const name of ['swing', 'hit', 'block', 'crumble', 'step', 'hurt']) {
+      assert.equal(new Set(measured[name].map((s) => s.mark)).size, 3, name);
+    }
+  });
+
+  it('lets a big being sound deeper than a small one', async () => {
+    const [low, high] = await page.evaluate(async () => {
+      const { drawSound } = await import('/src/sounds.js');
+      const heights = [];
+      for (const pitch of [0.6, 1.4]) {
+        const ctx = new OfflineAudioContext(1, 44100, 44100);
+        drawSound(ctx, ctx.destination, 'step', { seed: 1, pitch });
+        const wave = (await ctx.startRendering()).getChannelData(0);
+        let steep = 0;
+        let power = 0;
+        for (let i = 1; i < wave.length; i++) {
+          steep += (wave[i] - wave[i - 1]) ** 2;
+          power += wave[i] ** 2;
+        }
+        heights.push(steep / power);
+      }
+      return heights;
+    });
+    assert.ok(high > 1.3 * low, `${low} and ${high}`);
+  });
+
+  for (const name of LOOPS) {
+    it(`${name}: goes on quietly for as long as it is near`, () => {
+      for (const s of measured[name]) {
+        assert.equal(s.seconds, Infinity);
+        assert.ok(s.loud > 0.004 && s.loud < 0.12, `loudness ${s.loud}`);
+        assert.ok(s.peak < 0.6, `peak ${s.peak}`);
+      }
+    });
+  }
+
+  describe('while playing', () => {
+    /** Runs `act(sounds)` in the page with a stand-in for the speakers, and returns what it returns. */
+    const withSounds = (act) => page.evaluate(`(async () => {
+      const { createSounds } = await import('/src/sounds.js');
+      const made = [];
+      class Quiet extends AudioContext { constructor(...a) { super(...a); made.push(this); } }
+      const kept = new Map();
+      const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+      const sounds = createSounds({ Context: Quiet, storage });
+      const again = () => createSounds({ Context: Quiet, storage });
+      return (${act})(sounds, made, again);
+    })()`);
+
+    it('makes nothing before the first click, and is not needed', async () => {
+      const [before, after] = await withSounds(`(sounds, made) => {
+        sounds.play('hit');
+        sounds.update({ x: 0, y: 0, z: 0, yaw: 0 });
+        const before = made.length;
+        sounds.start();
+        sounds.start();
+        return [before, made.length];
+      }`);
+      assert.equal(before, 0);
+      assert.equal(after, 1);
+    });
+
+    it('gets quieter with distance and comes from the right side', async () => {
+      const heard = await withSounds(`(sounds) => {
+        sounds.start();
+        sounds.update({ x: 0, y: 0, z: 0, yaw: 0 });
+        return { near: sounds.play('hit', { x: 0, z: -2 }), far: sounds.play('hit', { x: 0, z: -30 }), gone: sounds.play('hit', { x: 0, z: -300 }),
+          left: sounds.play('hit', { x: -5, z: 0 }), right: sounds.play('hit', { x: 5, z: 0 }), here: sounds.play('hit') };
+      }`);
+      assert.ok(heard.near.level > 4 * heard.far.level, JSON.stringify(heard));
+      assert.equal(heard.gone, null);
+      assert.ok(heard.left.side < -0.4 && heard.right.side > 0.4);
+      assert.equal(heard.here.side, 0);
+      assert.equal(heard.here.level, 1);
+    });
+
+    it('turns with the player', async () => {
+      const side = await withSounds(`(sounds) => {
+        sounds.start();
+        sounds.update({ x: 0, y: 0, z: 0, yaw: Math.PI }); // facing south, so west is on the right
+        return sounds.play('hit', { x: -5, z: 0 }).side;
+      }`);
+      assert.ok(side > 0.4, String(side));
+    });
+
+    it('can be switched off, and stays off on the next visit', async () => {
+      const [on, off, later, back] = await withSounds(`(sounds, made, again) => {
+        const on = sounds.on;
+        sounds.start();
+        sounds.on = false;
+        const off = sounds.play('hit');
+        const next = again();
+        const later = next.on;
+        next.on = true;
+        return [on, off, later, again().on];
+      }`);
+      assert.deepEqual([on, off, later, back], [true, null, false, true]);
+    });
+
+    it('does not mind a browser without sound', async () => {
+      const played = await page.evaluate(async () => {
+        const { createSounds } = await import('/src/sounds.js');
+        const none = createSounds({ Context: undefined });
+        const broken = createSounds({ Context: class { constructor() { throw new Error('no'); } } });
+        for (const sounds of [none, broken]) {
+          sounds.start();
+          sounds.update({ x: 0, y: 0, z: 0, yaw: 0 });
+          if (sounds.play('hit') !== null) return 'played';
+        }
+        return 'fine';
+      });
+      assert.equal(played, 'fine');
+    });
+  });
+});
