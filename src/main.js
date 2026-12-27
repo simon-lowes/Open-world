@@ -6,6 +6,7 @@ import { buildAnimals } from './animals.js';
 import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
+import { buildFolk } from './folk.js';
 import { createFeet, createFolkFeet, soundPlaces } from './hearing.js';
 import { createHud } from './hud.js';
 import { buildLandMeshes } from './land.js';
@@ -139,6 +140,8 @@ async function start() {
   }
   const tell = createTell({ sounds, hud, onSave: () => session.keep(), onWake: look, onKick: view.kick });
   session = createSession({ world, places, saves, player, onLook: look, onBegin: () => hud.hush() });
+  const folk = buildFolk(world, places, session);
+  scene.add(folk.object);
   goTo = (id) => {
     session.goTo(session.places.find((p) => p.id === id));
     hud.hush();
@@ -181,8 +184,10 @@ async function start() {
       sounds.update(player);
       hud.update(dt, { yaw: player.yaw, ...adventure.signs });
     }
-    view.place(controls.playing ? dt : 0, player, { others: adventure.folk.all, dark: adventure.signs.dark });
+    const played = controls.playing ? dt : 0; // nothing of the adventure moves while the menu is open
+    view.place(played, player, { others: adventure.folk.all, dark: adventure.signs.dark });
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
+    folk.update(played, camera, player);
     aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
     renderer.render(scene, camera);
     if (showStats && now > statsDue) {
