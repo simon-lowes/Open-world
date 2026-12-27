@@ -6,7 +6,8 @@ import { before, describe, it } from 'node:test';
 import { CAMERA, MOVE, SUN_DIR } from '../src/config.js';
 import { CASTLES, FINDS, inCastle, LEDGE, PLACES } from '../src/layout.js';
 import { canStand, createPlayer } from '../src/player.js';
-import { CAIRN, HOMES, inReach, PEBBLES, placesIn, SIZES } from '../src/quest/places.js';
+import { KINDS } from '../src/quest/fight.js';
+import { CAIRN, HOMES, inReach, PEBBLES, placesIn } from '../src/quest/places.js';
 import { createRoads } from '../src/quest/roads.js';
 import { rockShapes } from '../src/plants/rocks.js';
 import { createWorld } from '../src/world/index.js';
@@ -235,7 +236,7 @@ describe('the homes of the stone folk', () => {
 
   it('have room to stand up, on dry ground or on a floor', () => {
     for (const h of places.homes) {
-      const { radius, height } = SIZES[h.kind];
+      const { radius, height } = KINDS[h.kind];
       const near = world.collidersNear(h.x, h.z).filter((c) => c.y1 > h.y + MOVE.maxClimb * radius && c.y0 < h.y + height);
       for (const c of near) {
         const [dx, dz] = [h.x - c.x, h.z - c.z];
@@ -250,7 +251,7 @@ describe('the homes of the stone folk', () => {
   it('lie apart from each other', () => {
     for (const a of places.homes) for (const b of places.homes) {
       if (a.id >= b.id || Math.abs(a.y - b.y) > 2) continue;
-      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > SIZES[a.kind].radius + SIZES[b.kind].radius, `${a.id} and ${b.id} lie in each other`);
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > KINDS[a.kind].radius + KINDS[b.kind].radius, `${a.id} and ${b.id} lie in each other`);
     }
   });
 });

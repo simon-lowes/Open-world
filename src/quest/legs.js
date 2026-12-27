@@ -6,7 +6,7 @@
 
 import { createBody, stepBody, walkStraight } from '../player.js';
 
-const SEES = 16; // metres within which one looks for a straight way
+const SEES = 40; // metres within which one looks for a straight way
 const LOOKS = 0.25; // seconds between two looks
 const COUNTS = 0.2; // seconds between two counts of the prints
 const CAREFUL = 4; // seconds without short cuts after running into something
@@ -80,6 +80,23 @@ export function createLegs(world, roads) {
       return leg;
     },
 
+    /** Stand it somewhere else, at rest. */
+    put(leg, { x, y, z, yaw = leg.body.yaw }) {
+      Object.assign(leg.body, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, speed: 0, grounded: true, sliding: false, sunk: false });
+      Object.assign(leg, { straight: false, print: -1, seen: -1, careful: 0, since: 0, walks: false, fromX: x, fromZ: z });
+    },
+
+    /** Step aside at once by so many metres, unless something is in the way. */
+    nudge({ body }, dx, dz) {
+      const far = Math.hypot(dx, dz);
+      const share = Math.min(1, 0.2 / far);
+      const to = { x: body.x + dx * share, z: body.z + dz * share };
+      const y = walkStraight(world, body, body, to, 0.5);
+      if (Number.isNaN(y)) return;
+      Object.assign(body, to);
+      if (body.grounded) body.y = y;
+    },
+
     /** Call once in every step, before the others. */
     begin(dt, player) {
       roads.tread(player);
@@ -129,12 +146,16 @@ export function createLegs(world, roads) {
       return print ? flat(leg.body, print) + 0.55 * roads.toGo(leg.print) : flat(leg.body, player);
     },
 
-    /** Move at this speed, in metres per second. With `now` at once, as after a blow; otherwise it picks up speed. */
+    /**
+     * Move at this speed, in metres per second. With `now` at once, as in a leap or after a blow: then it may land in the
+     * water, where it otherwise never goes. Without, it picks up speed.
+     */
     step(leg, vx, vz, now, dt) {
       const { body } = leg;
       const v = Math.hypot(vx, vz);
       if (v > 0.5) leg.walks = true;
       if (now) Object.assign(body, { vx, vz });
+      body.wade = now ? 9 : 0;
       const sin = Math.sin(body.yaw);
       const cos = Math.cos(body.yaw);
       input.forward = v ? -(vx * sin + vz * cos) / v : 0;

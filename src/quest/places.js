@@ -9,9 +9,6 @@ import { CASTLES, FINDS, inCastle, LATER, WAYSIDE } from '../layout.js';
 import { rockShapes } from '../plants/rocks.js';
 import { hash } from '../world/noise.js';
 
-/** How wide (from the middle) and how tall the stone folk are, for bumping into things. */
-export const SIZES = { small: { radius: 0.4, height: 1.1 }, man: { radius: 0.55, height: 1.9 }, big: { radius: 1.15, height: 3.3 } };
-
 /** How high above the ground a warm stone lies on its pile. */
 export const CAIRN = PILE;
 
@@ -50,18 +47,19 @@ export const PEBBLES = [
 ];
 
 /**
- * Where the stone folk are when nobody comes near. `kind` is their size, `face` the spot they look at, and `act` what they
- * do: `sleep` is a heap of stones, `sit` is sitting up. Those of one `group` hear each other.
+ * Where the stone folk are when nobody comes near. `kind` is what they are in the fight (fight.js), `face` the spot they
+ * look at, and `act` what they do: `sleep` is a heap of stones, `sit` is sitting up. Those of one `group` hear each other,
+ * and get up one after the other, `late` seconds after they were called. One that `stays` does not leave its floor.
  */
 export const HOMES = [
-  { id: 'camp-1', group: 'camp', kind: 'small', act: 'sleep', x: 52, z: 1205.5 },
+  { id: 'camp-1', group: 'camp', kind: 'first', act: 'sleep', x: 52, z: 1205.5 },
   // In a row on the parapet, staring down at what they have dropped into the river.
-  ...[10.9, 12.2, 13.5, 14.8].map((front, i) => ({ id: `bridge-${i + 1}`, group: 'bridge', kind: 'small', act: 'sit', site: 'bridge', at: [2.2, front], up: 5.02 + 2.4 * (1 - (front / 27) ** 2), face: [5, 13.5] })),
-  { id: 'ruins-1', group: 'ruins', kind: 'man', act: 'sleep', site: 'ruins', at: [0.2, -8.6], up: 0 },
-  { id: 'ruins-2', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [-1.8, -9.4], up: 0 },
-  { id: 'ruins-3', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [2, -9.1], up: 0 },
-  { id: 'ruins-4', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [-2.6, -5.6], up: 0 },
-  { id: 'ruins-5', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [1.4, -6.4], up: 0 },
+  ...[10.9, 12.2, 13.5, 14.8].map((front, i) => ({ id: `bridge-${i + 1}`, group: 'bridge', kind: 'small', act: 'sit', site: 'bridge', at: [2.2, front], up: 5.02 + 2.4 * (1 - (front / 27) ** 2), face: [5, 13.5], late: 0.8 * i })),
+  { id: 'ruins-1', group: 'ruins', stays: true, kind: 'man', act: 'sleep', site: 'ruins', at: [0.2, -8.6], up: 0 },
+  { id: 'ruins-2', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [-1.8, -9.4], up: 0 },
+  { id: 'ruins-3', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [2, -9.1], up: 0 },
+  { id: 'ruins-4', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [-2.6, -5.6], up: 0 },
+  { id: 'ruins-5', group: 'ruins', stays: true, kind: 'small', act: 'sleep', site: 'ruins', at: [1.4, -6.4], up: 0 },
   { id: 'waterfall-1', group: 'waterfall', kind: 'big', act: 'sleep', site: 'waterfall', at: [11, 21] },
   // Beside the road to the high castle.
   { id: 'road-1', group: 'meadow', kind: 'man', act: 'sleep', x: 350, z: -330 },
@@ -70,7 +68,7 @@ export const HOMES = [
   { id: 'road-4', group: 'road', kind: 'small', act: 'sleep', x: 392, z: -545 },
   // Around the great fire in the court of the high castle.
   ...[[2.8, 12.6, 'man'], [3.4, 10.2, 'small'], [2.3, 7.8, 'small'], [-0.4, 7, 'man'], [-2.8, 8.2, 'small'], [-3.4, 10.5, 'small'], [-2.4, 12.9, 'man'], [0.4, 14.2, 'small']]
-    .map(([right, front, kind], i) => ({ id: `high-${i + 1}`, group: 'high', kind, act: 'sit', site: 'high', at: [right, front], up: COURT, face: [0, 10.6] })),
+    .map(([right, front, kind], i) => ({ id: `high-${i + 1}`, group: 'high', kind, act: 'sit', site: 'high', at: [right, front], up: COURT, face: [0, 10.6], late: 0.4 * i })),
 ];
 
 /** Ways laid beforehand, for whoever follows the player there: from a spot at height `up` through a row of others. */
