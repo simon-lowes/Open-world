@@ -65,7 +65,7 @@ const man = {
     // By a fire, with its palms to the warmth.
     sit: {
       hip: [0, 0.2, 0.2], hipTurn: [4, 0, 0], chestTurn: [-16, 0, 2], headTurn: [10, 0, 0], hoodTilt: 2, trunk: { legAt: [0.21, -0.02, -0.2] },
-      elbow: [0.66, 0.5, -0.2], wrist: [0.5, 0.74, -0.54], point: [-0.08, 0.95, -0.35], palm: [0, -0.35, -1],
+      elbow: [0.6, 0.6, -0.42], wrist: [0.42, 0.84, -0.86], point: [0, 0.92, -0.4], palm: [0, -0.4, -1],
       foot: [0.34, 0.16, -0.72], footTurn: [58, -18, 0],
     },
   },
@@ -119,7 +119,7 @@ const small = {
     },
     sit: {
       hip: [0, 0.13, 0.08], hipTurn: [6, 0, 0], chestTurn: [-8, 0, 3], headTurn: [6, 0, 0], hoodTilt: -10,
-      wrist: [0.22, 0.32, -0.26], point: [0, 0.95, -0.35], palm: [0, -0.3, -1], foot: [0.17, 0.09, -0.24], footTurn: [54, -16, 0],
+      wrist: [0.2, 0.4, -0.38], point: [0, 0.95, -0.35], palm: [0, -0.35, -1], foot: [0.17, 0.09, -0.24], footTurn: [54, -16, 0],
     },
   },
 };

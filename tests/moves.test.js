@@ -163,6 +163,23 @@ describe('the way they move', () => {
     }
   });
 
+  it('holds both hands out to the fire when it sits, clear of its head, with the palms to the flame', () => {
+    for (const size of SIZES) {
+      const k = KINDS[size];
+      const f = foe(k, { act: 'sit' });
+      const look = show(createMoves(f), f, 3);
+      const tall = k.height / SIZE[size];
+      const brow = at(look, k, 'brow');
+      for (const name of ['handR', 'handL']) {
+        const [, y, z] = at(look, k, name);
+        assert.ok(brow[2] - z > 0.28 * tall, `${size}: ${name} is only ${(brow[2] - z).toFixed(2)} m before its face`);
+        assert.ok(Math.abs(y - brow[1]) < 0.15 * tall, `${size}: ${name} is ${(y - brow[1]).toFixed(2)} m above its brow`);
+        const palm = turned(look.boulders[NAMES[size].indexOf(name)].turn, [0, 0, -1]);
+        assert.ok(palm[2] < -0.75, `${size}: the palm of ${name} looks ${palm.map((v) => v.toFixed(1))}`);
+      }
+    }
+  });
+
   it('holds out a hand to somebody it cannot come any nearer to', () => {
     const k = KINDS.man;
     const reaches = (act, near) => {

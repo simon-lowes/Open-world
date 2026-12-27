@@ -289,14 +289,14 @@ function install() {
     lights.slice(end);
   chunk.lights_fragment_end += /* glsl */ `
 #ifdef USE_FOG
-  float warmth = uLampCount > 0 ? min( 0.8, 0.16 * lampGlow( vAirPos ).r ) : 0.0;
+  float warmth = uLampCount > 0 ? min( 0.4, 0.16 * lampGlow( vAirPos ).r ) : 0.0;
   if ( warmth > 0.0 ) {
     // Close to something warm, daylight itself looks warmer, and whatever faces it gets its light.
     reflectedLight.directDiffuse *= mix( vec3( 1.0 ), vec3( 1.12, 0.8, 0.46 ), warmth );
     reflectedLight.indirectDiffuse *= mix( vec3( 1.0 ), vec3( 1.3, 0.85, 0.45 ), warmth );
     for ( int i = 0; i < uLampCount; i ++ ) {
       vec3 way = normalize( uLamps[ i ].xyz - vAirPos + 0.0001 );
-      float faces = 0.25 + 0.75 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
+      float faces = 0.1 + 0.9 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
       reflectedLight.directDiffuse += uLampColor[ i ] * lampAt( i, vAirPos ) * faces * BRDF_Lambert( diffuseColor.rgb );
     }
   }
