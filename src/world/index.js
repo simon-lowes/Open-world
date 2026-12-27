@@ -3,7 +3,7 @@
 
 import { buildCastle } from '../castles/build.js';
 import { TREE_KINDS } from '../config.js';
-import { buildFinds } from '../finds/build.js';
+import { buildFinds, buildWayside } from '../finds/build.js';
 import { CASTLES, FINDS, LAKE, PLACES } from '../layout.js';
 import { bakeSunlight } from './bake.js';
 import { buildLand } from './mesh.js';
@@ -41,7 +41,7 @@ export async function createWorld(onProgress = () => {}) {
   const land = buildLand(valley, woods);
   await onProgress(0.6, 'Building the castles');
   const castles = CASTLES.map(buildCastle);
-  const finds = buildFinds(FINDS);
+  const finds = [...buildFinds(FINDS), buildWayside((x, z) => land.heightAt(x, z))];
   const buildings = [...castles, ...finds];
   await onProgress(0.65, 'Planting the woods');
   const { trees, farTrees } = plantTrees(valley, woods, land);

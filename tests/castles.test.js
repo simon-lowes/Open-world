@@ -50,7 +50,7 @@ const OPEN = {
       ['the lane behind the front tower', -29, 13, 8.4],
       ['the west court', -31, -6, 8.4],
       ['the far end of the west court', -31, -17, 8.4],
-      ['the top of the tower, beside its flag', -46, -11, 43],
+      ['the top of the tower, beside its lamp', -46, -11, 43],
       ['the south edge of its top', -44, -4, 43],
     ],
     view: (t) => [around([-44, -11], 7.2, -120 + 110 * t), 43, -120 + 110 * t],

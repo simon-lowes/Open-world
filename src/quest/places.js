@@ -1,0 +1,162 @@
+// Where everything of the adventure is in the world: who sits where, what lies where, and the ways that lead there.
+// Spots in or near a castle or a find are given as [right, front], as for inCastle() in src/layout.js, and heights from the
+// ground of its site. Everything saved in a game goes by its id: never change one, and never use one again.
+// Runs in Node.
+
+import { MOVE } from '../config.js';
+import { PILE } from '../finds/wayside.js';
+import { CASTLES, FINDS, inCastle, LATER, WAYSIDE } from '../layout.js';
+import { rockShapes } from '../plants/rocks.js';
+import { hash } from '../world/noise.js';
+
+/** How wide (from the middle) and how tall the stone folk are, for bumping into things. */
+export const SIZES = { small: { radius: 0.4, height: 1.1 }, man: { radius: 0.55, height: 1.9 }, big: { radius: 1.15, height: 3.3 } };
+
+/** How high above the ground a warm stone lies on its pile. */
+export const CAIRN = PILE;
+
+const SITES = Object.fromEntries([...CASTLES, ...FINDS].map((s) => [s.id, s]));
+const COURT = 8.4; // the terrace of the high castle above its site
+const TOP = 43; // the platform of its tower
+const TOWER = [-44, -11];
+const TOUCH = 1.6; // metres within which a warm stone goes into the pocket
+
+/** The warm stones that people pocket as soon as they come within `reach` of them. They lie on a big rock (whichever is nearest to x, z), on a pile, or `at` a spot of a site. */
+export const PEBBLES = [
+  { id: 1, on: 'rock', x: 6.6, z: 1427.4 },
+  { id: 2, on: 'rock', x: 38.5, z: 1460.5 },
+  { id: 3, site: 'near', at: [0.2, 9.75], up: 0.95 },
+  { id: 4, site: 'near', at: [28.2, 15.3], up: 1.44 },
+  { id: 5, site: 'near', at: [10.5, -37.8], up: 13 },
+  { id: 6, on: 'rock', x: 48.9, z: 900.1 },
+  { id: 7, site: 'bridge', at: [-3, -7], up: 6.24 },
+  { id: 8, site: 'bridge', at: [-1.5, -15.4] },
+  { id: 9, on: 'cairn', x: 17.4, z: 688.6 },
+  { id: 10, on: 'cairn', x: -99, z: 351 },
+  { id: 11, site: 'lake', at: [0, 40] },
+  { id: 12, on: 'rock', x: 98.9, z: 527.8 },
+  { id: 13, on: 'rock', x: 202.6, z: 237.9 },
+  { id: 14, on: 'rock', x: 162.5, z: 10.9 },
+  { id: 15, site: 'ruins', at: [5.6, -4.4], up: 2.02 },
+  { id: 16, site: 'ruins', at: [4.4, -16.3], up: 0.9 },
+  { id: 17, on: 'rock', x: 365.8, z: -441.3 },
+  { id: 18, on: 'rock', x: 453, z: -456.2 },
+  { id: 19, on: 'rock', x: 438.9, z: -457.8 },
+  { id: 20, on: 'cairn', x: 269.8, z: -721.6 },
+  { id: 21, site: 'high', at: [11.2, 6.2], up: 9.28 },
+  { id: 22, site: 'high', at: [-44, -17.6], up: 21.1 },
+  { id: 23, on: 'rock', x: -757.9, z: -329 },
+  { id: 24, on: 'cairn', x: -640, z: -420 },
+];
+
+/**
+ * Where the stone folk are when nobody comes near. `kind` is their size, `face` the spot they look at, and `act` what they
+ * do: `sleep` is a heap of stones, `sit` is sitting up. Those of one `group` hear each other.
+ */
+export const HOMES = [
+  { id: 'camp-1', group: 'camp', kind: 'small', act: 'sleep', x: 52, z: 1205.5 },
+  // In a row on the parapet, staring down at what they have dropped into the river.
+  ...[10.9, 12.2, 13.5, 14.8].map((front, i) => ({ id: `bridge-${i + 1}`, group: 'bridge', kind: 'small', act: 'sit', site: 'bridge', at: [2.2, front], up: 5.02 + 2.4 * (1 - (front / 27) ** 2), face: [5, 13.5] })),
+  { id: 'ruins-1', group: 'ruins', kind: 'man', act: 'sleep', site: 'ruins', at: [0.2, -8.6], up: 0 },
+  { id: 'ruins-2', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [-1.8, -9.4], up: 0 },
+  { id: 'ruins-3', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [2, -9.1], up: 0 },
+  { id: 'ruins-4', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [-2.6, -5.6], up: 0 },
+  { id: 'ruins-5', group: 'ruins', kind: 'small', act: 'sleep', site: 'ruins', at: [1.4, -6.4], up: 0 },
+  { id: 'waterfall-1', group: 'waterfall', kind: 'big', act: 'sleep', site: 'waterfall', at: [11, 21] },
+  // Beside the road to the high castle.
+  { id: 'road-1', group: 'meadow', kind: 'man', act: 'sleep', x: 350, z: -330 },
+  { id: 'road-2', group: 'road', kind: 'man', act: 'sleep', x: 383, z: -525 },
+  { id: 'road-3', group: 'road', kind: 'small', act: 'sleep', x: 390.5, z: -530 },
+  { id: 'road-4', group: 'road', kind: 'small', act: 'sleep', x: 392, z: -545 },
+  // Around the great fire in the court of the high castle.
+  ...[[2.8, 12.6, 'man'], [3.4, 10.2, 'small'], [2.3, 7.8, 'small'], [-0.4, 7, 'man'], [-2.8, 8.2, 'small'], [-3.4, 10.5, 'small'], [-2.4, 12.9, 'man'], [0.4, 14.2, 'small']]
+    .map(([right, front, kind], i) => ({ id: `high-${i + 1}`, group: 'high', kind, act: 'sit', site: 'high', at: [right, front], up: COURT, face: [0, 10.6] })),
+];
+
+/** Ways laid beforehand, for whoever follows the player there: from a spot at height `up` through a row of others. */
+const stair = (turn, r = 4.4) => [TOWER[0] + r * Math.sin((turn * Math.PI) / 180), TOWER[1] + r * Math.cos((turn * Math.PI) / 180)];
+const winding = [];
+for (let turn = 74; turn >= -690; turn -= 8) winding.push(stair(turn));
+const ROADS = [
+  { id: 'the tower', site: 'high', from: [0, 20], up: COURT, through: [[0, 18], [-10, 12], [-30, 12], [-34.5, 9], [-36, 5], [-36.3, 0], [-31, -9], [-34, -11], [-39.6, -11], ...winding, ...[20, -30, -80, -130, -180, -225].map((turn) => stair(turn, 4.6))] },
+  { id: 'round the great fire', site: 'high', from: [0, 18], up: COURT, through: [[5, 15], [6, 9], [3.6, 6.6], [-3.6, 6.6], [-6, 10], [-10, 12]] },
+  { id: 'the hall', site: 'ruins', from: [0, 18], up: 0, through: [[0, 13.6], [0, 3], [0, -4], [0, -11]] },
+  { id: 'the climb', site: 'ruins', from: [0, 3], up: 0, through: [[4.2, 1.8], [5.6, 1.2], [5.6, -4], [5.6, -8], [5.6, -12.5], [3, -12.6], [0.2, -13.2]] },
+  { id: 'round the hall', site: 'ruins', from: [0, 18], up: 0, through: [[9, 18], [9, -17], [0, -18], [-9, -17], [-9, 18], [0, 18]] },
+  { id: 'the bridge', site: 'bridge', from: [0, 34], through: [[0, -34]] },
+  { id: 'the near bank', site: 'bridge', from: [0, 34], through: [[8, 32], [14, 26]] },
+  { id: 'the far bank', site: 'bridge', from: [0, -34], through: [[8, -32], [14, -26]] },
+];
+
+const SEATS = [32, -4, -40, -76, -112, -148, -184, -220]; // turns around the lamp, clear of the hole that the stairs come up through
+const SEAT = 2.8; // metres from its middle
+
+/** Can somebody whose feet are at `feet` reach this thing? It may lie a little below them, or as high as they can lift an arm. */
+export const inReach = (feet, thing, reach = 2) => Math.hypot(feet.x - thing.x, feet.z - thing.z) < reach && thing.y > feet.y - 0.5 && thing.y < feet.y + 2.2;
+
+/** The way to look from one spot to another, as the player's yaw. */
+export const towards = (from, to) => Math.atan2(from.x - to.x, from.z - to.z);
+
+/** Everything in world coordinates. */
+export function placesIn(world) {
+  const spot = (id, [right, front], up = null) => {
+    const site = SITES[id];
+    const [x, z] = inCastle(site, right, front);
+    return { x, y: up === null ? world.heightAt(x, z) : site.y + up, z };
+  };
+  const onGround = ({ x, z }) => ({ x, y: world.heightAt(x, z), z });
+
+  const camp = spot('camp', [0, 0]);
+  const keeper = spot('camp', [-0.15, -1.45]);
+  keeper.yaw = towards(keeper, camp);
+  const beside = (id, fire, [dx, dz]) => {
+    const far = Math.hypot(dx, dz) / 2;
+    const wake = onGround({ x: fire.x - dx / far, z: fire.z - dz / far });
+    return { id, ...fire, wake: { ...wake, yaw: Math.atan2(-dx, -dz) } };
+  };
+  const [cx, cz] = inCastle(SITES.camp, -0.9, 2);
+  const lamp = spot('high', TOWER, TOP);
+  return {
+    camp: LATER.find((p) => p.id === 'camp'),
+    keeper,
+    fires: [beside('camp', camp, [camp.x - cx, camp.z - cz]), ...WAYSIDE.fires.map(({ id, look, ...at }) => beside(id, onGround(at), look))],
+    stones: [
+      { id: 'bridge', ...spot('bridge', [5, 13.5]) }, // on the bed of the river, below the bridge
+      { id: 'ruins', ...spot('ruins', [1.9, -13.5], 4.4) }, // on the sill of the great window
+      { id: 'waterfall', ...spot('waterfall', [0.1, 0.8], 1.75) }, // on a shelf in the rock behind the water
+    ],
+    lamp,
+    seats: SEATS.map((turn) => {
+      const seat = spot('high', stair(turn, SEAT), TOP);
+      return { ...seat, yaw: towards(seat, lamp) };
+    }),
+    pebbles: PEBBLES.map((p) => ({ id: p.id, reach: TOUCH, ...(p.on === 'rock' ? topOfRock(world, p) : p.on === 'cairn' ? { x: p.x, y: world.heightAt(p.x, p.z) + CAIRN, z: p.z } : spot(p.site, p.at, p.up)) })),
+    homes: HOMES.map(({ site, at, up, face, x, z, ...h }) => {
+      const place = site ? spot(site, at, up ?? null) : onGround({ x, z });
+      return { ...h, ...place, yaw: face ? towards(place, spot(site, face, 0)) : hash(Math.round(place.x), Math.round(place.z)) * 6.28 };
+    }),
+    roads: ROADS.map(({ id, site, from, up = null, through }) => ({ id, start: spot(site, from, up), points: through.map((p) => spot(site, p, up)) })),
+  };
+}
+
+let shapes = null;
+
+/** The drawn top of the big rock that lies nearest to a spot, straight above its middle. */
+function topOfRock({ rocks, normalAt }, { x, z }) {
+  let i = 0;
+  for (let k = 1; k < rocks.count; k++) if (rocks.size[k] >= 0.6 && Math.hypot(rocks.x[k] - x, rocks.z[k] - z) < Math.hypot(rocks.x[i] - x, rocks.z[i] - z)) i = k;
+  shapes ??= rockShapes().map(([finest]) => finest);
+  const size = rocks.size[i];
+  const p = shapes[Math.floor(hash(i, 5) * shapes.length)]; // as in src/plants.js
+  let top = 0;
+  for (let t = 0; t < p.length; t += 20) { // three corners of x, y, z, sway; then the normal and the colour
+    const [a, b, c] = [0, 4, 8].map((k) => [p[t + k], p[t + k + 1], p[t + k + 2]]);
+    const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+    if (Math.abs(area) < 1e-9) continue;
+    const u = ((c[0] - a[0]) * a[2] - a[0] * (c[2] - a[2])) / area;
+    const v = (a[0] * (b[2] - a[2]) - (b[0] - a[0]) * a[2]) / area;
+    if (u < 0 || v < 0 || u + v > 1) continue;
+    top = Math.max(top, a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]));
+  }
+  return { x: rocks.x[i], y: rocks.y[i] + top * size, z: rocks.z[i], reach: Math.max(TOUCH, 0.8 * size + MOVE.radius + 0.45) }; // whoever stands against the rock
+}

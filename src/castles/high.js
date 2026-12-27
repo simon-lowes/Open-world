@@ -16,6 +16,7 @@ import { rect, round, run, wall } from './walls.js';
 const STEPS = 20;
 const TERRACE = STEPS * 0.42; // height of the gate and the courts behind it, at the top of the steps
 const LOOKOUT = [-44, -11]; // the tower people can climb
+const LAMP = { r: 1.05, height: 3.2 }; // the great lamp on top of it, which src/folk/lamp.js draws
 
 export const style = {
   seed: 47,
@@ -90,7 +91,7 @@ function outerWard(shape) {
   octagon(shape, C, 7.8, { height: 35 }, [45, 24]);
   octagon(shape, D, 7.6, { height: 31 }, [180, 20]);
   octagon(shape, E, 7.6, { height: 33 }, [180, 22]);
-  shape.place([F[0], 0, F[1]], 0, () => lookout(shape, { foot: TERRACE, top: 43, battle: { ...battle, rise: 0.7, tooth: 0.5, cover: 0.34 }, flag: [14, 9, 4] }));
+  shape.place([F[0], 0, F[1]], 0, () => lookout(shape, { foot: TERRACE, top: 43, battle: { ...battle, rise: 0.7, tooth: 0.5, cover: 0.34 }, middle: LAMP }));
   // The parts of the terrace that nobody gets to.
   floor(shape, [[-14.1, -30], [-24.2, 2], [40.1, 2], C, D, E, [-28.2, -30]], TERRACE);
   floor(shape, [[26, 2], [26, 22.4], B, [40.1, 2]], TERRACE);
