@@ -37,6 +37,7 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
         onSensitivity: () => {},
         onSound: note('sound'),
         onRestart: note('restart'),
+        onOther: note('other'),
       });
       window.ui.places([{ id: 'near', label: 'Near castle' }]);
     });
@@ -73,7 +74,7 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
       await ui('ready', { touch: false, saved: true });
       await button('Start again').click();
       assert.deepEqual(await calls(), []);
-      assert.ok(await page.getByText('Everything you carry goes back where it was').isVisible());
+      assert.ok(await page.getByText('This game is kept').isVisible());
       await button('Keep going').click();
       assert.deepEqual(await calls(), [], 'nothing has happened yet');
       assert.equal(await state(), 'ready');
@@ -122,6 +123,18 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
       await button('Start again').click();
       await page.locator('.sure').getByRole('button', { name: 'Start again' }).click();
       assert.deepEqual(await calls(), [['restart'], ['play']]);
+    });
+
+    it('leads to the other saved game, when there is one', async () => {
+      const other = page.locator('.menu .other');
+      assert.ok(!(await other.isVisible()));
+      await ui('other', 'two summerstones');
+      assert.match(await other.innerText(), /^Go to the other game \(two summerstones\)$/);
+      await other.click();
+      assert.deepEqual(await calls(), [['other'], ['play']]);
+      await ui('other', null);
+      await ui('pause');
+      assert.ok(!(await other.isVisible()));
     });
 
     it('forgets the question when the player goes on some other way', async () => {

@@ -111,8 +111,8 @@ describe('the controls', { skip: browser ? false : 'Playwright is not installed'
         await page.keyboard.press('Digit2');
         assert.equal((await frame()).choice, 2);
         assert.equal((await frame()).choice, 0);
-        await page.keyboard.press('Numpad3');
-        assert.equal((await frame()).choice, 3);
+        await page.keyboard.press('Numpad6');
+        assert.equal((await frame()).choice, 6);
         assert.deepEqual(await page.evaluate(() => window.it.other), []);
       });
 

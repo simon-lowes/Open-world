@@ -18,7 +18,7 @@ const KEYS = {
   strike: ['KeyR'],
   guard: ['KeyQ'],
   use: ['KeyE'],
-  choice: [1, 2, 3, 4].flatMap((n) => [`Digit${n}`, `Numpad${n}`]),
+  choice: [1, 2, 3, 4, 5, 6].flatMap((n) => [`Digit${n}`, `Numpad${n}`]),
 };
 const GAME_KEYS = new Set(Object.values(KEYS).flat());
 

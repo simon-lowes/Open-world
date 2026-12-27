@@ -47,6 +47,10 @@ export const SOUNDS = {
     }
     s.tone({ rise: 0.5, long: 1.05, level: 0.14, from: 44, to: 66 });
   },
+  raise: (s) => { // the arms go up: stone turning on stone, higher and higher
+    s.noise({ rise: 0.2, long: 0.42, level: 0.75, from: 260, over: 420, to: 560, sharp: 3.5 });
+    [0, 0.13, 0.24].forEach((at, i) => s.noise({ at, long: 0.05, level: 0.7, from: 520 + 170 * i, sharp: 2.2 }));
+  },
   crumble: (s) => {
     s.noise({ kind: 'lowpass', rise: 0.02, long: 0.7, level: 0.9, from: 210, to: 110 });
     for (let i = 0; i < 10; i++) {
@@ -72,6 +76,10 @@ export const SOUNDS = {
   fall: (s) => {
     s.tone({ rise: 0.02, long: 1.2, level: 0.42, from: 135, to: 36 });
     s.noise({ kind: 'lowpass', rise: 0.02, long: 1, level: 0.8, from: 420, to: 80 });
+  },
+  flare: (s) => { // a cold hearth catches fire
+    s.noise({ kind: 'lowpass', rise: 0.16, long: 1.1, level: 1, from: 240, over: 900, to: 200 });
+    s.noise({ at: 0.05, rise: 0.12, long: 0.5, level: 0.25, from: 900, over: 2200, to: 1100, sharp: 0.8 });
   },
   heal: (s) => s.chord([196, 293.7, 392], { rise: 0.6, long: 2.6, level: 0.09 }),
   // Things found

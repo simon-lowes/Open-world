@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import { openBrowser } from '../tools/shot.mjs';
 import { serve } from '../tools/serve.mjs';
 
-const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'step', 'rise', 'tread', 'splash', 'hurt', 'fall', 'pebble', 'stone', 'heal', 'lamp', 'note'];
+const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'raise', 'step', 'rise', 'tread', 'splash', 'hurt', 'fall', 'pebble', 'stone', 'flare', 'heal', 'lamp', 'note'];
 const LOOPS = ['fire', 'falls', 'wind'];
 
 const browser = await openBrowser().catch(() => null);

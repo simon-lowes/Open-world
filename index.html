@@ -43,6 +43,7 @@
   <section class="screen playing">
     <div class="cold"></div>
     <div class="blow"></div>
+    <div class="dark"></div>
     <div class="dot"></div>
     <div class="compass" aria-hidden="true">
       <div class="strip"><div class="points"></div></div>
@@ -57,7 +58,7 @@
         <p class="who"></p>
         <p class="words"></p>
         <ol class="answers"></ol>
-        <button type="button" class="next"><kbd>E</kbd> Go on</button>
+        <button type="button" class="next"><kbd>E</kbd> <span>Go on</span></button>
       </div>
     </div>
     <p class="pockets"></p>
@@ -79,12 +80,13 @@
       </div>
       <button type="button" class="sound" role="switch" aria-checked="true">Sound: on</button>
       <button type="button" class="again">Start again</button>
+      <button type="button" class="other" hidden></button>
     </div>
     <div class="quest"><p class="over"></p><p class="what"></p><ul></ul></div>
   </section>
 
   <section class="sure" role="alertdialog" aria-labelledby="sure">
-    <p id="sure">Start again from the ledge? Everything you carry goes back where it was.</p>
+    <p id="sure">Start again from the ledge? This game is kept, and the pause menu leads back to it.</p>
     <button type="button" class="yes">Start again</button>
     <button type="button" class="no">Keep going</button>
   </section>

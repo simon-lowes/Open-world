@@ -16,10 +16,10 @@ const $ = (selector) => document.querySelector(selector);
 /** How long it takes to read this, in seconds. */
 const reading = (text) => 1.5 + 0.32 * text.split(/\s+/).length;
 
-/** @returns { update(seconds, state), say(line), title(name, under), task(task), blow(from), hush() } */
+/** @returns { update(seconds, state), say(line, who, least), title(name, under), task(task), blow(from), hush() } */
 export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
   const parts = Object.fromEntries(
-    ['compass', 'prompt', 'talk', 'line', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow'].map((name) => [name, $(`.playing .${name}`)]),
+    ['compass', 'prompt', 'talk', 'line', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow', 'dark'].map((name) => [name, $(`.playing .${name}`)]),
   );
   const show = (el, seen) => el.classList.toggle('seen', Boolean(seen));
 
@@ -81,7 +81,7 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
   function talk(now) {
     show(parts.talk, now);
     if (!now) return last.delete('talk');
-    when('talk', `${now.name}\n${now.text}\n${now.answers.join('\n')}`, () => {
+    when('talk', [now.name, now.text, now.next, ...now.answers].join('\n'), () => {
       parts.talk.querySelector('.who').textContent = now.name;
       parts.talk.querySelector('.words').textContent = now.text;
       answers.replaceChildren(...now.answers.map((text, i) => {
@@ -92,6 +92,7 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
         item.append(button);
         return item;
       }));
+      next.querySelector('span').textContent = now.next ?? 'Go on';
       show(answers, now.answers.length);
       show(next, !now.answers.length);
     });
@@ -110,10 +111,10 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
     } else if (pause > 0) {
       pause -= dt;
     } else if (lines.length && quiet) {
-      const { line, who } = lines.shift();
+      const { line, who, least } = lines.shift();
       parts.line.querySelector('.who').textContent = who;
       parts.line.querySelector('.words').textContent = line;
-      left.line = reading(line);
+      left.line = Math.max(least, reading(line));
     }
     show(parts.line, left.line > 0 && quiet);
     for (const name of ['title', 'task', 'pockets']) {
@@ -155,15 +156,22 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
       });
       passTime(dt, !state.talk);
       warm(dt, state);
+      when('dark', Math.round(50 * (state.dark ?? 0)) / 50, (much) => {
+        parts.dark.style.opacity = much;
+        show(parts.dark, much);
+      });
       when('stones', state.stones ?? 0, (many) => {
         parts.carried.querySelectorAll('i').forEach((stone, i) => stone.classList.toggle('full', i < many));
         show(parts.carried, many);
       });
     },
 
-    /** Adds a line, which somebody may say. It shows when the ones before it have been read, and when nobody talks. */
-    say(line, who = '') {
-      lines.push({ line, who });
+    /**
+     * Adds a line, which somebody may say. It shows when the ones before it have been read, and when nobody talks, for as
+     * long as it takes to read and for `least` seconds at the least.
+     */
+    say(line, who = '', least = 0) {
+      lines.push({ line, who, least });
     },
 
     title(name, under = '') {

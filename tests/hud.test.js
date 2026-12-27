@@ -131,6 +131,13 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       assert.equal(await see('.talk .answers'), null);
     });
 
+    it('says what the key does when it does more than that', async () => {
+      await show({ talk: { ...talk, answers: [], next: 'Take the sword' } });
+      assert.match((await see('.talk .next')).text, /^E\s+Take the sword$/);
+      await show({ talk: { ...talk, answers: [] } });
+      assert.match((await see('.talk .next')).text, /^E\s+Go on$/);
+    });
+
     it('goes away when it is over', async () => {
       await show({ talk });
       await show({ talk: null });
@@ -190,6 +197,14 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       assert.match((await see('.line')).text, /^Tallow\s+It’s nothing personal\.$/);
       await show({}, 4);
       assert.equal((await see('.line')).text, 'Saved');
+    });
+
+    it('stay longer when that is asked for, as with a hint', async () => {
+      await call('say', 'Click to strike.', '', 5);
+      await show({}, 4.7);
+      assert.ok(await see('.line'));
+      await show({}, 0.6);
+      assert.equal(await see('.line'), null);
     });
 
     it('can all be dropped', async () => {
@@ -269,6 +284,21 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       await show({ warmth: 80, most: 100 }, 2);
       assert.equal(await see('.blow'), null);
     });
+  });
+
+  it('goes dark, and only a line can still be read', async () => {
+    await show({ dark: 0, warmth: 0, stones: 1 });
+    assert.equal(await see('.dark'), null);
+    await call('say', 'You go cold.');
+    await show({ dark: 1, warmth: 0, stones: 1 }, 0.3);
+    const [dark, line] = [await see('.dark'), await see('.line')];
+    assert.ok(dark.left <= 0 && dark.top <= 0 && dark.right >= 1280 && dark.bottom >= 720, 'it covers everything');
+    assert.equal(line.text, 'You go cold.');
+    const above = await page.evaluate(() => Object.fromEntries(['line', 'dark', 'warmth', 'compass', 'carried', 'prompt'].map((name) => [name, Number(getComputedStyle(document.querySelector(`.${name}`)).zIndex)])));
+    for (const name of ['warmth', 'compass', 'carried', 'prompt']) assert.ok(above.dark > above[name], `${name} shows through`);
+    assert.ok(above.line > above.dark);
+    await show({ dark: 0.5 });
+    assert.ok(Math.abs(await page.evaluate(() => Number(getComputedStyle(document.querySelector('.dark')).opacity)) - 0.5) < 0.02);
   });
 
   it('shows how many summerstones the player carries, and how many pocketstones after finding one', async () => {

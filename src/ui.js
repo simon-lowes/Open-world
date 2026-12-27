@@ -7,8 +7,8 @@ const SAVED_SENSITIVITY = 'open-world:mouse-sensitivity';
 
 const $ = (selector) => document.querySelector(selector);
 
-/** @returns { progress, ready, play, pause, places, sound, task, message, stats, fail } */
-export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, onRestart = () => {} }) {
+/** @returns { progress, ready, play, pause, places, other, sound, task, message, stats, fail } */
+export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, onRestart = () => {}, onOther = () => {} }) {
   const show = (state) => (document.body.dataset.state = state);
   const slider = $('.paused input');
   let messageTimer;
@@ -26,6 +26,12 @@ export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, on
   $('.sure .no').addEventListener('click', () => ask(false));
   $('.sure .yes').addEventListener('click', () => {
     onRestart();
+    onPlay();
+  });
+
+  const other = $('.other');
+  other.addEventListener('click', () => {
+    onOther();
     onPlay();
   });
 
@@ -90,6 +96,11 @@ export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, on
           return item;
         }),
       );
+    },
+    /** There is another saved game, and this is how far it got; or null. */
+    other(how) {
+      other.hidden = how === null;
+      other.textContent = `Go to the other game (${how})`;
     },
     sound: showSound,
     task: (task) => writeTask($('.quest'), task),
