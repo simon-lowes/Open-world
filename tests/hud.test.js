@@ -183,6 +183,15 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       assert.equal((await see('.line')).text, 'Saved');
     });
 
+    it('can be said by somebody, whose name then stands above them', async () => {
+      await call('say', 'It’s nothing personal.', 'Tallow');
+      await call('say', 'Saved');
+      await show({}, 0.5);
+      assert.match((await see('.line')).text, /^Tallow\s+It’s nothing personal\.$/);
+      await show({}, 4);
+      assert.equal((await see('.line')).text, 'Saved');
+    });
+
     it('can all be dropped', async () => {
       await call('say', 'One');
       await call('say', 'Two');

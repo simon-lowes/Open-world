@@ -110,9 +110,10 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
     } else if (pause > 0) {
       pause -= dt;
     } else if (lines.length && quiet) {
-      const text = lines.shift();
-      parts.line.textContent = text;
-      left.line = reading(text);
+      const { line, who } = lines.shift();
+      parts.line.querySelector('.who').textContent = who;
+      parts.line.querySelector('.words').textContent = line;
+      left.line = reading(line);
     }
     show(parts.line, left.line > 0 && quiet);
     for (const name of ['title', 'task', 'pockets']) {
@@ -160,9 +161,9 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
       });
     },
 
-    /** Adds a line. It shows when the ones before it have been read, and when nobody talks. */
-    say(line) {
-      lines.push(line);
+    /** Adds a line, which somebody may say. It shows when the ones before it have been read, and when nobody talks. */
+    say(line, who = '') {
+      lines.push({ line, who });
     },
 
     title(name, under = '') {

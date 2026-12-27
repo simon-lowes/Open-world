@@ -187,7 +187,7 @@ kbd {
 .title { position: absolute; inset: auto 0 24vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; transition-duration: 0.9s; }
 .title .name { font: 400 2.6rem/1.2 var(--serif); }
 .title .under { font: 400 1.25rem/1.4 var(--serif); }
-.line { position: absolute; inset: auto 0 14vh; padding: 0 var(--edge); font: 400 1.4rem/1.4 var(--serif); text-align: center; text-wrap: balance; }
+.line { position: absolute; inset: auto 0 14vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; }
 .task { position: absolute; top: 4.6rem; left: var(--edge); max-width: 19rem; }
 .task::before { content: ''; position: absolute; inset: -4rem -9rem -4rem calc(-1 * var(--edge)); z-index: -1; background: radial-gradient(farthest-side at 30% 50%, rgb(var(--dark) / 0.62), rgb(var(--dark) / 0.4) 50%, rgb(var(--dark) / 0)); }
 .over { font-size: 0.85rem; opacity: 0.8; }
