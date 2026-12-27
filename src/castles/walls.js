@@ -61,17 +61,17 @@ export function onSide(side, u, y, out) {
  * draws a floor, and going down draws an inner face. A paint is used for the stretch that ends at its point.
  *
  * Whatever shows above the ground is split into courses of stone panels, small ones low down where people
- * stand and larger ones further up. `fine` below 1 makes them larger still.
+ * stand and larger ones further up. `fine` below 1 makes them larger still. The courses of neighbouring sides do
+ * not line up, so each side reaches a little past its corners: that is the `lip`.
  */
-export function sweep(shape, sides, section, { paint = shape.paints.stone, fine = 1, openings = [] } = {}) {
+export function sweep(shape, sides, section, { paint = shape.paints.stone, fine = 1, openings = [], lip = 0.02 } = {}) {
   sides.forEach((side, k) => {
     const holes = holesIn(side, openings.filter((o) => (o.side ?? 0) === k));
     const lines = [];
     const rows = [];
-    // The courses of neighbouring sides do not line up, so each side reaches a little past its corners.
     const line = (y, out, rough) => (u, dent) => {
-      const lip = u === 0 ? -0.02 : u === side.length ? 0.02 : 0;
-      return onSide(side, u + lip, y, rough ? out - dent : out);
+      const past = u === 0 ? -lip : u === side.length ? lip : 0;
+      return onSide(side, u + past, y, rough ? out - dent : out);
     };
     lines.push(line(...section[0]));
     for (let i = 1; i < section.length; i++) {
@@ -238,7 +238,7 @@ function strip(shape, low, high, color) {
 }
 
 /** The openings of a side from left to right. */
-const holesIn = (side, openings) => openings.map((o) => holeOf(o, side)).sort((a, b) => a.u0 - b.u0);
+export const holesIn = (side, openings) => openings.map((o) => holeOf(o, side)).sort((a, b) => a.u0 - b.u0);
 
 /**
  * Work out the shape of an opening in a side:

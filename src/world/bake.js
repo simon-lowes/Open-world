@@ -92,7 +92,7 @@ function blur(data, nx, nz, r) {
  * @returns `height`: grid of shadow heights over the valley; `ground`: two bytes for each point, how much sun the
  * ground there gets and how open it is to the sky. Also stores sunlight for each triangle of the land in `land.sun`.
  */
-export function bakeSunlight({ land, castles, trees }) {
+export function bakeSunlight({ land, buildings, trees }) {
   const { x, z, height, triangles, count } = land;
   const landCorner = (t, p) => {
     for (let k = 0; k < 3; k++) {
@@ -115,12 +115,12 @@ export function bakeSunlight({ land, castles, trees }) {
     land.sun[t] = 255 * (1 - smooth(-6, 30, wideShade.at(mx, mz) - wide.at(mx, mz)));
   }
 
-  // Then the valley in detail, with castles and trees standing on it.
+  // Then the valley in detail, with buildings and trees standing on it.
   const ground = new Grid(WEST, NORTH, STEP, ACROSS, DOWN);
   raise(ground, count, landCorner);
   const tops = new Grid(WEST, NORTH, STEP, ACROSS, DOWN);
   tops.data.set(ground.data);
-  for (const { positions } of castles) {
+  for (const { positions } of buildings) {
     raise(tops, positions.length / 9, (t, p) => {
       for (let k = 0; k < 9; k++) p[k] = positions[t * 9 + k];
     });

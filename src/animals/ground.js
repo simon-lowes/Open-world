@@ -2,7 +2,7 @@
 //
 // Angles are like the player's: 0 faces north, along -z, and turning left counts up.
 
-import { CASTLES } from '../layout.js';
+import { CASTLES, FINDS, outside } from '../layout.js';
 import { clamp } from '../world/noise.js';
 
 export const FULL_TURN = Math.PI * 2;
@@ -26,6 +26,15 @@ export function passes(x, z, tx, tz, p) {
   return Math.hypot(x + t * dx - p.x, z + t * dz - p.z);
 }
 
+/** How far a spot lies from the side of something solid, seen from above. Negative inside. */
+export function gapTo(c, x, z) {
+  const [dx, dz] = [x - c.x, z - c.z];
+  if (c.kind === 'cyl') return Math.hypot(dx, dz) - c.r;
+  const along = Math.abs(dx * c.cos + dz * c.sin) - c.hx;
+  const across = Math.abs(dz * c.cos - dx * c.sin) - c.hz;
+  return along > 0 && across > 0 ? Math.hypot(along, across) : Math.max(along, across);
+}
+
 /**
  * Can an animal with these habits be here? It keeps inside the valley, away from castles, trunks, boulders and deep water.
  * steepest: rise over run it climbs. deepest: water it wades through. girth: metres it keeps from trunks and boulders.
@@ -36,6 +45,6 @@ export function isOpen(world, { steepest, deepest, girth }, x, z) {
   if (Math.sqrt(1 - up * up) > steepest * up) return false;
   if (world.waterAt(x, z) - world.heightAt(x, z) > deepest) return false;
   for (const c of CASTLES) if (Math.hypot(x - c.x, z - c.z) < c.radius + 8) return false;
-  for (const c of world.collidersNear(x, z)) if (Math.hypot(x - c.x, z - c.z) < c.r + girth) return false;
-  return true;
+  if (FINDS.some((f) => outside(f, x, z) < girth)) return false;
+  return world.collidersNear(x, z).every((c) => gapTo(c, x, z) >= girth);
 }

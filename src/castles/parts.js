@@ -411,7 +411,7 @@ export function curtain(shape, a, b, { height, from, inside = from ?? 0, thick =
 }
 
 /** A buttress u metres along a side. Its section is a path of [y, out] points from the foot to the wall. */
-function buttress(shape, side, u, width, section, paint = shape.paints.stone) {
+export function buttress(shape, side, u, width, section, paint = shape.paints.stone) {
   const at = (x, y, out) => onSide(side, x, y, out);
   const [l, r] = [u - width / 2, u + width / 2];
   const [a, b] = [at(l, 0, 0), at(r, 0, 0)];

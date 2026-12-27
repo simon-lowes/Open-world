@@ -4,39 +4,17 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { CAMERA, GROUND, MOVE, TREE_KINDS } from '../src/config.js';
 import { CASTLES, inCastle, LAKE, LEDGE, PEAK } from '../src/layout.js';
-import { createPlayer, stepPlayer } from '../src/player.js';
+import { createPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
 import { lakeShore } from '../src/world/valley.js';
+import { clear, distance, follow } from './walks.js';
 
 let world;
 before(async () => {
   world = await createWorld();
 });
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** Send the player along a path at a run, always heading for a point at least `ahead` metres away. Returns the seconds it took. */
-function follow(player, points, dt = 1 / 30, ahead = 4) {
-  const input = { forward: 1, right: 0, sprint: false, walk: false, jump: false };
-  let next = 0;
-  for (let time = 0; time < 1200; time += dt) {
-    while (next < points.length && distance(player, points[next]) < ahead) next++;
-    if (next === points.length) return time;
-    player.yaw = Math.atan2(player.x - points[next].x, player.z - points[next].z);
-    stepPlayer(player, input, dt, world);
-  }
-  throw new Error(`stuck at ${player.x.toFixed(1)}, ${player.y.toFixed(1)}, ${player.z.toFixed(1)}`);
-}
-
 const trail = (id) => world.valley.trails.find((t) => t.id === id).points;
-
-/** Is there nothing of the land between the eye and this place? */
-function clear([ex, ey, ez], [x, y, z]) {
-  for (let t = 0.004; t < 0.97; t += 0.002) {
-    if (world.heightAt(ex + (x - ex) * t, ez + (z - ez) * t) > ey + (y - ey) * t) return false;
-  }
-  return true;
-}
 
 describe('water', () => {
   it('never runs uphill', () => {
@@ -88,11 +66,16 @@ describe('water', () => {
     }
   });
 
-  it('ends every stream inside the lake or the river, and level with it', () => {
+  it('ends every stream inside the lake or the river, and level with it, unless it drops into the next', () => {
     const rivers = world.valley.channels.filter((c) => c.id.includes('river'));
     for (const { id, points } of world.valley.channels) {
       if (id.includes('river')) continue;
       const end = points.at(-1);
+      const fall = world.water.falls.find((f) => distance(f, end) < 0.5);
+      if (fall) {
+        assert.ok(Math.abs(end.y - fall.top) < 0.02, `${id} ends at ${end.y.toFixed(2)}, but the water drops from ${fall.top.toFixed(2)}`);
+        continue;
+      }
       const river = rivers.find((c) => c.track.nearest(end.x, end.z) < c.track.value('half'));
       const level = lakeShore(end.x, end.z) < 0 ? LAKE.level : river?.track.value('y');
       assert.ok(Math.abs(end.y - level) < 0.02, `${id} ends at ${end.y.toFixed(2)}, the water there is at ${level?.toFixed(2)}`);
@@ -139,9 +122,9 @@ describe('the land', () => {
 describe('walking', () => {
   it('leads from the ledge to every castle', () => {
     const player = createPlayer(world, LEDGE);
-    const near = follow(player, trail('ledge to near castle'));
-    const lake = near + follow(player, trail('near castle to lake castle'));
-    const high = lake + follow(player, trail('lake castle to high castle'));
+    const near = follow(world, player, trail('ledge to near castle'));
+    const lake = near + follow(world, player, trail('near castle to lake castle'));
+    const high = lake + follow(world, player, trail('lake castle to high castle'));
     console.log(`      a run from the ledge takes ${[near, lake, high].map((s) => (s / 60).toFixed(1)).join(', ')} minutes`);
     assert.ok(near < 180 && high < 780);
   });
@@ -160,7 +143,7 @@ describe('walking', () => {
     const others = world.valley.trails.filter((t) => t.id !== 'to the peak').flatMap((t) => t.points);
     assert.ok(others.some((p) => distance(p, path[0]) < 8), 'the path to the peak starts at another path');
     const player = createPlayer(world, path[0]);
-    follow(player, path);
+    follow(world, player, path);
     assert.ok(player.y > PEAK.y - 12, `the path ends at ${player.y.toFixed(0)} m`);
   });
 
@@ -244,7 +227,7 @@ describe('the nearest castle', () => {
     const [x, z] = inCastle(site, 0, site.radius);
     const player = createPlayer(world, { x, z });
     const way = [[0, 26], [3.5, 13], [3.5, 4], [8.5, -8], [9, -26], [10.9, -34.6], [-11.4, -33.4], [-9, -36.2], [6, -36.6]];
-    const time = follow(player, way.map(spot), 1 / 60, 0.6);
+    const time = follow(world, player, way.map(spot), { dt: 1 / 60, ahead: 0.6 });
     assert.ok(Math.abs(player.y - site.y - 13) < 0.01, `it ends ${(player.y - site.y).toFixed(1)} m up`);
     assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
   });
@@ -261,7 +244,7 @@ describe('the far castle', () => {
     const player = createPlayer(world, { x, z });
     const way = [[0, 26], [0, 18], [-10, 12], [-30, 12], [-34.5, 9], [-36, 5], [-36.3, 0], [-31, -9], [-34, -11], [-39.6, -11]];
     for (let turn = 74; turn >= -690; turn -= 8) way.push(onStairs(turn));
-    const time = follow(player, way.map(spot), 1 / 60, 0.6);
+    const time = follow(world, player, way.map(spot), { dt: 1 / 60, ahead: 0.6 });
     assert.ok(Math.abs(player.y - site.y - 43) < 0.01, `it ends ${(player.y - site.y).toFixed(1)} m up`);
     assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
   });
@@ -269,8 +252,8 @@ describe('the far castle', () => {
   it('looks back over the valley from there, to the ledge and the other castles', () => {
     const { x, z } = spot(tower);
     const eye = [x, site.y + 43 + CAMERA.eye, z];
-    assert.ok(clear(eye, [LEDGE.x, LEDGE.y + 1, LEDGE.z]), 'the ledge is hidden');
-    for (const c of CASTLES) if (c !== site) assert.ok(clear(eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
+    assert.ok(clear(world, eye, [LEDGE.x, LEDGE.y + 1, LEDGE.z]), 'the ledge is hidden');
+    for (const c of CASTLES) if (c !== site) assert.ok(clear(world, eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
   });
 });
 
@@ -279,7 +262,7 @@ describe('the view from the ledge', () => {
     for (const c of CASTLES) {
       const away = Math.hypot(c.x - LEDGE.x, c.z - LEDGE.z);
       const aside = Math.abs(Math.atan2(c.x - LEDGE.x, LEDGE.z - c.z));
-      assert.ok(clear([LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
+      assert.ok(clear(world, [LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
       assert.ok(aside < 0.6, `${c.label} is outside the picture`);
       assert.ok(c.height / away > 0.04, `${c.label} looks tiny`);
     }

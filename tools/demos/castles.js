@@ -1,7 +1,7 @@
 // The castles. `castle=near`, `lake` or `high` puts that one in the middle, on a plain hill, at its real height.
 // Otherwise all three stand where they belong.
 import { buildCastle } from '../../src/castles/build.js';
-import { makeCastles } from '../../src/castles.js';
+import { makeBuildings } from '../../src/castles.js';
 import { CASTLES } from '../../src/layout.js';
 
 const HILLS = { near: [0x7f9a45, 0.3], lake: [0x7f9a45, 0.5], high: [0x857d74, 1.2] }; // colour, and how steeply it falls away
@@ -9,7 +9,7 @@ const HILLS = { near: [0x7f9a45, 0.3], lake: [0x7f9a45, 0.5], high: [0x857d74, 1
 export function demo({ THREE, scene, withAir, query }) {
   const id = query.get('castle');
   const sites = id ? [{ ...CASTLES.find((c) => c.id === id), x: 0, z: 0 }] : CASTLES;
-  const castles = makeCastles(sites.map(buildCastle));
+  const castles = makeBuildings(sites.map(buildCastle));
   scene.add(castles.object);
   if (id && query.get('ground') !== '0') {
     const [{ y, radius }] = sites;

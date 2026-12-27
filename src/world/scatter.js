@@ -1,7 +1,7 @@
 // Decides where woods grow and where rocks lie.
 
 import { TREE_KINDS } from '../config.js';
-import { CASTLES, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, PEAK, PLACES } from '../layout.js';
+import { CASTLES, CLEARINGS, FINDS, inCastle, LEDGE, LEDGE_PINES, LEDGE_ROCKS, LEVELS, outside, PEAK, PLACES } from '../layout.js';
 import { clamp, fbm, hash, lerp, noise, smooth } from './noise.js';
 
 /** Returns a function that says how wooded a spot is, from 0 (open) to 1 (dense). */
@@ -17,7 +17,8 @@ export function createWoods(valley) {
 
     // Open meadow between the ledge and the first castle, so the view starts right below your feet.
     wood *= 1 - smooth(1010, 1090, z) * smooth(210, 110, Math.abs(x - 40) + 45 * noise(x / 70, z / 70));
-    for (const c of CASTLES) wood *= smooth(c.radius + 12, c.radius + 75, Math.hypot(x - c.x, z - c.z));
+    for (const c of LEVELS) wood *= smooth(c.radius + 12, c.radius + 75, Math.hypot(x - c.x, z - c.z));
+    for (const [cx, cz, radius] of CLEARINGS) wood *= smooth(0.9 * radius, 1.3 * radius, Math.hypot(x - cx, z - cz));
     wood *= smooth(26, 60, Math.hypot(x - LEDGE.x, z - LEDGE.z));
     const peak = Math.hypot(x - PEAK.x, z - PEAK.z);
     wood *= lerp(smooth(0.35, 0.75, peak / PEAK.radius), 1, smooth(0.8, 1.1, peak / PEAK.radius));
@@ -25,9 +26,10 @@ export function createWoods(valley) {
   };
 }
 
-/** Is this spot within `room` metres of a castle's level ground, or of a place where the player may appear? */
+/** Is this spot within `room` metres of the level ground around a castle or a ruin, or `clear` metres from where the player may appear? */
 const taken = (x, z, room, clear) =>
-  CASTLES.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + room) || PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < clear);
+  LEVELS.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + room) ||
+  PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < clear);
 
 /** Would a tree with its top here stand in front of the opening view? */
 function blocksView(x, z, top) {
@@ -69,7 +71,9 @@ export function plantTrees(valley, woods, land) {
   const far = new List(TREE, 12000);
   const plant = (x, z, size, kind) => trees.add({ x, y: land.heightAt(x, z) - 0.2, z, size, turn: x, kind, tint: 0.7 });
   for (const [x, z, size] of LEDGE_PINES) plant(x, z, size, PINE);
-  for (const c of CASTLES) for (const [right, front, size] of c.trees ?? []) plant(...inCastle(c, right, front), size, OAK);
+  for (const c of [...CASTLES, ...FINDS]) {
+    for (const [right, front, size, kind = 'oak'] of c.trees ?? []) plant(...inCastle(c, right, front), size, TREE_KINDS.findIndex((k) => k.id === kind));
+  }
   const step = 9;
   for (let j = -190; j < 170; j++) {
     for (let i = -132; i < 132; i++) {
@@ -78,11 +82,12 @@ export function plantTrees(valley, woods, land) {
       const out = valley.edge(x, z);
       const chance = hash(i + 7000, j + 333);
       if (out > -3) continue;
+      if (CLEARINGS.some(([cx, cz, radius]) => Math.hypot(x - cx, z - cz) < radius)) continue; // not even a lone tree
       const wood = woods(x, z);
       const wet = valley.toWater(x, z);
       const byWater = smooth(34, 8, wet);
       if (chance > Math.max(wood * 0.92, 0.008 + 0.075 * byWater)) continue;
-      if (wet < 3.5 || valley.toTrail(x, z) < 2.6 || taken(x, z, 6, 12)) continue;
+      if (wet < 3.5 || valley.toTrail(x, z) < 2.6 || taken(x, z, 6, 12) || FINDS.some((f) => outside(f, x, z) < f.glade)) continue;
       const t = land.find(x, z);
       const up = land.normals[t * 3 + 1];
       if (up < 0.74) continue; // too steep
@@ -128,7 +133,9 @@ export function plantTrees(valley, woods, land) {
 
 export function layRocks(valley, land) {
   const rocks = new List(ROCK, 3000);
-  for (const [x, z, size] of LEDGE_ROCKS) rocks.add({ x, y: land.heightAt(x, z), z, size, turn: x * 7, tint: 0.5 });
+  const lay = (x, z, size) => rocks.add({ x, y: land.heightAt(x, z), z, size, turn: x * 7, tint: 0.5 });
+  for (const [x, z, size] of LEDGE_ROCKS) lay(x, z, size);
+  for (const f of FINDS) for (const [right, front, size] of f.rocks ?? []) lay(...inCastle(f, right, front), size);
   const step = 13;
   for (let j = -130; j < 116; j++) {
     for (let i = -92; i < 92; i++) {
@@ -136,7 +143,7 @@ export function layRocks(valley, land) {
       const z = (j + hash(j, i + 50000)) * step;
       const out = valley.edge(x, z);
       if (out > -2 || valley.toTrail(x, z) < 2.5) continue;
-      if (taken(x, z, 1, 9)) continue;
+      if (taken(x, z, 1, 9) || FINDS.some((f) => outside(f, x, z) < 1)) continue;
       const wet = valley.toWater(x, z);
       if (wet < -1.5) continue;
       const scree = smooth(-75, -5, out);

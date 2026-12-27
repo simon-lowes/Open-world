@@ -1,5 +1,5 @@
-// Turns the shapes from src/castles/ into things to look at: one mesh per castle, one for all their flags, and one for all
-// their fires.
+// Turns the shapes from src/castles/ and src/finds/ into things to look at: one mesh per building, one for all their flags,
+// and one for all their fires.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { withAir } from './air.js';
@@ -62,11 +62,11 @@ function flagGeometry(flags) {
   return geometry;
 }
 
-/** `castles` is a list of what buildCastle() returned. */
-export function makeCastles(castles) {
+/** `buildings` is a list of what buildCastle() and buildFinds() returned. */
+export function makeBuildings(buildings) {
   const object = new THREE.Group();
   const stone = withAir(new THREE.MeshLambertMaterial({ vertexColors: true }), { walls: true });
-  for (const { positions, normals, colors } of castles) {
+  for (const { positions, normals, colors } of buildings) {
     const mesh = new THREE.Mesh(geometryOf({ position: positions, normal: normals, color: colors }), stone);
     mesh.castShadow = mesh.receiveShadow = true;
     object.add(mesh);
@@ -76,9 +76,9 @@ export function makeCastles(castles) {
   cloth.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', WAVE_INPUT).replace('#include <begin_vertex>', WAVE);
   };
-  const flags = new THREE.Mesh(flagGeometry(castles.flatMap((c) => c.flags)), withAir(cloth));
+  const flags = new THREE.Mesh(flagGeometry(buildings.flatMap((b) => b.flags)), withAir(cloth));
   flags.receiveShadow = true;
-  object.add(flags, makeFlames(castles.flatMap((c) => c.fires)));
+  object.add(flags, makeFlames(buildings.flatMap((b) => b.fires)));
 
   return { object, update() {} }; // flags and flames follow the clock that everything in the air shares
 }

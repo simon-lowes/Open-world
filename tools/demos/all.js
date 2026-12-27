@@ -3,7 +3,7 @@ import { buildLandMeshes } from '../../src/land.js';
 
 const PARTS = {
   sky: ['../../src/sky.js', (m) => m.buildSky()],
-  castles: ['../../src/castles.js', (m, world) => m.makeCastles(world.castles)],
+  castles: ['../../src/castles.js', (m, world) => m.makeBuildings([...world.castles, ...world.finds])],
   plants: ['../../src/plants.js', (m, world) => m.buildPlants(world)],
   animals: ['../../src/animals.js', (m, world, { plants }) => m.buildAnimals(world, plants?.flowers)],
   water: ['../../src/water.js', (m, world) => m.buildWater(world)],
