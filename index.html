@@ -35,8 +35,30 @@
     </dl>
   </section>
 
+  <!-- src/hud.js fills these in, and shows the ones that are needed. -->
   <section class="screen playing">
+    <div class="cold"></div>
+    <div class="blow"></div>
     <div class="dot"></div>
+    <div class="compass" aria-hidden="true">
+      <div class="strip"><div class="points"></div></div>
+      <p class="name"></p>
+    </div>
+    <p class="prompt"><kbd>E</kbd> <span></span></p>
+    <div class="title"><p class="name"></p><p class="under"></p></div>
+    <p class="line" role="status"></p>
+    <div class="task"><p class="over"></p><p class="what"></p><ul></ul></div>
+    <div class="talk" aria-live="polite">
+      <div class="panel">
+        <p class="who"></p>
+        <p class="words"></p>
+        <ol class="answers"></ol>
+        <button type="button" class="next"><kbd>E</kbd> Go on</button>
+      </div>
+    </div>
+    <p class="pockets"></p>
+    <div class="warmth"><p>Warmth</p><div class="all"><div class="left"></div></div></div>
+    <div class="carried" role="img" aria-label="Summerstones"><i></i><i></i><i></i></div>
     <p class="hint when-held mouse-only">W A S D to move, Shift to sprint, Space to jump, Esc to pause</p>
     <p class="hint when-dragging mouse-only">Drag to look around, W A S D to move, Shift to sprint, Esc to pause</p>
     <p class="hint touch-only">Drag to look around, tap to pause</p>

@@ -1,0 +1,292 @@
+// Checks on the signs on the screen while playing: the compass, what a key does, the talking, the lines and the warmth.
+// They run in a real browser on the real page, but without the game behind it. Needs Playwright; without it they are skipped.
+
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { openBrowser } from '../tools/shot.mjs';
+import { serve } from '../tools/serve.mjs';
+
+const rad = Math.PI / 180;
+const browser = await openBrowser().catch(() => null);
+
+describe('the signs on the screen', { skip: browser ? false : 'Playwright is not installed' }, () => {
+  let web;
+  let page;
+
+  before(async () => {
+    web = await serve();
+    page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.route('**/src/main.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  });
+  after(async () => {
+    await browser.close();
+    web.close();
+  });
+  beforeEach(async () => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(web.url);
+    await page.addStyleTag({ content: '* { transition: none !important; animation: none !important; }' });
+    await page.evaluate(async () => {
+      const { createHud } = await import('/src/hud.js');
+      document.body.dataset.state = 'playing';
+      window.answers = [];
+      window.hud = createHud({ onAnswer: (n) => window.answers.push(n), onNext: () => window.answers.push('next') });
+    });
+  });
+
+  /** Shows this for `seconds`, frame by frame. */
+  const show = (state, seconds = 0.1) => page.evaluate(([state, seconds]) => {
+    for (let t = 0; t < seconds; t += 0.05) window.hud.update(0.05, { yaw: 0, ...state });
+  }, [state, seconds]);
+  const call = (name, ...what) => page.evaluate(([name, what]) => window.hud[name](...what), [name, what]);
+
+  /** What can be seen of the first element that fits: its words and its place on the screen. Null if there is nothing to see. */
+  const see = (selector) => page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+    for (let up = el; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 0.02) return null;
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return { text: el.innerText.trim(), x: (left + right) / 2, y: (top + bottom) / 2, left, right, top, bottom };
+  }, selector);
+
+  describe('the compass', () => {
+    const letter = (name) => page.evaluate((name) => {
+      const strip = document.querySelector('.compass').getBoundingClientRect();
+      const seen = [...document.querySelectorAll('.compass .points span')].filter((s) => s.innerText === name).map((s) => s.getBoundingClientRect()).map((r) => (r.left + r.right) / 2);
+      return seen.filter((x) => x > strip.left && x < strip.right).map((x) => (2 * (x - strip.left)) / (strip.right - strip.left) - 1);
+    }, name);
+
+    it('has north in the middle when the player looks north, and east to the right of it', async () => {
+      await show({ yaw: 0 });
+      const [n, ...more] = await letter('N');
+      assert.ok(Math.abs(n) < 0.02 && !more.length, `north is at ${n}`);
+      assert.deepEqual(await letter('S'), []);
+    });
+
+    it('shows east when the player turns right, and goes round and round without a gap', async () => {
+      for (const turns of [-5, -1, 0, 1, 7]) {
+        for (const [name, yaw] of [['N', 0], ['E', -90], ['S', 180], ['W', 90]]) {
+          await show({ yaw: (yaw + 360 * turns) * rad });
+          const at = await letter(name);
+          assert.ok(at.length === 1 && Math.abs(at[0]) < 0.02, `${name} after ${turns} turns is at ${at}`);
+        }
+      }
+    });
+
+    const mark = async (yaw, bearing) => {
+      await show({ yaw: yaw * rad, marks: [{ id: 'a', label: 'The bridge', bearing: bearing * rad }] });
+      const [strip, seen] = [await see('.compass'), await see('.compass .mark')];
+      return (2 * (seen.x - strip.left)) / (strip.right - strip.left) - 1;
+    };
+
+    it('puts a mark in the middle when the player looks straight at it, and names it', async () => {
+      assert.ok(Math.abs(await mark(40, 40)) < 0.02);
+      assert.equal((await see('.compass .name')).text, 'The bridge');
+      assert.ok(Math.abs(await mark(-170, 190)) < 0.02);
+    });
+
+    it('moves a mark to the side where it lies, and does not name it there', async () => {
+      assert.ok((await mark(0, 30)) < -0.2, 'it lies to the left');
+      assert.equal(await see('.compass .name'), null);
+      assert.ok((await mark(0, -30)) > 0.2, 'it lies to the right');
+    });
+
+    it('keeps a mark that lies behind the player at the nearer end', async () => {
+      assert.ok((await mark(0, 170)) < -0.9, 'it is quicker to turn left');
+      assert.ok((await mark(0, -170)) > 0.9, 'it is quicker to turn right');
+    });
+
+    it('takes a mark away when it is no longer needed', async () => {
+      await mark(0, 0);
+      await show({ marks: [] });
+      assert.equal(await see('.compass .mark'), null);
+      assert.equal(await see('.compass .name'), null);
+    });
+  });
+
+  describe('what a key does', () => {
+    it('is said while there is something to do', async () => {
+      await show({ prompt: 'Take the sword' });
+      assert.match((await see('.prompt')).text, /^E\s+Take the sword$/);
+      await show({ prompt: null });
+      assert.equal(await see('.prompt'), null);
+    });
+  });
+
+  describe('talking', () => {
+    const talk = { name: 'Tallow', text: 'Mind the stone. It’s asleep.', answers: ['Why don’t you?', 'I’m off.'] };
+
+    it('shows who talks, the words, and the answers with their numbers', async () => {
+      await show({ talk, prompt: 'Talk' });
+      assert.equal((await see('.talk .who')).text, 'Tallow');
+      assert.equal((await see('.talk .words')).text, talk.text);
+      assert.match((await see('.talk .answers')).text.replace(/\s+/g, ' '), /^1 Why don’t you\? 2 I’m off\.$/);
+      assert.equal(await see('.prompt'), null, 'the key belongs to the talk now');
+      assert.equal(await see('.talk .next'), null, 'the answers lead on');
+    });
+
+    it('says which key leads on when there is nothing to answer', async () => {
+      await show({ talk: { ...talk, answers: [] } });
+      assert.match((await see('.talk .next')).text, /^E\s/);
+      assert.equal(await see('.talk .answers'), null);
+    });
+
+    it('goes away when it is over', async () => {
+      await show({ talk });
+      await show({ talk: null });
+      assert.equal(await see('.talk'), null);
+    });
+
+    it('can be answered with the mouse too, when the page does not hold it', async () => {
+      await page.evaluate(() => document.querySelector('canvas').classList.add('drag'));
+      await show({ talk });
+      await page.click('.talk .answers li:nth-child(2) button');
+      await show({ talk: { ...talk, answers: [] } });
+      await page.click('.talk .next');
+      assert.deepEqual(await page.evaluate(() => window.answers), [2, 'next']);
+    });
+
+    it('does not catch the mouse when nobody talks', async () => {
+      await page.evaluate(() => document.querySelector('canvas').classList.add('drag'));
+      await show({ prompt: 'Talk' });
+      for (const [x, y] of [[640, 360], [640, 650], [640, 40], [100, 650], [640, 500]]) {
+        assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).tagName, [x, y]), 'CANVAS', `at ${x}, ${y}`);
+      }
+    });
+  });
+
+  describe('lines', () => {
+    it('come one after the other, and each stays for as long as it takes to read', async () => {
+      await call('say', 'Warm as a loaf, even down here.');
+      await call('say', 'One summerstone. Your sword is warmer for it.');
+      const seen = [];
+      for (let t = 0; t < 16; t += 0.25) {
+        await show({}, 0.25);
+        const text = (await see('.line'))?.text ?? null;
+        if (text === (seen.at(-1)?.text ?? null)) seen.at(-1) && (seen.at(-1).time += 0.25);
+        else seen.push({ text, time: 0.25 });
+      }
+      const lines = seen.filter((s) => s.text);
+      assert.deepEqual(lines.map((l) => l.text), ['Warm as a loaf, even down here.', 'One summerstone. Your sword is warmer for it.']);
+      for (const { text, time } of lines) {
+        const words = text.split(' ').length;
+        assert.ok(time > words / 3.5 && time < 6, `${time} s for ${words} words`);
+      }
+      assert.equal(seen.at(-1).text, null, 'the last one goes away too');
+    });
+
+    it('wait while somebody talks', async () => {
+      await call('say', 'Saved');
+      await show({ talk: { name: 'Tallow', text: 'There.', answers: [] } }, 8);
+      assert.equal(await see('.line'), null);
+      await show({}, 0.5);
+      assert.equal((await see('.line')).text, 'Saved');
+    });
+
+    it('can all be dropped', async () => {
+      await call('say', 'One');
+      await call('say', 'Two');
+      await call('hush');
+      await show({}, 0.5);
+      assert.equal(await see('.line'), null);
+    });
+  });
+
+  it('shows the name of a place with a smaller line under it, for a few seconds', async () => {
+    await call('title', 'The ruined hall', 'No roof. The best window in the valley.');
+    await show({}, 1);
+    assert.equal((await see('.title .name')).text, 'The ruined hall');
+    assert.equal((await see('.title .under')).text, 'No roof. The best window in the valley.');
+    await show({}, 8);
+    assert.equal(await see('.title'), null);
+  });
+
+  it('shows a new task for a few seconds, with what is done of it', async () => {
+    await call('task', { title: 'Three hundred summers', text: 'Fetch the three summerstones', parts: [{ text: 'The bridge', done: true }, { text: 'The waterfall', done: false }] });
+    await show({}, 1);
+    assert.match((await see('.task')).text, /Fetch the three summerstones/);
+    const done = await page.evaluate(() => [...document.querySelectorAll('.task li')].map((li) => li.classList.contains('done')));
+    assert.deepEqual(done, [true, false]);
+    await show({}, 12);
+    assert.equal(await see('.task'), null);
+  });
+
+  describe('warmth', () => {
+    const bar = () => page.evaluate(() => {
+      const [all, left] = ['.warmth .all', '.warmth .left'].map((s) => document.querySelector(s).getBoundingClientRect().width);
+      return { all, left: left / all };
+    });
+
+    it('is out of the way as long as nothing is lost', async () => {
+      await show({ warmth: 100, most: 100 }, 6);
+      assert.equal(await see('.warmth'), null);
+      assert.equal(await see('.cold'), null);
+    });
+
+    it('shows how much is left, and stays while there is danger', async () => {
+      await show({ warmth: 40, most: 100 });
+      assert.ok(await see('.warmth'));
+      assert.ok(Math.abs((await bar()).left - 0.4) < 0.02);
+      await show({ warmth: 100, most: 100, danger: true }, 6);
+      assert.ok(await see('.warmth'));
+    });
+
+    it('grows longer when the player can hold more', async () => {
+      await show({ warmth: 50, most: 100 });
+      const before = (await bar()).all;
+      await show({ warmth: 50, most: 140 });
+      assert.ok(Math.abs((await bar()).all / before - 1.4) < 0.02);
+    });
+
+    it('lets frost creep in from the edges when little is left', async () => {
+      const cold = async (warmth) => {
+        await show({ warmth, most: 100 });
+        return page.evaluate(() => Number(getComputedStyle(document.querySelector('.cold')).opacity));
+      };
+      const [well, half, low, gone] = [await cold(90), await cold(50), await cold(20), await cold(0)];
+      assert.equal(well, 0);
+      assert.ok(half > 0 && low > half + 0.15 && gone > low, `${half}, ${low}, ${gone}`);
+    });
+
+    it('shows from which side a blow came, for a moment', async () => {
+      const side = async (from) => {
+        await call('blow', from * rad);
+        await show({ warmth: 80, most: 100 });
+        return page.evaluate(() => getComputedStyle(document.querySelector('.blow')).backgroundImage);
+      };
+      assert.match(await side(0), /180deg|gradient\(rgb/, 'from the front it starts at the top, which browsers leave out');
+      assert.match(await side(90), /\b90deg/, 'from the left it starts at the left');
+      assert.match(await side(-90), /270deg/, 'from the right it starts at the right');
+      await show({ warmth: 80, most: 100 }, 2);
+      assert.equal(await see('.blow'), null);
+    });
+  });
+
+  it('shows how many summerstones the player carries, and how many pocketstones after finding one', async () => {
+    await show({ stones: 0 });
+    assert.equal(await see('.carried'), null);
+    await show({ stones: 2 });
+    const full = await page.evaluate(() => [...document.querySelectorAll('.carried i')].map((i) => i.classList.contains('full')));
+    assert.deepEqual(full, [true, true, false]);
+  });
+
+  it('fits on small and large screens without anything on top of something else', async () => {
+    const long = 'Now. Three stones fed that light. Summerstones. A hundred summers in the sun, each of them, and it’s all still in there. And some more words here.';
+    for (const [width, height] of [[1024, 600], [1280, 720], [1920, 1080], [2560, 1440], [760, 900]]) {
+      await page.setViewportSize({ width, height });
+      await call('task', { title: 'Three hundred summers', text: 'Take the summerstones to the light tower at the high castle', parts: [{ text: 'The bridge: in the water, under an arch', done: true }, { text: 'The ruined hall: up in the great window', done: false }, { text: 'The waterfall: behind the water', done: false }] });
+      await show({ warmth: 30, most: 180, stones: 3, marks: [{ id: 'a', label: 'The ruined hall', bearing: 0 }], talk: { name: 'Behind the gate', text: long, answers: ['Why don’t you?', 'Did nobody know about the stones?', 'Why did it go out?', 'I’m off.'] } }, 1);
+      const boxes = {};
+      for (const name of ['.compass', '.task', '.talk .panel', '.warmth', '.carried', '.dot']) boxes[name] = await see(name);
+      for (const [name, b] of Object.entries(boxes)) {
+        assert.ok(b, `${name} cannot be seen at ${width} x ${height}`);
+        assert.ok(b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height, `${name} sticks out at ${width} x ${height}`);
+        for (const [other, o] of Object.entries(boxes)) {
+          if (other <= name) continue;
+          const apart = b.right <= o.left || o.right <= b.left || b.bottom <= o.top || o.bottom <= b.top;
+          assert.ok(apart, `${name} and ${other} lie on top of each other at ${width} x ${height}`);
+        }
+      }
+    }
+  });
+});
