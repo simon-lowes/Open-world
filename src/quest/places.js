@@ -88,6 +88,8 @@ const ROADS = [
 
 const SEATS = [32, -4, -40, -76, -112, -148, -184, -220]; // turns around the lamp, clear of the hole that the stairs come up through
 const SEAT = 2.8; // metres from its middle
+const PERCH = [-22, 6.2]; // where the keeper sits in the end: in the corner of the platform that looks over the valley
+const GATE = 37.6; // metres from the middle of the lake castle to its shut gate
 
 /** Can somebody whose feet are at `feet` reach this thing? It may lie a little below them, or as high as they can lift an arm. */
 export const inReach = (feet, thing, reach = 2) => Math.hypot(feet.x - thing.x, feet.z - thing.z) < reach && thing.y > feet.y - 0.5 && thing.y < feet.y + 2.2;
@@ -126,6 +128,7 @@ export function placesIn(world) {
   };
   const [cx, cz] = inCastle(SITES.camp, -0.9, 2);
   const lamp = spot('high', TOWER, TOP);
+  const perch = spot('high', stair(...PERCH), TOP);
   return {
     camp: LATER.find((p) => p.id === 'camp'),
     keeper,
@@ -136,6 +139,8 @@ export function placesIn(world) {
       { id: 'waterfall', ...spot('waterfall', [0.1, 0.8], 1.75) }, // on a shelf in the rock behind the water
     ],
     lamp,
+    perch: { ...perch, yaw: towards(perch, lamp) },
+    gate: spot('lake', [0, GATE], 1.2),
     seats: SEATS.map((turn) => {
       const seat = spot('high', stair(turn, SEAT), TOP);
       return { ...seat, yaw: towards(seat, lamp) };

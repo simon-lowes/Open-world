@@ -3,11 +3,12 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
+import { turnBetween } from '../src/angles.js';
 import { CAMERA, MOVE, SUN_DIR } from '../src/config.js';
 import { CASTLES, FINDS, inCastle, LEDGE, PLACES } from '../src/layout.js';
-import { canStand, createPlayer } from '../src/player.js';
+import { canStand, createPlayer, stepPlayer, walkStraight } from '../src/player.js';
 import { KINDS } from '../src/quest/fight.js';
-import { CAIRN, HOMES, inReach, PEBBLES, placesIn } from '../src/quest/places.js';
+import { CAIRN, HOMES, inReach, PEBBLES, placesIn, towards } from '../src/quest/places.js';
 import { createRoads } from '../src/quest/roads.js';
 import { rockShapes } from '../src/plants/rocks.js';
 import { createWorld } from '../src/world/index.js';
@@ -61,6 +62,20 @@ describe('the camp', () => {
     assert.ok(!PLACES.some((p) => p.id === 'camp'));
     assert.equal(places.camp.label, 'The keeper’s fire');
     assert.ok(canStand(world, places.camp.x, places.camp.z));
+  });
+});
+
+describe('the shut gate of the lake castle', () => {
+  it('can be knocked at by whoever walks up to it', () => {
+    const { gate } = places;
+    const trail = world.valley.trails.find((t) => t.id === 'near castle to lake castle').points;
+    const player = createPlayer(world, trail.at(-1));
+    for (let i = 0; i < 240; i++) {
+      player.yaw = towards(player, gate);
+      stepPlayer(player, { forward: 1, right: 0 }, 1 / 60, world);
+    }
+    assert.ok(distance(player, gate) < 2, `${distance(player, gate).toFixed(1)} m away`);
+    assert.ok(inReach(player, gate));
   });
 });
 
@@ -143,6 +158,17 @@ describe('the lamp on the tower', () => {
     assert.equal(solid.length, 1);
     assert.ok(solid[0].r > 0.85 && solid[0].r < 1.2);
     assert.ok(high.flags.every((f) => Math.hypot(f.x - x, f.z - z) > 3), 'a flag flies out of the lamp');
+  });
+
+  it('leaves room for the keeper in a corner, out of the way of those who walk round it, with the valley behind', () => {
+    const { perch, lamp, seats } = places;
+    const player = createPlayer(world, perch);
+    assert.ok(Math.abs(perch.y - lamp.y) < 0.01);
+    assert.equal(Number.isNaN(walkStraight(world, player, { ...lamp, x: lamp.x + (perch.x - lamp.x) * 0.5, z: lamp.z + (perch.z - lamp.z) * 0.5 }, perch)), false, 'something is in the way');
+    assert.ok(distance(perch, lamp) > 4.4 + 0.55 + 0.6, 'they would bump into the keeper');
+    for (const seat of seats) assert.ok(distance(perch, seat) > 2.2);
+    assert.ok(perch.z - lamp.z > 4, 'the valley lies to the south');
+    assert.ok(Math.abs(turnBetween(perch.yaw, towards(perch, lamp))) < 1e-9);
   });
 
   it('can be reached from everywhere around it', () => {
