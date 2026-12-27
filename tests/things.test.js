@@ -2,15 +2,22 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import * as THREE from '../vendor/three/three.module.js';
+import { airUniforms } from '../src/air.js';
+import { buildHand } from '../src/hand.js';
+import { buildThings } from '../src/things.js';
 import { random } from '../src/world/noise.js';
 import { THINGS } from '../src/quest/places.js';
 import { BLOWS as FIGHT } from '../src/quest/fight.js';
 import { createHand, HOLD } from '../src/things/hand.js';
+import { createBits, ringStones } from '../src/things/bits.js';
 import { createGaze, keeperShape, JOINTS, PART } from '../src/things/keeper.js';
-import { nearest, warmLights } from '../src/things/lights.js';
+import { CUPS, tableShape } from '../src/things/lamp.js';
+import { createFires, nearest, warmLights } from '../src/things/lights.js';
 import { LONG } from '../src/things/sword.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
-import { apart, DT, places, world } from './valley.js';
+import { saved, start as begin, stone } from './quest.js';
+import { apart, DT, places, site, world } from './valley.js';
 import { keys } from './yard.js';
 
 const me = (more = {}) => ({ act: 'ready', t: 0, blow: 0, ...more });
@@ -204,5 +211,290 @@ describe('the light of warm things', () => {
     assert.deepEqual(nearest(lights, { x: 0, y: 600, z: 0 }), [], 'none high in the sky');
     // The order does not depend on the order in which they are listed.
     assert.deepEqual(nearest([...lights].reverse(), eye), four);
+  });
+
+  it('comes and goes little by little on the way past, so that nothing flashes up', () => {
+    // Eight of them close together, more than can shine at once.
+    const lights = Array.from({ length: 8 }, (_, i) => ({ x: 7 * Math.cos(i * 2.4), y: 1, z: 5 * i - 18, reach: 1 + (i % 3), color: [6, 3, 1] }));
+    let [was, worst, most] = [null, 0, 0];
+    for (let s = -90; s <= 90; s += 0.1) {
+      const eye = { x: 0.2 * s, y: 1.7, z: s };
+      const bright = new Map(nearest(lights, eye).map((l) => [`${l.x} ${l.z}`, l.color[0]]));
+      for (const [id, red] of was ?? []) worst = Math.max(worst, Math.abs(red - (bright.get(id) ?? 0)));
+      for (const [id, red] of bright) if (was) worst = Math.max(worst, Math.abs(red - (was.get(id) ?? 0)));
+      most = Math.max(most, bright.size);
+      was = bright;
+    }
+    assert.equal(most, 4);
+    assert.ok(worst < 0.6, `one of them changes by ${worst.toFixed(2)} within ten centimetres`);
+  });
+});
+
+describe('a fire on the way', () => {
+  const at = (adventure, fires, seconds, id) => {
+    for (let t = 0; t < seconds; t += DT) fires.step(DT, adventure);
+    return fires.size(id);
+  };
+
+  it('flares up when it catches, and then burns evenly', () => {
+    const adventure = { things: { fires: ['camp'], lamp: 'empty' } };
+    const fires = createFires();
+    assert.equal(at(adventure, fires, 1, 'bridge'), 0);
+    adventure.things.fires = ['camp', 'bridge'];
+    let [was, highest, worst] = [0, 0, 0];
+    for (let i = 0; i < 180; i++) {
+      const size = at(adventure, fires, DT, 'bridge');
+      highest = Math.max(highest, size);
+      worst = Math.max(worst, Math.abs(size - was));
+      was = size;
+    }
+    assert.ok(highest > 1.3 && highest < 1.8, `${highest}`);
+    assert.ok(worst < 0.15, 'it grows from frame to frame');
+    assert.ok(Math.abs(was - 1) < 1e-6);
+    adventure.things.lamp = 'lit';
+    assert.ok(at(adventure, fires, 0.05, 'lamp') < 0.5);
+    assert.equal(at(adventure, fires, 5, 'lamp'), 1);
+  });
+
+  it('burns from the start in a game that is opened again', () => {
+    const fires = createFires();
+    assert.equal(at({ things: { fires: ['camp'], lamp: 'empty' } }, fires, 1, 'ruins'), 0);
+    assert.equal(at({ things: { fires: ['camp', 'ruins'], lamp: 'lit' } }, fires, DT, 'ruins'), 1);
+    assert.equal(at({ things: { fires: ['camp'], lamp: 'empty' } }, fires, DT, 'ruins'), 0, 'and not in a new one');
+  });
+});
+
+describe('the lamp', () => {
+  const table = tableShape();
+  const corner = (i) => table.position.slice(i * 3, i * 3 + 3);
+  const all = Array.from({ length: table.position.length / 3 }, (_, i) => corner(i));
+
+  it('is not wider or higher than what people bump into', () => {
+    const { x, y, z } = places.lamp;
+    const solid = world.collidersNear(x, z).find((c) => c.kind === 'cyl' && Math.hypot(c.x - x, c.z - z) < 0.01 && c.y1 > y + 1);
+    for (const [px, py, pz] of all) {
+      assert.ok(Math.hypot(px, pz) <= solid.r + 0.01, `${Math.hypot(px, pz)} m from its middle`);
+      assert.ok(py < solid.y1 - y);
+    }
+  });
+
+  it('has a cup for each of the three stones, low enough for a hand to reach', () => {
+    assert.equal(CUPS.length, places.stones.length);
+    for (const [x, y, z] of CUPS) {
+      assert.ok(y > 0.6 && y < 1.2);
+      assert.ok(Math.hypot(x, z) < 0.6);
+      for (const [ox, , oz] of CUPS) if (ox !== x) assert.ok(Math.hypot(x - ox, z - oz) > 0.45, 'the stones have room');
+    }
+  });
+
+  it('is cold: rime lies on whatever looks up, and only there', () => {
+    assert.equal(table.frost.length, all.length);
+    table.frost.forEach((frost, i) => {
+      const up = table.normal[i * 3 + 1];
+      if (up < 0.3) assert.equal(frost, 0);
+      if (up > 0.95) assert.ok(frost > 0.4);
+    });
+  });
+});
+
+describe('the bits that fly', () => {
+  const flying = (bits) => bits.all.filter((b) => b.left > 0);
+
+  it('fly up from where they were thrown, fall, and are gone in a moment', () => {
+    const bits = createBits(random(1));
+    bits.throw('chips', { x: 5, y: 10, z: -3 });
+    const count = flying(bits).length;
+    assert.ok(count >= 8 && count <= 12, `${count} of them`);
+    let highest = 0;
+    for (let t = 0; t < 1.5; t += DT) {
+      bits.step(DT);
+      for (const b of flying(bits)) {
+        highest = Math.max(highest, b.y - 10);
+        assert.ok(Math.hypot(b.x - 5, b.z + 3) < 3, 'they stay near');
+      }
+    }
+    assert.ok(highest > 0.1 && highest < 2);
+    assert.equal(flying(bits).length, 0);
+  });
+
+  it('are never more than there is room for, and the newest ones count', () => {
+    const bits = createBits(random(2));
+    for (let i = 0; i < 40; i++) bits.throw('dust', { x: i, y: 0, z: 0 });
+    assert.ok(flying(bits).length <= bits.all.length);
+    assert.ok(flying(bits).some((b) => Math.abs(b.x - 39) < 1));
+  });
+
+  it('stand still while the game does', () => {
+    const bits = createBits(random(3));
+    bits.throw('chips', { x: 0, y: 0, z: 0 });
+    bits.step(DT);
+    const before = structuredClone(bits.all);
+    bits.step(0);
+    assert.deepEqual(bits.all, before);
+  });
+
+  it('make a ring where the ground jumps under a wave, right where it is dangerous, along the land', () => {
+    const [fall] = [site('waterfall')];
+    const wave = { x: fall.x + 8, y: 0, z: fall.z + 20, r: 4, to: 9 };
+    const stones = ringStones(wave, world);
+    assert.ok(stones.length > 20);
+    for (const s of stones) {
+      assert.ok(Math.abs(Math.hypot(s.x - wave.x, s.z - wave.z) - 4) < 0.35);
+      const over = s.y - world.heightAt(s.x, s.z);
+      assert.ok(over > -0.3 && over < 0.6, `${over} m above the ground`);
+      assert.ok(world.waterAt(s.x, s.z) < world.heightAt(s.x, s.z) + 0.3, 'none in the river');
+    }
+    // It gets lower on its way out, and none are left at the end.
+    const size = (r) => ringStones({ ...wave, r }, world).reduce((sum, s) => sum + s.size, 0) / ringStones({ ...wave, r }, world).length;
+    assert.ok(size(2) > size(6));
+    assert.ok(size(8.9) < 0.1);
+  });
+});
+
+describe('what is drawn of the adventure', () => {
+  const ALL = ['bridge', 'ruins', 'waterfall'];
+  const camera = new THREE.PerspectiveCamera();
+  let game = null;
+  const session = { get adventure() { return game.adventure; } };
+  const things = buildThings(world, places, session);
+  const see = (name) => things.object.getObjectByName(name);
+
+  /** Some frames of a game, seen from where the player is. */
+  function frames(seconds = 0.1) {
+    for (let t = 0; t < seconds; t += DT) {
+      camera.position.set(game.player.x, game.player.y + 1.7, game.player.z);
+      things.update(DT, camera, game.player);
+    }
+  }
+  function open(more, at) {
+    game = begin({ from: more && saved(more), at });
+    frames();
+  }
+  /** Whether anything shines around here. */
+  const shines = (at, far) => airUniforms.uLamps.value.slice(0, airUniforms.uLampCount.value).some((l, i) => Math.hypot(l.x - at.x, l.z - at.z) < far && airUniforms.uLampColor.value[i].x > 0.5);
+  /** Where the small stones of an instanced mesh are. */
+  const spots = (mesh) => Array.from({ length: mesh.count }, (_, i) => {
+    const matrix = new THREE.Matrix4();
+    mesh.getMatrixAt(i, matrix);
+    return new THREE.Vector3().setFromMatrixPosition(matrix);
+  });
+  const beside = (at) => ({ x: at.x + 1.5, y: world.heightAt(at.x + 1.5, at.z), z: at.z });
+
+  it('shows each summerstone, and its light, until the player has taken it', () => {
+    for (const id of ALL) {
+      open({ stones: [] }, beside(stone(id)));
+      assert.equal(see(`summerstone ${id}`).visible, true, id);
+      assert.ok(shines(stone(id), 0.1), `no light from ${id}`);
+      open({ stones: [id] }, beside(stone(id)));
+      assert.equal(see(`summerstone ${id}`).visible, false, id);
+      assert.ok(!shines(stone(id), 2), `${id} still shines`);
+    }
+  });
+
+  it('shows the pebbles that are left, and each of them glints', () => {
+    const left = () => [see('pebbles').count, see('glints').geometry.drawRange.count];
+    open(null);
+    assert.deepEqual(left(), [24, 24]);
+    open({ pebbles: [1, 2, 3] });
+    assert.deepEqual(left(), [21, 21]);
+    const one = places.pebbles.find((p) => p.id === 2);
+    assert.ok(spots(see('pebbles')).every((p) => apart(p, one) > 1));
+  });
+
+  it('lights a hearth on the way when it has caught', () => {
+    open({ fires: ['camp', 'bridge'] });
+    assert.equal(see('fire bridge').visible, true);
+    assert.equal(see('fire bridge').scale.x, 1);
+    assert.equal(see('fire waterfall').visible, false);
+    game.adventure.things.fires.push('waterfall');
+    frames(DT);
+    assert.ok(see('fire waterfall').scale.x < 0.3);
+    frames(3);
+    assert.ok(Math.abs(see('fire waterfall').scale.x - 1) < 0.01);
+  });
+
+  it('puts the stones into the lamp, and lets it burn like a star over the valley', () => {
+    const lamp = () => ({ stones: see('in the lamp').visible, flame: see('great flame').visible, star: see('star').visible });
+    open({ stones: ALL });
+    assert.deepEqual(lamp(), { stones: false, flame: false, star: false });
+    open({ stones: ALL, stage: 'set' });
+    assert.deepEqual(lamp(), { stones: true, flame: false, star: false });
+    open({ stones: ALL, stage: 'done' });
+    assert.deepEqual(lamp(), { stones: true, flame: true, star: true });
+    assert.equal(see('great flame').scale.x, 1);
+  });
+
+  it('throws chips off one of the stone folk, on the side of the player, where nothing hides them', () => {
+    open({ stones: [] }, places.gate);
+    for (const [size, high] of [['small', 1.1], ['man', 1.9], ['big', 3.3]]) {
+      const foe = game.adventure.folk.all.find((f) => f.k.size === size);
+      const player = { x: foe.x + 2, y: foe.y, z: foe.z, eye: 1.7, yaw: Math.PI / 2 };
+      things.happened([{ what: 'hit', foe: foe.id, bite: 1, soft: true, x: foe.x, z: foe.z }], player);
+      things.update(DT, camera, player);
+      const chips = spots(see('bits'));
+      assert.ok(chips.length >= 8, size);
+      for (const p of chips) {
+        const out = p.x - foe.x;
+        assert.ok(out > 0.9 * foe.k.radius && out < foe.k.radius + 0.4, `${size}: ${out.toFixed(2)} m out`);
+        assert.ok(p.y > foe.y + 0.3 * high && p.y < foe.y + 0.8 * high, `${size}: ${(p.y - foe.y).toFixed(2)} m up`);
+      }
+      frames(1.5);
+      assert.equal(see('bits').visible, false);
+    }
+  });
+
+  it('throws warm chips where a blow goes in, and dust where it meets a hard shell', () => {
+    open({ stones: [] }, places.gate);
+    const big = game.adventure.folk.all.find((f) => f.k.size === 'big');
+    const warmth = (soft) => {
+      things.happened([{ what: 'hit', foe: big.id, bite: 1, soft, x: big.x, z: big.z }], game.player);
+      frames(DT);
+      const warm = see('bits').geometry.attributes.warm.array.slice(0, see('bits').count);
+      frames(1.5);
+      return warm.reduce((sum, w) => sum + w, 0) / warm.length;
+    };
+    assert.equal(warmth(true), 1);
+    assert.equal(warmth(false), 0);
+  });
+
+  it('does no harm when somebody is hit who is not there any more', () => {
+    open({ stones: [] });
+    things.happened([{ what: 'hit', foe: 'nobody', x: 0, z: 0 }, { what: 'something new' }], game.player);
+    frames();
+    assert.equal(see('bits').visible, false);
+  });
+
+  it('lets the ground jump where a wave runs, and only then', () => {
+    open({ stones: [] }, places.gate);
+    assert.equal(see('ring').visible, false);
+    const { x, y, z } = game.player;
+    const wave = { x, y, z, r: 4, to: 9.5, v: 9 };
+    game.adventure.folk.fight.waves.push(wave);
+    frames(DT);
+    assert.ok(see('ring').count > 20);
+    game.adventure.folk.fight.waves.length = 0;
+    frames(DT);
+    assert.equal(see('ring').visible, false);
+  });
+
+  it('is as bright as ever in another game, whatever the light of the lamp was doing in the last one', () => {
+    game = { player: { ...places.perch, eye: 1.7 }, adventure: { things: { stones: ALL, pebbles: [], fires: ['camp'], keeper: 'stairs', sword: 'down', lamp: 'lit' }, folk: { fight: { waves: [] }, all: [] }, lit: 4 } };
+    frames(DT);
+    assert.ok(airUniforms.uGloom.value > 0.1);
+    open(null);
+    assert.equal(airUniforms.uGloom.value, 0);
+    assert.equal(airUniforms.uDawn.value.w, 0);
+  });
+
+  it('has a sword that is hot as long as the player carries the stones or has yet to light the lamp, and cold afterwards', () => {
+    const glow = (more) => {
+      open(more);
+      const { hand, update } = buildHand(camera, session);
+      for (let t = 0; t < 5; t += DT) update(DT, game.player);
+      return Math.round(hand.glow);
+    };
+    assert.equal(glow({ stones: ['ruins'] }), 1);
+    assert.equal(glow({ stones: ALL, stage: 'set' }), 3);
+    assert.equal(glow({ stones: ALL, stage: 'done' }), 0);
   });
 });

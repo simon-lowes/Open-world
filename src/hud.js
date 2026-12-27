@@ -16,10 +16,10 @@ const $ = (selector) => document.querySelector(selector);
 /** How long it takes to read this, in seconds. */
 const reading = (text) => 1.5 + 0.32 * text.split(/\s+/).length;
 
-/** @returns { update(seconds, state), say(line, who, least), title(name, under), task(task), blow(from), hush() } */
+/** @returns { update(seconds, state), say(line, who, least), title(name, under), task(task), blow(from), warn(from, seconds), hush() } */
 export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
   const parts = Object.fromEntries(
-    ['compass', 'prompt', 'talk', 'line', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow', 'dark'].map((name) => [name, $(`.playing .${name}`)]),
+    ['compass', 'prompt', 'talk', 'line', 'title', 'task', 'warmth', 'carried', 'pockets', 'cold', 'blow', 'warn', 'dark'].map((name) => [name, $(`.playing .${name}`)]),
   );
   const show = (el, seen) => el.classList.toggle('seen', Boolean(seen));
 
@@ -101,7 +101,7 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
   // Things that show for a while: lines one after the other, the name of a place, a new task
 
   const lines = [];
-  const left = { line: 0, title: 0, task: 0, pockets: 0, warmth: 0, blow: 0 }; // seconds
+  const left = { line: 0, title: 0, task: 0, pockets: 0, warmth: 0, blow: 0, warn: 0 }; // seconds
   let pause = 0;
 
   function passTime(dt, quiet) {
@@ -117,7 +117,7 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
       left.line = Math.max(least, reading(line));
     }
     show(parts.line, left.line > 0 && quiet);
-    for (const name of ['title', 'task', 'pockets']) {
+    for (const name of ['title', 'task', 'pockets', 'warn']) {
       left[name] -= dt;
       show(parts[name], left[name] > 0);
     }
@@ -193,8 +193,14 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
 
     /** A blow that came from this side: 0 is ahead, and the left counts up. */
     blow(from) {
-      parts.blow.style.backgroundImage = `linear-gradient(${Math.round((((180 - from * deg) % 360) + 360) % 360)}deg, rgb(206 230 244 / 0.75), rgb(206 230 244 / 0) 34%)`;
+      parts.blow.style.backgroundImage = edge(from, '206 230 244', 0.75, 34);
       left.blow = 0.7;
+    },
+
+    /** A blow that is about to come from this side, where the player does not look, in so many seconds. */
+    warn(from, seconds) {
+      parts.warn.style.backgroundImage = edge(from, '245 158 46', 0.85, 24);
+      left.warn = seconds;
     },
 
     /** Drops every line that waits, and whatever else would only make sense where the player was. */
@@ -204,6 +210,9 @@ export function createHud({ onAnswer = () => {}, onNext = () => {} } = {}) {
     },
   };
 }
+
+/** A colour that comes in from one side, and is gone after so many hundredths of the way. */
+const edge = (from, color, strong, far) => `linear-gradient(${Math.round((((180 - from * deg) % 360) + 360) % 360)}deg, rgb(${color} / ${strong}), rgb(${color} / 0) ${far}%)`;
 
 /** Writes a task into an element: its title, its text, and its parts with a tick at those that are done. */
 export function writeTask(el, { title, text, parts = [] }) {

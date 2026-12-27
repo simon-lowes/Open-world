@@ -180,7 +180,9 @@ async function start() {
     player.bob = steady.matches ? 0 : 1;
     const { adventure } = session;
     if (controls.playing) {
-      tell(session.step(dt, controls.input), player, adventure);
+      const events = session.step(dt, controls.input);
+      tell(events, player, adventure);
+      things.happened(events, player);
       controls.spent();
       listen(adventure.things);
       feet.follow(player);

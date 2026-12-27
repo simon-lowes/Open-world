@@ -144,7 +144,7 @@ canvas.drag ~ main .when-dragging { display: revert; }
 /* Playing: signs that come and go. Those with the class "seen" show. */
 
 .playing > * { z-index: 1; }
-.prompt, .title, .line, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .dark, .compass .name, .answers, .next {
+.prompt, .title, .line, .task, .talk, .pockets, .warmth, .carried, .cold, .blow, .warn, .dark, .compass .name, .answers, .next {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.35s, visibility 0.35s;
@@ -227,7 +227,7 @@ kbd {
 .carried i { width: 0.75rem; height: 0.75rem; border: 1px solid var(--warm); transform: rotate(45deg); }
 .carried .full { background: var(--warm); box-shadow: 0 0 0.7rem var(--warm); }
 
-.cold, .blow, .dark { position: absolute; inset: 0; z-index: 0; }
+.cold, .blow, .warn, .dark { position: absolute; inset: 0; z-index: 0; }
 .dark { z-index: 2; background: #060b10; transition: none; }
 .playing .line { z-index: 3; }
 .cold { background: radial-gradient(ellipse at center, rgb(206 230 244 / 0) 40%, rgb(206 230 244 / 0.4) 66%, rgb(232 243 250 / 0.95) 100%); }

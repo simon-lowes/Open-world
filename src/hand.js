@@ -79,7 +79,8 @@ export function buildHand(camera, session) {
     /** Once in every frame. `dt` is 0 while the game stands still. */
     update(dt, player) {
       const { folk, things, signs } = session.adventure;
-      hand.step(dt, { sword: things.sword, stones: things.stones.length, me: folk.me, player, talking: Boolean(signs.talk), dark: signs.dark });
+      const stones = things.lamp === 'lit' ? 0 : things.stones.length; // it stays hot until it has lit the lamp
+      hand.step(dt, { sword: things.sword, stones, me: folk.me, player, talking: Boolean(signs.talk), dark: signs.dark });
       mesh.visible = hand.shown;
       if (!hand.shown) return;
       if (lens.aspect !== camera.aspect) {

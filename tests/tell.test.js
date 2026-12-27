@@ -12,7 +12,7 @@ function page() {
   const note = (name) => (...what) => heard.push({ name, what });
   const tell = createTell({
     sounds: { play: (sound, how = {}) => heard.push({ name: 'sound', sound, ...how }) },
-    hud: { say: note('say'), title: note('title'), task: note('task'), pockets: note('pockets'), blow: note('blow'), hush: note('hush') },
+    hud: { say: note('say'), title: note('title'), task: note('task'), pockets: note('pockets'), blow: note('blow'), warn: note('warn'), hush: note('hush') },
     onSave: note('save'), onWake: note('wake'), onKick: note('kick'),
   });
   return { heard, tell, of: (name) => heard.filter((h) => h.name === name) };
@@ -97,4 +97,32 @@ describe('words', () => {
 it('a save is passed on, and so is where the player wakes up', () => {
   assert.equal(told({ what: 'save' }).of('save').length, 1);
   assert.deepEqual(told({ what: 'wakes', yaw: 1, pitch: 0.2 }).of('wake')[0].what[0], { yaw: 1, pitch: 0.2 });
+});
+
+describe('a blow of the sword', () => {
+  const hit = (soft) => ({ what: 'hit', foe: 'camp-1', bite: 1, soft, x: 0, z: -2 });
+
+  it('sounds as if it went in, or as on a rock where the shell is hard', () => {
+    const sound = (soft) => told(hit(soft)).of('sound').map((s) => s.sound);
+    assert.deepEqual(sound(true), ['hit']);
+    assert.deepEqual(sound(false), ['block']);
+  });
+});
+
+describe('arms that go up', () => {
+  const up = (x, z) => ({ what: 'up', foe: 'camp-1', move: 'leap', long: 0.8, x, z });
+
+  it('are heard, and seen by whoever looks that way', () => {
+    const { of } = told(up(0.5, -3));
+    assert.equal(of('sound').length, 1);
+    assert.deepEqual(of('warn'), []);
+  });
+
+  it('show at the edge of the view on that side when they are behind the player', () => {
+    for (const [x, z, from] of [[-3, 0, Math.PI / 2], [3, 0, -Math.PI / 2], [0.01, 3, -Math.PI]]) {
+      const [warning] = told(up(x, z)).of('warn');
+      assert.ok(Math.abs(warning.what[0] - from) < 0.01, `${warning.what[0]}`);
+      assert.equal(warning.what[1], 0.8);
+    }
+  });
 });

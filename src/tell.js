@@ -1,9 +1,11 @@
 // Tells the player what happens in the adventure: with sounds, with signs on the screen, and with a jolt of the view.
 // adventure.js says what has happened, and this file says how one notices it. Runs in Node.
 
+import { bearing, turnBetween } from './angles.js';
 import { FOLK } from './hearing.js';
 
 const HINT = 5.5; // seconds a hint stays at least
+const SIDE = (42 * Math.PI) / 180; // further from the middle than this, the player does not see it
 
 /**
  * `onSave()`, `onWake({ yaw, pitch })` when the player comes round somewhere else, and `onKick(from)`: a blow from this
@@ -22,8 +24,8 @@ export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, 
     sword: () => play('parry', { loud: 0.5, pitch: 0.75 }),
     swing: ({ blow }) => play(blow === 2 ? 'heavy' : 'swing'),
     hit({ soft, bite, x, z }) {
-      if (soft) play('block', { x, z, loud: 0.45, pitch: 0.6 }); // as on a rock
-      else play('hit', { x, z, loud: 0.8 + 0.12 * bite });
+      if (soft) play('hit', { x, z, loud: 0.8 + 0.12 * bite });
+      else play('block', { x, z, loud: 0.45, pitch: 0.6 }); // as on a rock
     },
     touch: ({ x, z }) => play('hit', { x, z, loud: 0.5 }),
     stopped: () => play('block'),
@@ -37,7 +39,11 @@ export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, 
     // The stone folk
     wake: stony('rise'),
     notice: stony('step', { loud: 0.7, pitch: 1.25 }),
-    up: stony('raise'),
+    up(event, player, folk) {
+      stony('raise')(event, player, folk);
+      const from = turnBetween(player.yaw, bearing(player.x, player.z, event.x, event.z));
+      if (Math.abs(from) > SIDE) hud.warn(from, event.long);
+    },
     lands: stony('step', { loud: 1.5, pitch: 0.8 }),
     crumble: stony('crumble'),
     breaks: stony('crumble', { loud: 0.7, pitch: 1.3 }),

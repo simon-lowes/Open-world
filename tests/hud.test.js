@@ -284,6 +284,21 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       await show({ warmth: 80, most: 100 }, 2);
       assert.equal(await see('.blow'), null);
     });
+
+    it('warns of a blow that comes from where the player does not look, as long as the arms go up', async () => {
+      await call('warn', -90 * rad, 1.2);
+      await show({ warmth: 80, most: 100 });
+      const { image, color } = await page.evaluate(() => {
+        const image = getComputedStyle(document.querySelector('.warn')).backgroundImage;
+        return { image, color: image.match(/rgba?\((\d+), (\d+), (\d+)/).slice(1).map(Number) };
+      });
+      assert.match(image, /270deg/, 'it starts at the right');
+      assert.ok(color[0] > color[2] + 100, `${color} is warm, not cold like a blow`);
+      await show({ warmth: 80, most: 100 }, 0.8);
+      assert.notEqual(await see('.warn'), null);
+      await show({ warmth: 80, most: 100 }, 1);
+      assert.equal(await see('.warn'), null);
+    });
   });
 
   it('goes dark, and only a line can still be read', async () => {

@@ -1,11 +1,12 @@
-// What all the drawn things of the adventure have in common.
+// What the drawn things of the adventure have in common.
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { withAir } from '../air.js';
 
-/** Puts a material into the world's air. As on rocks and animals, its shady side is never as dark as a wall. */
-export function shaded(material) {
+/** Puts a material into the world's air. As on rocks and animals, its shady side is never as dark as a wall. `more(shader)` can change more. */
+export function shaded(material, more = () => {}) {
   material.onBeforeCompile = (shader) => {
+    more(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `
 #include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= 2.1 + 0.8 * dot( normal, ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz );`);
