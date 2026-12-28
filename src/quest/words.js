@@ -82,7 +82,7 @@ export const RETURN = {
     where: {
       ask: 'Where do I look?',
       say: {
-        bridge: ['The bridge is the near one. You can see it from here. They dropped theirs in the water, and they won’t wet their feet to get it back.'],
+        bridge: ['The bridge is the near one. You can see it from here on a clear day. They dropped theirs in the water, and they won’t wet their feet to get it back.'],
         ruins: ['The ruined hall is on the long path north. They put theirs up in the big window, where the sun is. Cleverer than they look.'],
         waterfall: ['The waterfall is further on. The big one threw it behind the water, so the others couldn’t have it. Now it can’t have it either.'],
         tower: ['The high castle, at the far end. Left at the great fire, down the lane, and up.'],
@@ -335,8 +335,8 @@ export const REST = {
   up: {
     morning: 'Morning. You slept on a stone. The ordinary kind.',
     afternoon: 'Afternoon. You have slept right through lunch.',
-    evening: 'Evening. Everything has a longer shadow than it needs.',
-    night: 'Night. The moon is up, and fires show from a long way off.',
+    evening: 'Evening. Somebody has lit the windows by the lake.',
+    night: 'Night. Fires show from a long way off now.',
   },
 };
 

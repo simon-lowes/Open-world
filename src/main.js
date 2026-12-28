@@ -10,7 +10,7 @@ import { createControls } from './controls.js';
 import { createDaylight } from './daylight.js';
 import { buildFolk } from './folk.js';
 import { buildHand } from './hand.js';
-import { createFeet, createFolkFeet, soundPlaces } from './hearing.js';
+import { createFeet, createFolkFeet, soundPlaces, soundsOfRain } from './hearing.js';
 import { createHud } from './hud.js';
 import { buildLandMeshes } from './land.js';
 import { buildPlants } from './plants.js';
@@ -19,6 +19,7 @@ import { createQuality } from './quality.js';
 import { placesIn, THINGS, wayFires } from './quest/places.js';
 import { createSession } from './quest/session.js';
 import { readState } from './quest/state.js';
+import { buildRain } from './rain.js';
 import { createSaves } from './saves.js';
 import { buildSky } from './sky.js';
 import { createSounds } from './sounds.js';
@@ -27,6 +28,7 @@ import { buildThings } from './things.js';
 import { createUI } from './ui.js';
 import { createView } from './view.js';
 import { buildWater } from './water.js';
+import { createWeather, falling, staysClear } from './weather.js';
 import { createWorld } from './world/index.js';
 
 let storage = null; // people can switch it off, and then even asking for it is an error
@@ -39,6 +41,7 @@ const saves = createSaves({ storage, claude: window.claude, read: (state) => rea
 
 let controls;
 let session;
+let weather;
 let found = () => {}; // a saved game has turned up later than the page could wait
 let goTo = () => {};
 const ui = createUI({
@@ -46,6 +49,7 @@ const ui = createUI({
   onGoTo: (id) => goTo(id),
   onSensitivity: (n) => controls?.setSensitivity(n),
   onSound: (on) => (sounds.on = on),
+  onWeather: (id) => weather?.choose(id),
   onRestart: () => session?.restart(),
   onOther: () => session?.change(),
 });
@@ -85,7 +89,7 @@ async function start() {
   camera.rotation.order = 'YXZ';
 
   const plants = buildPlants(world);
-  const parts = [buildSky(), makeBuildings([...world.castles, ...world.finds]), plants, buildAnimals(world, plants.flowers), buildWater(world)];
+  const parts = [buildSky(), makeBuildings([...world.castles, ...world.finds]), plants, buildAnimals(world, plants.flowers), buildWater(world), buildRain(world)];
   scene.add(buildLandMeshes(world), ...parts.map((p) => p.object));
   const daylight = createDaylight({ scene, sunlight: world.sunlight, renderer, parts });
   const { sun } = daylight;
@@ -143,7 +147,12 @@ async function start() {
     sounds.places = soundPlaces(world, [...wayFires(places, fires), ...(lamp === 'lit' ? [{ ...places.lamp, size: 1 }] : [])]);
   }
   const tell = createTell({ sounds, hud, onSave: () => session.keep(), onWake: look, onKick: view.kick });
-  session = createSession({ world, places, saves, player, onLook: look, onBegin: () => hud.hush() });
+  weather = createWeather({ seed: Date.now() % 1e6 });
+  const begin = () => {
+    hud.hush();
+    weather.begin();
+  };
+  session = createSession({ world, places, saves, player, onLook: look, onBegin: begin });
   const folk = buildFolk(world, places, session);
   const things = buildThings(world, places, session);
   const hand = buildHand(camera, session);
@@ -155,6 +164,7 @@ async function start() {
   function showMenu() {
     ui.places(session.places);
     ui.other(session.other);
+    ui.weather(weather.chosen);
     ui.task(session.adventure.signs.task);
   }
   const showTitle = () => ui.ready({ touch: controls.touch, saved: Boolean(saves.last) });
@@ -187,15 +197,19 @@ async function start() {
       things.happened(events, player);
       controls.spent();
       attention.step(dt, player, adventure.signs.talk);
+      weather.step(dt, staysClear(adventure));
+      if (events.some((e) => e.what === 'slept')) weather.rest(staysClear(adventure));
       listen(adventure.things);
       feet.follow(player);
       folkFeet.follow(adventure.folk.all, player);
+      sounds.around = soundsOfRain(world, player, falling(weather.rain));
       sounds.update(player);
       hud.update(dt, { yaw: player.yaw, ...adventure.signs });
     }
     const played = controls.playing ? dt : 0; // nothing of the adventure moves while the menu is open
     daylight.show(adventure.things.time);
     view.place(played, player, { others: adventure.folk.all, dark: adventure.signs.dark });
+    daylight.weather(dt, weather, camera.position.y);
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     folk.update(played, camera, player);
     things.update(played, camera, player);
@@ -215,7 +229,7 @@ async function start() {
     if (session.found()) showTitle();
     else hud.say('Your saved game has arrived. The pause menu leads to it.');
   };
-  window.game = { player, controls, world, renderer, scene, camera, quality, session, hud }; // for the browser tests
+  window.game = { player, controls, world, renderer, scene, camera, quality, session, hud, weather, sounds }; // for the browser tests
 }
 
 start().catch((error) => {

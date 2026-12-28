@@ -52,7 +52,7 @@ const near = (a, b, far, up = 2.5) => apart(a, b) < far && Math.abs(a.y - b.y) <
  * `saved` is what save() has returned in an earlier visit, or null for a new game. After every tick of the player, call
  * step() with what the keys ask for: { use, choice, strike, guard, walk }. It returns what happened as a list that is used
  * again: the events of the fight, and `say`, `title`, `task`, `pockets`, `stone`, `pebble`, `fire`, `gate`, `soup`, `set`,
- * `kindled`, `lamp`, `rests`, `falls`, `wakes` and `save`.
+ * `kindled`, `lamp`, `rests`, `slept`, `falls`, `wakes` and `save`.
  */
 export function createAdventure(world, saved = null, { places = placesIn(world), seed = 1 } = {}) {
   const before = readState(saved, places);
@@ -404,6 +404,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       keeper = 'tower';
       gathering.sitDown();
     }
+    emit('slept');
     say(REST.up[time]);
     emit('save');
   }

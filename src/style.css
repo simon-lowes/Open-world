@@ -254,8 +254,8 @@ h2 { margin: min(2rem, 3vh) 0 0.2rem; font: 400 0.875rem/1.5 system-ui, sans-ser
 .places { list-style: none; }
 .places button { font: 400 min(1.6rem, 3.2vh) / 1.5 var(--serif); }
 
-.sound, .menu .again, .other { display: block; margin-top: 0.7rem; font-size: 1.05rem; }
-.menu .again, .other { margin-top: 0.2rem; }
+.sound, .weather, .menu .again, .other { display: block; margin-top: 0.7rem; font-size: 1.05rem; }
+.weather, .menu .again, .other { margin-top: 0.2rem; }
 [hidden] { display: none; }
 
 input {

@@ -1,7 +1,7 @@
 // Points of light that can be seen from far away: the glint of the pebbles, and the burning lamp as a star over the valley.
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { airUniforms } from '../air.js';
+import { AIR_GLSL, airUniforms } from '../air.js';
 
 /** The size of the picture in pixels, for points that keep their size on it. */
 const drawn = new THREE.Vector2();
@@ -29,16 +29,17 @@ export function makeGlints(most) {
   geometry.setAttribute('phase', new THREE.Float32BufferAttribute(Array.from({ length: most }, (_, i) => (i * 0.618) % 1), 1));
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: airUniforms.uTime, uTall: { value: 900 } },
+    uniforms: { ...airUniforms, uTall: { value: 900 } },
     vertexShader: /* glsl */ `
+      ${AIR_GLSL}
       attribute float phase;
-      uniform float uTime;
       uniform float uTall;
       varying float vShine;
       void main() {
         vec4 p = modelViewMatrix * vec4( position, 1.0 );
         float t = fract( uTime / 3.4 + phase );
         vShine = smoothstep( 0.0, 0.04, t ) * ( 1.0 - smoothstep( 0.05, 0.12, t ) ) * smoothstep( 10.0, 18.0, - p.z ) * ( 1.0 - smoothstep( 70.0, 95.0, - p.z ) );
+        vShine *= glowThrough( position );
         gl_Position = projectionMatrix * p;
         gl_Position.z -= 0.0006 * gl_Position.w; // in front of the pebble
         gl_PointSize = uTall * 0.034;
@@ -70,14 +71,14 @@ export function makeStar() {
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: airUniforms.uTime, uDark: airUniforms.uDark, uTall: { value: 900 }, uBright: { value: 0 } },
+    uniforms: { ...airUniforms, uTall: { value: 900 }, uBright: { value: 0 } },
     vertexShader: /* glsl */ `
+      ${AIR_GLSL}
       uniform float uTall;
-      uniform float uDark;
       varying float vFar;
       void main() {
         vec4 p = modelViewMatrix * vec4( position, 1.0 );
-        vFar = smoothstep( 60.0, 400.0, - p.z );
+        vFar = smoothstep( 60.0, 400.0, - p.z ) * glowThrough( ( modelMatrix * vec4( position, 1.0 ) ).xyz );
         gl_Position = projectionMatrix * p;
         gl_Position.z -= 0.0005 * gl_Position.w;
         gl_PointSize = uTall * 0.034 * ( 1.0 + 2.2 * uDark );
@@ -108,13 +109,11 @@ export function makeHalos(most) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(most * 3), 3));
   geometry.setAttribute('size', new THREE.BufferAttribute(new Float32Array(most), 1));
-  const { uTime, uDark } = airUniforms;
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime, uDark, uTall: { value: 900 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...airUniforms, uTall: { value: 900 } },
     vertexShader: /* glsl */ `
+      ${AIR_GLSL}
       attribute float size;
-      uniform float uTime;
-      uniform float uDark;
       uniform float uTall;
       varying float vShine;
       varying float vFar;
@@ -126,6 +125,7 @@ export function makeHalos(most) {
         vFar = 1.0 - smoothstep( least, 5.0 * least, seen );
         vShine = uDark * ( 0.94 + 0.06 * sin( uTime * 8.3 + position.x * 5.0 ) );
         vShine *= smoothstep( 0.5 * wide, 1.8 * wide, - p.z ) * exp( - length( p.xyz ) * 0.00016 ); // whoever stands in it does not see it
+        vShine *= glowThrough( position );
         gl_Position = projectionMatrix * p;
         gl_Position.z -= 0.0005 * gl_Position.w;
         gl_PointSize = size > 0.0 ? clamp( seen, least, 500.0 ) : 0.0;

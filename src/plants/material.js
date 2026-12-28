@@ -85,11 +85,12 @@ const FRAGMENT = {
   if ( vPlant.x > 0.5 && ! gl_FrontFacing ) normal = - normal;
   vec3 nonPerturbedNormal = normal;`,
   // Light bounces about between leaves and off the ground, so trees and rocks are never as dark in the shade as a wall.
-  // More of it comes from the sunny half of the sky, which keeps the facets apart, and boughs let it through.
+  // More of it comes from the sunny half of the sky, which keeps the facets apart, and boughs let it through. When it rains
+  // there is only the grey sky, the same for all: trees would glow in it, brighter than the meadow they stand in.
   '#include <lights_fragment_end>': /* glsl */ `
   #include <lights_fragment_end>
   float sunny = dot( normalize( vNormal ), ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz );
-  reflectedLight.indirectDiffuse *= ( 1.0 + ( 1.3 + 0.9 * sunny ) * vPlant.x ) * vPlant.y;`,
+  reflectedLight.indirectDiffuse *= ( 1.0 + ( 1.3 + 0.9 * sunny ) * ( 1.0 - 0.6 * uRain ) * vPlant.x ) * vPlant.y;`,
 };
 
 /** Make a built-in material draw plants. */

@@ -37,6 +37,11 @@ describe('the words of the adventure', () => {
     without(/\b(thee|thou|thy|ye|hath|doth|aye|nay|m’lord|traveller|traveler|hero|chosen|destiny|quest|adventurer)\b/i, 'an old-timey word');
   });
 
+  it('are true in any weather', () => {
+    without(/\b(moon|stars?|sky|clouds?|shadows?)\b/i, 'something that nobody sees in the rain');
+    without(/you can see it from here\./i, 'something that mist may hide');
+  });
+
   it('keep away from the names of other games', () => {
     without(/\b(scrolls?|elder|skyrim|beacon|bonfire|kindle|ember|hollowed|sunstone|hearthstone|dawn|dragon)\b/i, 'a name');
     without(/keeper of the light/i, 'a name');

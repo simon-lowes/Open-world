@@ -78,8 +78,8 @@ function buildButterflies(world, flowers) {
   return {
     butterflies,
     mesh: flight.mesh,
-    update(dt, time, player) {
-      step(dt, time, player);
+    update(dt, time, player, rain) {
+      step(dt, time, player, rain);
       butterflies.forEach((b, i) => {
         place.makeRotationFromEuler(turn.set(b.pitch, b.yaw, 0)).scale(at.setScalar(b.size)).setPosition(b.x, b.y, b.z);
         flight.place(i, place, b.wings, 0);
@@ -111,6 +111,7 @@ export function buildAnimals(world, flowers = { look: () => null }) {
   object.add(...kinds.map((k) => k.drawing.mesh), ...reflections.map((r) => r.mesh), ripples.mesh, flying);
 
   let watch = null;
+  let rain = 0;
   return {
     object,
     herds,
@@ -130,12 +131,17 @@ export function buildAnimals(world, flowers = { look: () => null }) {
       ripples.update(dt, camera.position, swimmers);
       if (!flying.visible) return;
       small.update(dt, player);
-      flutter.update(dt, time, player);
+      flutter.update(dt, time, player, rain);
     },
 
     /** Takes one of the times of day from src/times.js. */
     setTime({ asleep }) {
       flying.visible = !asleep;
+    },
+
+    /** How hard it pours, from 0 to 1. */
+    setRain(falling) {
+      rain = falling;
     },
   };
 }

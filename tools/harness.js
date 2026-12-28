@@ -1,13 +1,15 @@
 // Shows one part of the game on its own, for building and for screenshots.
-//   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real&day=evening
+//   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real&day=evening&weather=mist
 // `light=4,1.8` tries another strength for the sun and the sky. `above=1` counts the heights in cam and look from the ground.
-// The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time), setTime(time) }.
+// The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time), setTime(time),
+// setRain(falling) }. Only demo=all has drops in the rain, the others just its light.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { aimSunShadow, airUniforms, AIR_GLSL, withAir } from '../src/air.js';
 import { CAMERA } from '../src/config.js';
 import { createDaylight } from '../src/daylight.js';
 import { START, TIMES } from '../src/times.js';
+import { falling, WEATHERS } from '../src/weather.js';
 import { fakeWorld } from './fakeworld.js';
 
 const q = new URLSearchParams(location.search);
@@ -117,6 +119,8 @@ if (q.get('ground') !== '0' && world.fake) {
 const name = q.get('demo');
 const part = name ? await (await import(`./demos/${name}.js`)).demo(bench) : null;
 part?.setTime?.(TIMES[Object.hasOwn(TIMES, q.get('day')) ? q.get('day') : START]);
+const weather = WEATHERS[Object.hasOwn(WEATHERS, q.get('weather')) ? q.get('weather') : 'clear'];
+part?.setRain?.(falling(weather.rain));
 
 const frames = Number(q.get('frames') ?? 2);
 let count = 0;
@@ -127,6 +131,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // the first frame can be stamped before `last`
   last = now;
   if (!q.get('time')) airUniforms.uTime.value += dt;
+  daylight.weather(dt, weather, camera.position.y);
   part?.update?.(dt, airUniforms.uTime.value, camera, renderer);
   aimSunShadow(sun, camera.position.x, camera.position.y, camera.position.z);
   renderer.render(scene, camera);

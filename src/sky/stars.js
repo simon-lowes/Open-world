@@ -1,7 +1,7 @@
 // The stars: points on the inside of the sky, in one draw. Mountains and clouds hide them, and near the horizon the haze does.
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { airUniforms } from '../air.js';
+import { AIR_GLSL, airUniforms } from '../air.js';
 import { pointed } from '../things/points.js';
 import { lerp, random } from '../world/noise.js';
 import { MILKY_WAY } from './dome.js';
@@ -11,7 +11,7 @@ const [SCATTERED, IN_THE_BAND] = [1500, 900];
 const TINTS = [[1, 0.98, 0.95], [0.75, 0.85, 1], [0.86, 0.92, 1], [1, 0.85, 0.66], [0.93, 0.95, 1]];
 
 const vertexShader = /* glsl */ `
-uniform float uTime;
+${AIR_GLSL}
 uniform float uStars;
 uniform float uTall;
 attribute vec3 tint;
@@ -21,6 +21,7 @@ void main() {
   float up = position.y / ${FAR.toFixed(1)};
   float twinkle = 1.0 - ( 0.35 - 0.25 * up ) * ( 0.5 + 0.5 * sin( uTime * ( 2.0 + 3.0 * star.y ) + star.y * 70.0 ) );
   vColor = tint * uStars * twinkle * ( 0.3 + 0.9 * star.x ) * smoothstep( 0.02, 0.24, up );
+  if ( uMist.x > 0.0 ) vColor *= skyThroughMist( cameraPosition, normalize( position ) );
   gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 );
   gl_PointSize = uTall / 720.0 * mix( 1.7, 5.2, star.x );
 }
@@ -60,9 +61,8 @@ export function buildStars() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3));
   geometry.setAttribute('star', new THREE.Float32BufferAttribute(star, 2));
-  const { uTime, uStars } = airUniforms;
   const material = new THREE.ShaderMaterial({
-    vertexShader, fragmentShader, uniforms: { uTime, uStars, uTall: { value: 720 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader, fragmentShader, uniforms: { ...airUniforms, uTall: { value: 720 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const stars = pointed(material, geometry, 11); // after the sky
   stars.name = 'stars';

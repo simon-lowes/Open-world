@@ -1,5 +1,5 @@
 // Butterflies that flutter from flower to flower around the player, and fly up when one comes close. Where few flowers
-// grow there are few of them, and where there are none they stay away. Nothing here needs a browser.
+// grow there are few of them, where there are none they stay away, and in the rain they hide. Nothing here needs a browser.
 
 import { clamp, lerp, random, smooth } from '../world/noise.js';
 import { ahead, facing, FULL_TURN, passes, turnBetween } from './ground.js';
@@ -17,7 +17,7 @@ const UPRIGHT = 1.45; // radians: the angle of closed wings
 
 /**
  * @param flowers the flowers around the player, as src/plants/flowers.js finds them
- * @returns {{ butterflies: object[], step(dt: number, time: number, player: { x: number, y: number, z: number, speed: number }): void }}
+ * @returns {{ butterflies: object[], step(dt: number, time: number, player: { x: number, y: number, z: number, speed: number }, rain?: number): void }}
  */
 export function createButterflies(world, flowers, seed) {
   const rand = random(seed);
@@ -100,13 +100,13 @@ export function createButterflies(world, flowers, seed) {
 
   return {
     butterflies,
-    step(dt, time, player) {
-      const welcome = MOST * smooth(0, THICK, thickness);
+    step(dt, time, player, rain = 0) {
+      const welcome = MOST * smooth(0, THICK, thickness) * (1 - Math.min(1, 2 * rain));
       butterflies.forEach((b, i) => {
         const far = Math.hypot(b.x - player.x, b.z - player.z);
         if ((b.flower || b.flight) && far > SEEN[1]) Object.assign(b, { flower: null, flight: null }); // left behind
         if (b.flight) fly(b, dt, time, player);
-        else if (b.flower) sit(b, dt, time, player, i < welcome + 2);
+        else if (b.flower) sit(b, dt, time, player, i < welcome + (rain ? 0 : 2));
         else {
           b.shows = b.size = 0;
           b.left -= dt;

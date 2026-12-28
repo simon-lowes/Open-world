@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { createFeet, createFolkFeet, soundPlaces } from '../src/hearing.js';
-import { FINDS, LEDGE, RIVER } from '../src/layout.js';
+import { createFeet, createFolkFeet, soundPlaces, soundsOfRain } from '../src/hearing.js';
+import { CASTLES, FINDS, inCastle, LEDGE, RIVER } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
 
@@ -81,6 +81,32 @@ describe('what the player hears', () => {
     const more = soundPlaces(world, [fire]).filter((p) => !soundPlaces(world).some((q) => q.x === p.x && q.z === p.z));
     assert.equal(more.length, 1);
     assert.deepEqual([more[0].name, more[0].x, more[0].y, more[0].z], ['fire', 100, 200, 300]);
+  });
+});
+
+describe('the sound of the rain', () => {
+  let world;
+  before(async () => {
+    world = await createWorld();
+  });
+  const near = CASTLES.find((c) => c.id === 'near');
+  const heard = (right, front, rain = 1) => {
+    const [x, z] = inCastle(near, right, front);
+    return soundsOfRain(world, { x, y: near.y, z }, rain);
+  };
+
+  it('is all around in the open, and drums on the stone overhead when the player stands in a gateway', () => {
+    const [yard, gateway] = [heard(0, 10), heard(0, 27)];
+    assert.ok(yard.rain > 0.95 && yard.roof < 0.05, `in the yard ${JSON.stringify(yard)}`);
+    assert.ok(gateway.roof > 0.95 && gateway.rain < 0.5 && gateway.rain > 0.1, `in the gateway ${JSON.stringify(gateway)}`);
+  });
+
+  it('is as loud as it rains, and not there at all while it is dry', () => {
+    for (const front of [10, 27]) {
+      const [none, half, all] = [0, 0.5, 1].map((rain) => heard(0, front, rain));
+      assert.deepEqual(none, { rain: 0, roof: 0 });
+      for (const name of ['rain', 'roof']) assert.ok(all[name] === 0 || (half[name] < 0.7 * all[name] && half[name] > 0.3 * all[name]), `${name}: ${half[name]} of ${all[name]}`);
+    }
   });
 });
 

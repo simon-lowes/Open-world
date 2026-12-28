@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SUN_DIR } from '../src/config.js';
-import { START, TIMES } from '../src/times.js';
+import { covered, START, TIMES } from '../src/times.js';
 
 const { morning, afternoon, evening, night } = TIMES;
 const deg = 180 / Math.PI;
@@ -80,5 +80,61 @@ describe('the four times of day', () => {
     assert.equal(night.shown.uStars, 1);
     assert.equal(night.shown.uDark, 1);
     assert.ok(evening.shown.uDark > 0.3 && evening.shown.uDark < 1, 'in the evening the first windows glow');
+  });
+});
+
+describe('mist and rain', () => {
+  const all = Object.entries(TIMES);
+  const same = (id, a, b, what) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9 + 0.04 * b[i], `${what} in the ${id}: ${a} and ${b}`));
+
+  it('give the mist the colour of the hour: brighter than the haze, and warm when the sun is low', () => {
+    const inIt = ({ mist, shown }) => bright(shown.uAirSky.map((v, i) => v + mist[i]));
+    for (const [id, time] of all) {
+      const white = inIt(time) / bright(time.shown.uAirSky);
+      assert.ok(white > 1.12 && white < 2.2, `in the ${id} it is ${white} times as bright as the haze`);
+    }
+    assert.ok(evening.mist[0] > evening.mist[1], 'it is rosy in the evening');
+    assert.ok(inIt(night) < 0.3 * inIt(evening), 'and does not shine at night');
+  });
+
+  it('hide the sun and the stars behind grey clouds', () => {
+    for (const [id, time] of all) {
+      const { shown } = covered(time);
+      for (const [name, value] of Object.entries(shown)) {
+        if (['uCover', 'uAirHaze', 'uMistMore'].includes(name)) continue;
+        assert.deepEqual([value].flat().length, [time.shown[name]].flat().length, `${name} is no number of the ${id}`);
+        assert.ok([value].flat().every((v) => v >= 0 && Number.isFinite(v)), `${name}: ${value}`);
+      }
+      for (const name of ['uSkyBand', 'uSkyGlow', 'uSkyCore', 'uStreaks', 'uHalo', 'uWhiteSun', 'uSpark', 'uSparkPath']) assert.deepEqual(shown[name], [0, 0, 0], `${name} in the ${id}`);
+      assert.equal(shown.uStars, 0);
+      assert.ok(shown.uCover > 0.5 && shown.uCloudShade > 0.8, 'the whole valley lies in the shadow of the clouds');
+      assert.ok(bright(shown.uAirSky) < 0.85 * bright(time.shown.uAirSky), `the sky gets darker in the ${id}`);
+      assert.ok(bright(shown.uSkyHigh) < bright(shown.uAirSky), 'and is darkest overhead');
+      assert.ok(bright(shown.uMistMore) < 0.5 * bright(time.mist), 'and the mist is as grey as the sky');
+      assert.ok(shown.uDark >= time.shown.uDark && shown.uDark > 0.25 && shown.uDark <= 1, 'fires and windows shine a little by day as well');
+      if (id === 'night') continue;
+      const { uAirSky } = shown;
+      assert.ok(Math.max(...uAirSky) / Math.min(...uAirSky) < 1.5, `it is grey: ${uAirSky}`);
+    }
+  });
+
+  it('leave enough light to find the way', () => {
+    const day = onTheGround(afternoon);
+    for (const [id, time] of all) {
+      const { sky, shown } = covered(time);
+      const wet = onTheGround({ ...time, sky, sun: { ...time.sun, strength: time.sun.strength * (1 - shown.uCloudShade) } });
+      const share = wet / onTheGround(time);
+      const [least, most] = id === 'night' ? [0.8, 1] : [0.3, 0.75]; // the night is dark already
+      assert.ok(share > least && share < most, `when it rains in the ${id}, there is ${share} of the light of a clear one`);
+      assert.ok(wet > 0.09 * day, `and in the ${id} that is ${wet / day} of the light of day`);
+    }
+  });
+
+  it('give water the same light as solid ground, also when it rains', () => {
+    for (const [id, time] of all) {
+      const { sky, shown } = covered(time);
+      same(id, shown.uSkylight, sky.above.map((v) => (0.785 * v * sky.strength) / Math.PI), 'the light of the sky');
+      same(id, shown.uShaded, time.shown.uShaded.map((v, i) => (v * sky.above[i] * sky.strength) / (time.sky.above[i] * time.sky.strength)), 'the land in the mirror');
+    }
   });
 });

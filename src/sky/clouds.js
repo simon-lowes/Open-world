@@ -2,7 +2,7 @@
 // The opening view looks north, so the grand ones stand there, behind the far mountains.
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { AIR_GLSL, airUniforms } from '../air.js';
+import { airUniforms } from '../air.js';
 import { buildCloud } from './cloudshape.js';
 import { SKY_GLSL } from './dome.js';
 
@@ -63,22 +63,26 @@ void main() {
   vec3 shade = mix( uCloudLow, uCloudHigh, aLight.y );
   vColor = shade + uCloudSun * pow( vec3( aLight.x ), vec3( 1.2, 1.05, 0.9 ) ); // dim light is less golden
   vColor *= 0.95 + 0.1 * aLight.z;
-  // The feet of far clouds sink into the haze, and a cloud is gone before it jumps from the west to the east.
+  // The feet of far clouds sink into the haze, and a cloud is gone before it jumps from the west to the east. In the rain
+  // there is hardly anything left of them.
   vec3 view = p - cameraPosition;
   float far = length( view );
   float feet = 0.6 * ( 1.0 - smoothstep( 0.04, 0.2, view.y / far ) ) * smoothstep( 4000.0, 11000.0, far );
-  vMelt = vec4( skyColor( view / far ), max( feet, smoothstep( 0.76, 0.98, abs( middle ) / ${SPAN.toFixed(1)} ) ) );
+  vMelt = vec4( skyColor( view / far ), max( max( feet, 0.8 * uRain ), smoothstep( 0.76, 0.98, abs( middle ) / ${SPAN.toFixed(1)} ) ) );
   gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
 }
 `;
 
 const fragmentShader = /* glsl */ `
-${AIR_GLSL}
+${SKY_GLSL}
 varying vec3 vColor;
 varying vec3 vWorld;
 varying vec4 vMelt;
 void main() {
-  gl_FragColor = vec4( mix( applyAir( vColor, vWorld ), vMelt.rgb, vMelt.a ), 1.0 );
+  vec3 rd = normalize( vWorld - cameraPosition );
+  vec3 c = mix( inHaze( vColor, vWorld ), vMelt.rgb, vMelt.a ) * rainClouds( rd );
+  if ( uMist.x > 0.0 ) c = skyInMist( c, cameraPosition, rd );
+  gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

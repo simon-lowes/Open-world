@@ -101,6 +101,21 @@ vec3 facet( vec2 p ) {
   return vec3( d + ( d.x + d.y ) * 0.366025, hash( t.a * 2.0 + vec2( side.x, 7.0 ) ) );
 }
 
+// Rings that spread where drops fall into the water: how much of one there is at a spot. Every square has one ring after another.
+float rings( vec2 spot, float pixel ) {
+  float sum = 0.0;
+  for ( float layer = 0.0; layer < 2.0; layer ++ ) {
+    vec2 p = spot / ( 0.62 + 0.21 * layer ) + 31.7 * layer;
+    vec2 cell = floor( p );
+    float when = uTime * 1.35 + 9.0 * hash( cell + 500.0 * layer );
+    float age = fract( when );
+    vec2 middle = 0.36 + 0.28 * vec2( hash( cell + floor( when ) ), hash( cell - floor( when ) + 700.0 ) );
+    float off = abs( distance( p - cell, middle ) - 0.36 * age );
+    sum += smoothstep( 0.035 + pixel, 0.0, off ) * ( 1.0 - age ) * smoothstep( 0.0, 0.1, age ) * 0.035 / ( 0.035 + pixel );
+  }
+  return sum;
+}
+
 // Sunlit colour and height of the land, from the map made in mirror.js.
 vec4 landAt( vec2 spot ) {
   vec2 d = spot - uMirrorCentre;
@@ -150,7 +165,14 @@ vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
   hill.rgb *= mix( uShaded, vec3( 1.0 ), bakedSun( q ) * cloudSun( q ) );
   // The red glow around the sun turns brown on blue water, so here it is white.
   vec3 sky = skyColor( r ) + uWhiteSun * pow( max( dot( r, uSunDir ), 0.0 ), 80.0 );
-  vec3 c = mix( mix( air, hill.rgb, clearness( p, r, hitAt ) ), sky, smoothstep( 0.0, 0.02 + soft, open ) );
+  vec3 land = mix( air, hill.rgb, clearness( p, r, hitAt ) );
+  vec3 white = air + uMistMore;
+  float above = p.y - uAirShape.x;
+  if ( uMist.x > 0.0 ) {
+    land = mix( white, land, throughMist( above, r.y * hitAt, hitAt, q.xz ) );
+    sky = skyInMist( sky, p, r );
+  }
+  vec3 c = mix( land, sky, smoothstep( 0.0, 0.02 + soft, open ) );
 
   // The castle has a picture of its own, with 4 pixels to the metre. Look it up where the ray passes the castle's middle.
   t = dot( uCastleAt - p.xz, r.xz ) / dot( r.xz, r.xz );
@@ -158,7 +180,9 @@ vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
     vec4 spot = uCastleView * vec4( p + r * t, 1.0 );
     float blur = soft * t + spread * ( t + distance( p, cameraPosition ) );
     vec4 castle = textureLod( uCastle, 0.5 + 0.5 * spot.xy / spot.w, log2( max( 1.0, 4.0 * blur ) ) );
-    c = c * ( 1.0 - castle.a ) + mix( air * castle.a, castle.rgb, clearness( p, r, t ) );
+    vec3 walls = mix( air * castle.a, castle.rgb, clearness( p, r, t ) );
+    if ( uMist.x > 0.0 ) walls = mix( white * castle.a, walls, throughMist( above, r.y * t, t, uCastleAt ) );
+    c = c * ( 1.0 - castle.a ) + walls;
   }
   return c;
 }
@@ -255,6 +279,12 @@ void main() {
   float lit = clamp( dot( n, uSunDir ) / uSunDir.y, 0.6, 1.2 ); // every facet of the foam by itself
   c = mix( c, FOAM * ( uSunlight * uSunDir.y * sun * lit + uSkylight ) * mix( vec3( 0.65, 0.87, 0.95 ), vec3( 1.2 ), thick ), foam );
   a = mix( a, 1.0, max( foam, flash ) );
+  if ( uFalling > 0.0 && dist < 45.0 ) {
+    float ring = rings( vPos.xz, 1.5 * max( length( dFdx( vPos.xz ) ), length( dFdy( vPos.xz ) ) ) );
+    ring *= uFalling * ( 1.0 - smoothstep( 25.0, 45.0, dist ) ) * smoothstep( 0.0, 0.05, depth ) * ( 1.0 - foam );
+    c = mix( c, airColor( - eye ) * 1.1, 0.6 * min( 1.0, ring ) );
+    a = mix( a, 1.0, 0.6 * min( 1.0, ring ) );
+  }
 
   // Something warm lies on the bed: over it the water lets its light through, in a pool two metres wide.
   float sunk = 0.0;

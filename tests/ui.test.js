@@ -36,6 +36,7 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
         onGoTo: note('go'),
         onSensitivity: () => {},
         onSound: note('sound'),
+        onWeather: note('weather'),
         onRestart: note('restart'),
         onOther: note('other'),
       });
@@ -108,6 +109,21 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
       assert.equal(await state(), 'paused', 'the game stays paused');
     });
 
+    it('lets the player choose the weather, and says which it is', async () => {
+      const weather = page.getByRole('button', { name: /^Weather: / });
+      assert.equal(await weather.innerText(), 'Weather: as it comes');
+      for (const [id, name] of [['clear', 'clear'], ['mist', 'mist'], ['rain', 'rain'], [null, 'as it comes']]) {
+        await weather.click();
+        assert.deepEqual(await calls(), [['weather', id]]);
+        assert.equal(await weather.innerText(), `Weather: ${name}`);
+      }
+      assert.equal(await state(), 'paused', 'the game stays paused');
+      await ui('weather', 'mist');
+      assert.equal(await weather.innerText(), 'Weather: mist');
+      await weather.click();
+      assert.deepEqual(await calls(), [['weather', 'rain']], 'and it goes on from there');
+    });
+
     it('shows what there is to do', async () => {
       await ui('task', { title: 'Three hundred summers', text: 'Fetch the three summerstones', parts: [{ text: 'The bridge', done: true }] });
       const task = page.locator('.paused .quest');
@@ -147,7 +163,7 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
 
     it('lets the player reach everything in a tiny window', async () => {
       await page.setViewportSize({ width: 320, height: 180 });
-      for (const name of ['Continue', 'Near castle', 'Start again']) {
+      for (const name of ['Continue', 'Near castle', 'Weather: as it comes', 'Start again']) {
         await button(name).click();
         await ui('play');
         await ui('pause');

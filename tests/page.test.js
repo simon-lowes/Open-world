@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { CASTLES, inCastle } from '../src/layout.js';
+import { CASTLES, inCastle, LAKE } from '../src/layout.js';
 import { openBrowser } from '../tools/shot.mjs';
 import { serve } from '../tools/serve.mjs';
 
@@ -31,7 +31,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     await page.waitForFunction(() => window.game, null, { timeout: 60_000 });
     // Without a graphics card, drawing is slow and walking does not need it. So nothing is drawn until drawOnce() asks.
     await page.evaluate(() => {
-      const { quality, renderer } = window.game;
+      const { quality, renderer, scene, camera } = window.game;
       const draw = renderer.render;
       const nothing = () => {};
       quality.frame = nothing; // always the richest picture
@@ -56,6 +56,21 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
           };
         };
       });
+      // All the colours of the picture as it would be now. Nothing moves between two of them.
+      window.photograph = () => {
+        draw.call(renderer, scene, camera);
+        const gl = renderer.getContext();
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+        const picture = new Uint8Array(4 * width * height);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+        return picture;
+      };
+      // How much of a picture is different in another one, from 0 to 1.
+      window.changed = (a, b, much = 3) => {
+        let count = 0;
+        for (let i = 0; i < a.length; i += 4) if ([0, 1, 2].some((c) => Math.abs(a[i + c] - b[i + c]) > much)) count++;
+        return (4 * count) / a.length;
+      };
     });
   });
 
@@ -265,6 +280,22 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(Math.abs(mean(again.column, 0, 1) - mean(plain.column, 0, 1)) < 2, 'and nothing of it stays');
   });
 
+  /** What somebody who stands at one spot sees in the middle of the view when they look at another. */
+  const lookAt = (from, to) => page.evaluate(([from, to]) => {
+    const { player, controls } = window.game;
+    Object.assign(player, from);
+    const [x, y, z] = [to.x - from.x, to.y - from.y - 1.7, to.z - from.z];
+    Object.assign(controls.look, { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) });
+    return window.drawOnce();
+  }, [from, to]);
+  const ground = (x, z) => page.evaluate(([x, z]) => ({ x, y: window.game.world.heightAt(x, z), z }), [x, z]);
+  const inside = (id, right, front, up) => {
+    const site = CASTLES.find((c) => c.id === id);
+    const [x, z] = inCastle(site, right, front);
+    return { x, y: site.y + up, z };
+  };
+  const bright = ([r, g, b]) => 0.3 * r + 0.6 * g + 0.1 * b;
+
   describe('after dark', () => {
     /** Makes it another time of day, and lets the great lamp burn or not. */
     const make = (time, lamp = 'empty') => page.evaluate(([time, lamp]) => {
@@ -276,22 +307,6 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       const things = window.thingsBefore;
       Object.defineProperty(window.game.session.adventure, 'things', { get: () => things, configurable: true });
     }));
-
-    /** What somebody who stands at one spot sees in the middle of the view when they look at another. */
-    const lookAt = (from, to) => page.evaluate(([from, to]) => {
-      const { player, controls } = window.game;
-      Object.assign(player, from);
-      const [x, y, z] = [to.x - from.x, to.y - from.y - 1.7, to.z - from.z];
-      Object.assign(controls.look, { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) });
-      return window.drawOnce();
-    }, [from, to]);
-    const ground = (x, z) => page.evaluate(([x, z]) => ({ x, y: window.game.world.heightAt(x, z), z }), [x, z]);
-    const inside = (id, right, front, up) => {
-      const site = CASTLES.find((c) => c.id === id);
-      const [x, z] = inCastle(site, right, front);
-      return { x, y: site.y + up, z };
-    };
-    const bright = ([r, g, b]) => 0.3 * r + 0.6 * g + 0.1 * b;
 
     it('is dark, and what the moon shines on has lost its colour', async () => {
       const [me, meadow] = [await ground(-40, 560), await ground(-40, 548)];
@@ -357,12 +372,223 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       assert.ok(bright(near) < 60, `nobody is at home in the near castle: ${near}`);
     });
 
+    it('loses its stars and its moon bit by bit when clouds come', async () => {
+      const ledge = await ground(0, 1430);
+      await make('night');
+      const [moon, milky] = await page.evaluate(async () => {
+        const [{ airUniforms }, { MILKY_WAY }] = [await import('/src/air.js'), await import('/src/sky/dome.js')];
+        return [airUniforms.uSunDir.value.toArray(), [-MILKY_WAY[2], 0.9, MILKY_WAY[0]]]; // the second lies on the band
+      });
+      for (const [what, way] of [['the moon', moon], ['the Milky Way', milky]]) {
+        await lookAt(ledge, { x: ledge.x + 1000 * way[0], y: ledge.y + 1.7 + 1000 * way[1], z: ledge.z + 1000 * way[2] });
+        const jump = await page.evaluate(async () => {
+          const { uStars } = (await import('/src/air.js')).airUniforms;
+          const before = uStars.value;
+          const [more, less] = [0.505, 0.495].map((v) => {
+            uStars.value = v;
+            return window.photograph();
+          });
+          uStars.value = before;
+          return more.reduce((most, v, i) => Math.max(most, Math.abs(v - less[i])), 0);
+        });
+        assert.ok(jump <= 4, `${what}: the sky changes by ${jump} at one blow`);
+      }
+    });
+
     it('is not too heavy to draw either', async () => {
       await make('night', 'lit');
       for (const [what, from, to] of [
         ['the valley from the ledge', await ground(0, 1430), await ground(0, 0)],
         ['the yard of the lake castle', inside('lake', 3, 26, 0), inside('lake', 16, 18, 1.7)],
         ['the court of the high castle', inside('high', 15, 15, 8.4), inside('high', -20, 8, 11)],
+      ]) {
+        const { calls, triangles } = await lookAt(from, to);
+        assert.ok(calls < MOST_DRAWS, `${what}: ${calls} draws`);
+        assert.ok(triangles < MOST_TRIANGLES, `${what}: ${triangles} triangles`);
+      }
+    });
+  });
+
+  describe('in the weather', () => {
+    const weather = (kind) => page.evaluate((kind) => window.game.weather.choose(kind), kind);
+    after(() => weather('clear').then(() => weather(null)));
+    const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])); // how different two colours are
+
+    it('has a white lake of mist in the valley, out of which castles and hills stand', async () => {
+      const ledge = await ground(0, 1430);
+      const low = await Promise.all([[-80, 900], [-40, 620], [0, 700], [40, 580], [-200, 700]].map((spot) => ground(...spot)));
+      const keep = inside('near', 0, -14, 22);
+      const see = async (kind) => {
+        await weather(kind);
+        const colours = [];
+        for (const spot of [...low, keep]) colours.push((await lookAt(ledge, spot)).middle);
+        return colours;
+      };
+      const [clear, misty] = [await see('clear'), await see('mist')];
+      const [wall, wallInMist] = [clear.pop(), misty.pop()];
+      misty.forEach((colour, i) => {
+        assert.ok(bright(colour) > bright(clear[i]) + 25, `the meadow ${i} is ${clear[i]} on a clear day and ${colour} in the mist`);
+        assert.ok(apart(colour, misty[0]) < 30, `and all of it is as white: ${misty.join(' | ')}`);
+      });
+      assert.ok(apart(wall, wallInMist) < 20, `the castle is as clear as ever: ${wall} and ${wallInMist}`);
+    });
+
+    it('lets whoever stands in the mist see where they are going, but not how far it is', async () => {
+      const [me, near, far] = [await ground(16, 803), await ground(23, 778), await ground(-150, 500)];
+      const see = async (kind) => {
+        await weather(kind);
+        await lookAt(me, near); // the mist thins around whoever has just come
+        return [(await lookAt(me, near)).middle, (await lookAt(me, far)).middle];
+      };
+      const [[grass, wood], [grassInMist, white]] = [await see('clear'), await see('mist')];
+      assert.ok(apart(grass, grassInMist) < 0.5 * apart(grass, white), `the grass is ${grass}, in the mist ${grassInMist}, and the mist itself ${white}`);
+      assert.ok(apart(wood, white) > 60 && Math.max(...white) - Math.min(...white) < 30, `what is far away is gone: ${wood} and ${white}`);
+    });
+
+    it('has a sky without blue and a darker valley when it rains', async () => {
+      const [ledge, slope] = [await ground(0, 1430), await ground(10, 1395)];
+      const see = async (kind) => {
+        await weather(kind);
+        const up = { x: 300, y: ledge.y + 1200, z: -900 };
+        return [(await lookAt(ledge, up)).middle, (await lookAt(ledge, slope)).middle];
+      };
+      const [[blue, green], [grey, wet]] = [await see('clear'), await see('rain')];
+      assert.ok(blue[2] > 1.4 * blue[0] && grey[2] < 1.25 * grey[0], `the sky is ${blue}, and in the rain ${grey}`);
+      assert.ok(bright(wet) < 0.85 * bright(green) && bright(wet) > 0.4 * bright(green), `the land is ${green}, and in the rain ${wet}`);
+    });
+
+    it('leaves no tree glowing in the grey light of the rain: against the meadow its crown is no brighter than in the sun', async () => {
+      const oaks = await page.evaluate(async () => {
+        const { TREE_KINDS } = await import('/src/config.js');
+        const { trees, heightAt } = window.game.world;
+        const alone = (i) => trees.x.every((x, k) => k === i || Math.hypot(x - trees.x[i], trees.z[k] - trees.z[i]) > 14);
+        const found = [];
+        for (let i = 0; i < trees.count && found.length < 6; i++) {
+          const kind = TREE_KINDS[trees.kind[i]];
+          const [x, y, z] = [trees.x[i], trees.y[i], trees.z[i]];
+          if (kind.id !== 'oak' || Math.hypot(x, z) > 900 || !alone(i)) continue;
+          const from = { x, y: heightAt(x, z + 40), z: z + 40 };
+          if (Math.abs(from.y - y) < 2) found.push({ from, crown: { x, y: y + 0.68 * kind.height * trees.size[i], z }, meadow: { x, y: heightAt(x, z + 22), z: z + 22 } });
+        }
+        return found;
+      });
+      assert.equal(oaks.length, 6);
+      const see = async (kind) => {
+        await weather(kind);
+        const seen = [0, 0];
+        for (const { from, crown, meadow } of oaks) {
+          seen[0] += bright((await lookAt(from, crown)).middle) / oaks.length;
+          seen[1] += bright((await lookAt(from, meadow)).middle) / oaks.length;
+        }
+        return seen;
+      };
+      const [sunny, rainy] = [await see('clear'), await see('rain')];
+      assert.ok(rainy[0] / rainy[1] < sunny[0] / sunny[1], `crowns and meadow are ${sunny} in the sun, and ${rainy} in the rain`);
+    });
+
+    it('hides the sun behind the rain clouds', async () => {
+      const ledge = await ground(0, 1430);
+      const [x, y, z] = await page.evaluate(async () => (await import('/src/air.js')).airUniforms.uSunDir.value.toArray());
+      const sky = (aside) => ({ x: ledge.x + 1000 * (x + aside), y: ledge.y + 1.7 + 1000 * y, z: ledge.z + 1000 * z });
+      const see = async (kind) => {
+        await weather(kind);
+        return [(await lookAt(ledge, sky(0))).middle, (await lookAt(ledge, sky(0.08))).middle, (await lookAt(ledge, sky(0.7))).middle];
+      };
+      const [[sun, blue], [here, there, elsewhere]] = [await see('clear'), await see('rain')];
+      assert.ok(apart(sun, blue) > 30, `the sun is ${sun}, and the sky beside it ${blue}`);
+      assert.ok(apart(here, there) < 20, `in the rain they are ${here} and ${there}`);
+      const tint = ([r, , b]) => b / r;
+      assert.ok(Math.abs(tint(here) - tint(elsewhere)) < 0.06, `the clouds before the sun are ${here}, and elsewhere ${elsewhere}`);
+    });
+
+    it('lets rain fall all around the player, but not under a roof', async () => {
+      /** How much of the picture is full of drops, from 0 to 1. */
+      const drops = async (from, to) => {
+        await lookAt(from, to);
+        return page.evaluate(() => {
+          const rain = window.game.scene.getObjectByName('rain');
+          if (!rain.visible) return 0;
+          const wet = window.photograph();
+          rain.visible = false;
+          const dry = window.photograph();
+          rain.visible = true;
+          return window.changed(wet, dry);
+        });
+      };
+      const meadow = [await ground(-40, 700), await ground(-40, 660)];
+      const [gateway, wall, outside] = [inside('near', 0, 27, 0), inside('near', 3, 27, 1.7), inside('near', 0, 60, 1.7)];
+      await weather('rain');
+      const [open, under, out] = [await drops(...meadow), await drops(gateway, wall), await drops(gateway, outside)];
+      assert.ok(open > 0.02 && open < 0.3, `drops cover ${open} of the picture`);
+      assert.equal(under, 0, 'it rains in the gateway');
+      assert.ok(out > 0.001, `whoever looks out from there sees it: ${out}`);
+      await weather('clear');
+      assert.equal(await drops(...meadow), 0);
+    });
+
+    it('has rings on the water around the player, where drops fall into it', async () => {
+      await weather('rain');
+      const [[x, z]] = LAKE.ellipses;
+      const rings = async (up, ahead) => {
+        const lake = { x, y: LAKE.level + up, z };
+        await lookAt(lake, { x, y: LAKE.level, z: z - ahead });
+        return page.evaluate(async () => {
+          const { uFalling } = (await import('/src/air.js')).airUniforms;
+          const rain = window.game.scene.getObjectByName('rain');
+          const before = uFalling.value;
+          rain.visible = false;
+          const [wet, dry] = [1, 0].map((v) => {
+            uFalling.value = v;
+            return window.photograph();
+          });
+          uFalling.value = before;
+          rain.visible = true;
+          return window.changed(wet, dry);
+        });
+      };
+      const [near, far] = [await rings(0.4, 5), await rings(70, 90)];
+      assert.ok(near > 0.03, `only ${near} of the water has rings`);
+      assert.equal(far, 0, 'from far away nobody sees them');
+    });
+
+    it('lets the player hear the rain: all around in the open, and on the roof in a gateway', async () => {
+      const heard = async (kind, spot) => {
+        await weather(kind);
+        return page.evaluate((spot) => {
+          Object.assign(window.game.player, spot);
+          return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.game.sounds.around))));
+        }, spot);
+      };
+      await page.evaluate(() => window.game.controls.play());
+      const [open, under, dry] = [await heard('rain', await ground(-40, 700)), await heard('rain', inside('near', 0, 27, 0)), await heard('clear', await ground(-40, 700))];
+      assert.ok(open.rain > 0.95 && open.roof < 0.05, `in the open: ${JSON.stringify(open)}`);
+      assert.ok(under.roof > 0.8 && under.rain < 0.5, `in the gateway: ${JSON.stringify(under)}`);
+      assert.deepEqual(dry, { rain: 0, roof: 0 });
+      await page.evaluate(() => window.game.controls.pause());
+    });
+
+    it('is what the player chooses in the pause menu', async () => {
+      const line = page.locator('.menu .weather');
+      await weather(null);
+      await page.evaluate(() => {
+        window.game.controls.play();
+        window.game.controls.pause();
+      });
+      assert.match(await line.innerText(), /as it comes$/);
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        await line.evaluate((button) => button.click());
+        seen.push(await page.evaluate(() => [window.game.weather.chosen, window.game.weather.rain]));
+      }
+      assert.deepEqual(seen.map(([chosen]) => chosen), ['clear', 'mist', 'rain', null]);
+      assert.equal(seen[2][1], 1, 'at once, so that it can be seen behind the menu');
+    });
+
+    it('is not too heavy to draw when it rains', async () => {
+      await weather('rain');
+      for (const [what, from, to] of [
+        ['the valley from the ledge', await ground(0, 1430), await ground(0, 0)],
+        ['the yard of the lake castle', inside('lake', 3, 26, 0), inside('lake', 16, 18, 1.7)],
       ]) {
         const { calls, triangles } = await lookAt(from, to);
         assert.ok(calls < MOST_DRAWS, `${what}: ${calls} draws`);

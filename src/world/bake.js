@@ -96,7 +96,8 @@ function blur(data, nx, nz, r) {
 }
 
 /**
- * Gets everything ready that throws shadows. Returns `from(direction)`, which works out the light from there:
+ * Gets everything ready that throws shadows. Returns `tops`, a grid with the highest thing at every spot of the valley: the
+ * ground, a roof or the crown of a tree. And `from(direction)`, which works out the light from there:
  *   height   grid of shadow heights over the valley
  *   ground   two bytes for each of its points: how much sun the ground there gets, and how open it is to the sky
  * Also stores in `land.suns` how much sun each triangle of the land gets, as one byte for each time of day in src/times.js.
@@ -168,6 +169,7 @@ export function createSunlight({ land, buildings, trees }) {
   const open = Uint8Array.from(cover, (v) => 255 * (1 - 0.32 * smooth(0, 9, v)));
 
   return {
+    tops,
     from(direction) {
       const shade = sweep(tops, mountains(direction), direction);
       const bytes = new Uint8Array(ground.data.length * 2);
