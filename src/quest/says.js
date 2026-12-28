@@ -2,7 +2,8 @@
 // adventure has come. Asking changes the state, so that nobody says the same thing twice. Runs in Node.
 
 import { isLit, talksWith } from './state.js';
-import { END, GATE, MEETING, RETURN, SPEAKERS, YARD } from './words.js';
+import { TIMES } from '../times.js';
+import { END, GATE, MEETING, REST, RETURN, SPEAKERS, YARD } from './words.js';
 
 /** The box of MEETING.after that tells the player what to do. */
 export const THE_TASK = 3;
@@ -75,6 +76,15 @@ function questions(state) {
 const carries = ({ stage, stones }) => stage === 'fetch' && stones.length > 0;
 /** Two answers, or more, that end the talk with some boxes of their own and then the `rest`. */
 const either = (answers, rest) => answers.map((a, i) => ask(`answer ${i}`, { ask: a.ask, say: [...a.say, ...rest] }, { last: true }));
+
+/** Beside a fire: until when the player rests. The times come in the order in which they will, and each answer is the id of one, or `leave`. */
+export function restSays({ time }) {
+  const all = Object.keys(TIMES);
+  const now = all.indexOf(time);
+  const until = (id, words) => ask(id, { ask: words, say: [] }, { last: true });
+  const coming = [...all.slice(now + 1), ...all.slice(0, now)].map((id) => until(id, REST.until[id]));
+  return { id: 'rest', name: '', boxes: [REST.ask], questions: [...coming, until('leave', REST.leave)] };
+}
 
 /** Behind the shut gate of the lake castle. */
 export function gateSays(state) {

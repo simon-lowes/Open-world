@@ -7,6 +7,7 @@ import { rect, ring, round, sweep } from './walls.js';
 
 export const style = {
   seed: 11,
+  home: 'later', // when there are people behind its windows
   deep: 8,
   fine: 0.9,
   gate: { y: 0, z: 31 },

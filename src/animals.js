@@ -107,7 +107,8 @@ export function buildAnimals(world, flowers = { look: () => null }) {
   const swimmers = families.flatMap((f) => f.animals);
   const small = buildFlocks(world);
   const flutter = buildButterflies(world, flowers);
-  object.add(...kinds.map((k) => k.drawing.mesh), ...reflections.map((r) => r.mesh), ripples.mesh, small.mesh, flutter.mesh);
+  const flying = new THREE.Group().add(small.mesh, flutter.mesh); // those that are asleep at night
+  object.add(...kinds.map((k) => k.drawing.mesh), ...reflections.map((r) => r.mesh), ripples.mesh, flying);
 
   let watch = null;
   return {
@@ -127,8 +128,14 @@ export function buildAnimals(world, flowers = { look: () => null }) {
       for (const { animals, drawing } of kinds) drawing.show(animals, camera.position, forward);
       for (const image of reflections) image.update();
       ripples.update(dt, camera.position, swimmers);
+      if (!flying.visible) return;
       small.update(dt, player);
       flutter.update(dt, time, player);
+    },
+
+    /** Takes one of the times of day from src/times.js. */
+    setTime({ asleep }) {
+      flying.visible = !asleep;
     },
   };
 }

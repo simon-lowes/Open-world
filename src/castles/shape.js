@@ -12,19 +12,26 @@ import { lin } from '../config.js';
  */
 export const paint = (from, to = from, spread = 0.05, boards) => ({ from: lin(from), to: lin(to), spread, boards });
 
+const DARK = [[0, 0], [0, 0], [0, 0]];
+
 export class Shape {
-  /** `deep` is how far the foundations reach below the ground. `fine` below 1 builds with larger blocks of stone. */
-  constructor(site, { paints, seed, deep, fine = 1 }) {
+  /**
+   * `deep` is how far the foundations reach below the ground. `fine` below 1 builds with larger blocks of stone. `home` says when
+   * there are people behind the windows (windows.js).
+   */
+  constructor(site, { paints, seed, deep, fine = 1, home }) {
     const length = Math.hypot(...site.gate);
     this.frame = { x: site.x, y: site.y, z: site.z, sin: site.gate[0] / length, cos: site.gate[1] / length };
     this.ground = site.y;
     this.deep = deep;
     this.fine = fine;
+    this.home = home;
     this.seed = seed;
     this.paints = paints;
     this.positions = [];
     this.normals = [];
     this.colors = [];
+    this.panes = []; // two numbers for each corner: how much light shines through it after dark (windows.js)
     this.colliders = [];
     this.flags = [];
     this.fires = [];
@@ -82,8 +89,11 @@ export class Shape {
     return [(from[0] + (to[0] - from[0]) * mix) * k, (from[1] + (to[1] - from[1]) * mix) * k, (from[2] + (to[2] - from[2]) * mix) * k];
   }
 
-  /** A triangle, corners counter-clockwise as seen from outside. Those without any area are left out. */
-  tri(a, b, c, color) {
+  /**
+   * A triangle, corners counter-clockwise as seen from outside. Those without any area are left out. `lit` is for windows: how
+   * much light shines through each corner.
+   */
+  tri(a, b, c, color, lit = DARK) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -96,11 +106,12 @@ export class Shape {
       this.normals.push(wx, wy, wz);
       this.colors.push(color[0], color[1], color[2]);
     }
+    for (const [now, later] of lit) this.panes.push(255 * now, 255 * later);
   }
 
-  quad(a, b, c, d, color) {
-    this.tri(a, b, c, color);
-    this.tri(a, c, d, color);
+  quad(a, b, c, d, color, lit = DARK) {
+    this.tri(a, b, c, color, lit === DARK ? DARK : [lit[0], lit[1], lit[2]]);
+    this.tri(a, c, d, color, lit === DARK ? DARK : [lit[0], lit[2], lit[3]]);
   }
 
   /** A box to bump into, from the foundations up to y1. */
@@ -122,9 +133,12 @@ export class Shape {
     this.flags.push({ x, y, z, length, width, color });
   }
 
-  /** A flame about `size` metres high that burns at this point. */
-  fire(at, size) {
+  /**
+   * A flame about `size` metres high that burns at this point. If there is a wall behind it, its light seems to come from `out`
+   * metres in front of it, so that it falls on that wall and does not only graze it.
+   */
+  fire(at, size, out = 0) {
     const [x, y, z] = this.toWorld(at);
-    this.fires.push({ x, y, z, size });
+    this.fires.push({ x, y, z, size, out: [out * this.frame.sin, out * this.frame.cos] });
   }
 }

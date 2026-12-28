@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { GROUND, TREE_KINDS } from '../src/config.js';
+import { GROUND, NEAR_SHADOW, TREE_KINDS } from '../src/config.js';
 import { CARPETS, createCarpet } from '../src/plants/cover.js';
 import { rockShapes } from '../src/plants/rocks.js';
 import { NUMBERS_PER_TRIANGLE } from '../src/plants/shape.js';
@@ -10,8 +10,9 @@ import { arrange, leafColor, NUMBERS_PER_PLANT } from '../src/plants/standing.js
 import { treeShapes, VARIANTS } from '../src/plants/trees.js';
 import { undergrowthShapes } from '../src/plants/undergrowth.js';
 import { buildPlants } from '../src/plants.js';
+import { TIMES } from '../src/times.js';
 import { createWorld } from '../src/world/index.js';
-import { random } from '../src/world/noise.js';
+import { clamp, random } from '../src/world/noise.js';
 import { fakeWorld } from '../tools/fakeworld.js';
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -240,6 +241,32 @@ describe('all plants together', () => {
         const tree = new THREE.Sphere(new THREE.Vector3(trees.x[i], trees.y[i] + height / 2, trees.z[i]), height / 2);
         if (Math.hypot(trees.x[i] - eye[0], trees.y[i] - eye[1], trees.z[i] - eye[2]) > 130 || !view.intersectsSphere(tree)) continue;
         assert.ok(full.includes(`${Math.fround(trees.x[i])} ${Math.fround(trees.z[i])}`), `the tree at ${trees.x[i].toFixed(1)}, ${trees.z[i].toFixed(1)} is missing`);
+      }
+    }
+  });
+
+  it('lets every tree throw its shadow whose shadow comes near, however long it is at that time of day', () => {
+    const world = fakeWorld();
+    const plants = buildPlants(world);
+    const { trees } = world;
+    for (const [id, time] of Object.entries(TIMES)) {
+      plants.setTime(time);
+      for (const [x, z, yaw] of [[120, 0, 0], [-200, 90, 2], [0, 0, 1]]) {
+        const { meshes } = look(plants, [x, world.heightAt(x, z) + 1.7, z], yaw);
+        const near = meshes.find((m) => m.castShadow);
+        near.onBeforeShadow();
+        const { array } = near.geometry.attributes.place.data;
+        const casting = new Set(Array.from({ length: near.geometry.instanceCount }, (_, i) => `${array[i * NUMBERS_PER_PLANT]} ${array[i * NUMBERS_PER_PLANT + 2]}`));
+        near.onAfterShadow();
+        for (let i = 0; i < trees.count; i++) {
+          const [dx, dz] = [trees.x[i] - x, trees.z[i] - z];
+          if (Math.hypot(dx, dz) > 125) continue;
+          const tall = TREE_KINDS[trees.kind[i]].height * trees.size[i];
+          const [sx, sz] = [(-time.from[0] / time.from[1]) * tall, (-time.from[2] / time.from[1]) * tall];
+          const along = clamp(-(dx * sx + dz * sz) / (sx * sx + sz * sz), 0, 1);
+          if (Math.hypot(dx + along * sx, dz + along * sz) > NEAR_SHADOW.full) continue;
+          assert.ok(casting.has(`${Math.fround(trees.x[i])} ${Math.fround(trees.z[i])}`), `in the ${id} the tree at ${trees.x[i].toFixed(1)}, ${trees.z[i].toFixed(1)} has no shadow`);
+        }
       }
     }
   });

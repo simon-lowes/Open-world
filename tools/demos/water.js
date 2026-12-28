@@ -14,5 +14,5 @@ export function demo({ scene, world }) {
     parts.push(makeBuildings(world.castles));
   }
   scene.add(...parts.map((part) => part.object));
-  return { update: (...now) => parts.forEach((part) => part.update(...now)) };
+  return { update: (...now) => parts.forEach((part) => part.update(...now)), setTime: (time) => parts.forEach((part) => part.setTime?.(time)) };
 }

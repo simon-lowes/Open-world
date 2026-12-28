@@ -47,7 +47,7 @@ export function buildLandMeshes(world) {
         p.color[at * 4 + c] = Math.round(Math.min(1, colors[n + c]) * 65535);
       }
       p.color[at * 4 + 3] = 65535;
-      p.sun[at * 4] = land.sun ? land.sun[t] : 255;
+      for (let c = 0; c < 4; c++) p.sun[at * 4 + c] = land.suns ? land.suns[t * 4 + c] : 255;
     }
   }
 

@@ -6,7 +6,7 @@ import { buildLakeGate } from '../castles/lakegate.js';
 import { TREE_KINDS } from '../config.js';
 import { buildFinds, buildWayside } from '../finds/build.js';
 import { CASTLES, FINDS, LAKE, PLACES } from '../layout.js';
-import { bakeSunlight } from './bake.js';
+import { createSunlight } from './bake.js';
 import { buildLand } from './mesh.js';
 import { createWoods, layRocks, plantTrees } from './scatter.js';
 import { createValley } from './valley.js';
@@ -48,7 +48,7 @@ export async function createWorld(onProgress = () => {}) {
   const { trees, farTrees } = plantTrees(valley, woods, land);
   const rocks = layRocks(valley, land);
   await onProgress(0.75, 'Letting the sun in');
-  const sunlight = bakeSunlight({ land, buildings, trees });
+  const sunlight = createSunlight({ land, buildings, trees });
 
   const gate = buildLakeGate(CASTLES.find((c) => c.id === 'lake'));
   const colliders = [...buildings, gate].flatMap((b) => b.colliders);

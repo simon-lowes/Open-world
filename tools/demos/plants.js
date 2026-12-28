@@ -63,7 +63,7 @@ function world({ scene, camera, world, query }) {
   const plants = buildPlants(world);
   if (query.get('detail')) plants.setDetail(Number(query.get('detail')));
   scene.add(plants.object);
-  return { update: (dt, time) => plants.update(dt, time, camera) };
+  return { update: (dt, time) => plants.update(dt, time, camera), setTime: plants.setTime };
 }
 
 export function demo(bench) {

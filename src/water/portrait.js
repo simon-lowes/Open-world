@@ -21,6 +21,7 @@ export function createPortrait(castle, level) {
   geometry.setAttribute('position', new THREE.BufferAttribute(castle.positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(castle.normals, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(castle.colors, 3));
+  geometry.setAttribute('pane', new THREE.BufferAttribute(castle.panes, 2, true));
   geometry.computeBoundingSphere();
   const { center, radius } = geometry.boundingSphere;
 

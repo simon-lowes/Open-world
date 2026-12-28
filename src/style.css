@@ -192,6 +192,7 @@ kbd {
 
 /* From the middle down: what the key does, the name of a place, two lines that somebody says, and how to play. */
 .prompt { position: absolute; top: calc(50% + 2rem); inset-inline: 0; font-size: 1.1rem; text-align: center; }
+.prompt::before { content: ''; position: absolute; inset: -1.1rem calc(50% - 8rem); z-index: -1; background: radial-gradient(farthest-side, rgb(var(--dark) / 0.55), rgb(var(--dark) / 0.42) 45%, rgb(var(--dark) / 0)); } /* it can stand in the middle of a fire */
 .title { position: absolute; inset: auto 0 28.5vh; padding: 0 var(--edge); text-align: center; text-wrap: balance; transition-duration: 0.9s; }
 .title .name { font: 400 min(2.6rem, 5.6vh) / 1.2 var(--serif); }
 .title .under { font: 400 min(1.25rem, 3.2vh) / 1.4 var(--serif); }

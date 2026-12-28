@@ -3,7 +3,7 @@
 // here draws or makes a sound: step() returns what happened, and `things` and `signs` say what there is to see.
 // Runs in Node.
 
-import { turnBetween } from '../angles.js';
+import { offMiddle, turnBetween } from '../angles.js';
 import { SWING } from '../castles/lakegate.js';
 import { dawn } from '../dawn.js';
 import { CASTLES, FINDS, LEDGE, PEAK } from '../layout.js';
@@ -13,11 +13,11 @@ import { awake, HEALTH } from './fight.js';
 import { createFolk } from './folk.js';
 import { createGathering } from './gathering.js';
 import { dryFor, inReach, placesIn, towards } from './places.js';
-import { gateSays, keeperSays, THE_TASK, yardSays } from './says.js';
+import { gateSays, keeperSays, restSays, THE_TASK, yardSays } from './says.js';
 import { marksOf, taskOf } from './signs.js';
 import { fresh, isLit, readState } from './state.js';
 import { createTalk } from './talk.js';
-import { CARRIED, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN, YARD } from './words.js';
+import { CARRIED, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, REST, RETURN, SPEAKERS, TAKEN, YARD } from './words.js';
 
 const rad = Math.PI / 180;
 
@@ -29,6 +29,9 @@ const FACE = 1.22; // metres from the ground to the eyes of the keeper, who sits
 const COLD = { dark: 0.8, moved: 2.5, up: 3.3, light: 4.4, tip: 6 }; // seconds after the player went cold
 const EASE = 0.8; // and those who did it strike this much less hard the next time
 const FLARE = 9; // metres from a cold hearth at which it flares up
+const HEARTH = { reach: 1.9, seen: 38 * rad, near: 5, tell: 10 }; // metres from the flames within which one can rest and how near to the middle of the view they have to be, and metres and seconds until the player is told about it
+const RESTS = { dark: 0.9, moved: 1.4, up: 2.2, light: 3.4 }; // seconds after the player has sat down there, as for COLD
+const SAFE = 30; // metres: with one of the stone folk up this near nobody rests, and where the player stands is not kept
 const TOUGH = { every: 4, more: 10 }; // so many warm pebbles, so much more warmth
 const LAMP_TAKES = { least: 2, most: 10 }; // seconds after it has been lit: it waits until the first of them has come up
 const GATE_MOVES = { from: 1.3, to: 4.2, clear: 0.85 }; // seconds after somebody has been let in, and the share of the way at which it lets people through
@@ -49,7 +52,7 @@ const near = (a, b, far, up = 2.5) => apart(a, b) < far && Math.abs(a.y - b.y) <
  * `saved` is what save() has returned in an earlier visit, or null for a new game. After every tick of the player, call
  * step() with what the keys ask for: { use, choice, strike, guard, walk }. It returns what happened as a list that is used
  * again: the events of the fight, and `say`, `title`, `task`, `pockets`, `stone`, `pebble`, `fire`, `gate`, `soup`, `set`,
- * `kindled`, `lamp`, `falls`, `wakes` and `save`.
+ * `kindled`, `lamp`, `rests`, `falls`, `wakes` and `save`.
  */
 export function createAdventure(world, saved = null, { places = placesIn(world), seed = 1 } = {}) {
   const before = readState(saved, places);
@@ -65,6 +68,8 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   let offer = null; // what the key does: { prompt, act }
   let news = null; // the title that waits until a talk is over
   let lastTask = null;
+  let settled = 0; // when the last talk was over, or the player came round by a fire, or the game went on
+  let resting = null; // while the player sits at a fire: { until, t }, a time of day and seconds
   let cold = -1; // seconds since the player went cold, or -1
   let calm = false; // the one at the campfire has given up
   let kindled = -1; // seconds since the lamp has been lit, and ...
@@ -74,6 +79,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   let felt = -FELT;
 
   const hasSword = () => state.stage !== 'start';
+  const hasTask = () => !['start', 'practice', 'hear'].includes(state.stage);
   const minds = (f) => hasSword() && lit < 0 && (f.group !== 'camp' || (state.stage === 'practice' && !calm));
   const folk = createFolk(dryFor(world), { homes: places.homes, laid: places.roads, rand: random(seed), minds });
   const gathering = createGathering(folk, places);
@@ -137,6 +143,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       ...says, from,
       onAsk(id) {
         talk.asked = true;
+        talk.chosen = id;
         if (id === 'advice') counts.advice++;
         if (id !== 'leave' && says.name === SPEAKERS.tallow && !state.asked.includes(id)) state.asked.push(id);
       },
@@ -149,6 +156,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     const { run } = talk;
     talk.t += dt;
     talk.shown += dt;
+    settled = clock;
     if (apart(player, talk.spot) > TALK.far) return close();
     const on = input.use || input.strike || clicked.next;
     const choice = input.choice || clicked.choice;
@@ -184,13 +192,14 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
 
   function close(over = false) {
     if (!talk) return;
-    const { id } = talk;
+    const { id, chosen } = talk;
     if (id === 'after') counts.more = over || atEnd() ? 0 : 1;
     held = !over && (id === 'meeting' || id === 'after') ? { id, at: talk.asked ? talk.boxes.length - 1 : talk.run.at } : null;
     talk = null;
     if (over && id === 'meeting') takeSword();
     if (over && id === 'gate') letIn();
     if (over && id === 'marrow') eat();
+    if (over && id === 'rest' && chosen !== 'leave') sitDown(chosen);
     if (over && id === 'end') {
       state.stage = 'done';
       me.armed = true;
@@ -254,14 +263,36 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     return who;
   }
 
-  function look(player) {
+  /** Whoever there is to talk to: { at, face, says() }, or null. */
+  function company(player) {
+    if (folk.all.some((f) => awake(f) && near(f, player, BUSY, 6))) return null;
     const at = keeperAt();
-    const quiet = !folk.all.some((f) => awake(f) && near(f, player, BUSY, 6));
-    if (at && quiet && near(player, at, REACH.keeper)) {
-      return { prompt: PROMPTS.talk, act: () => open(at, keeperSays(state), { x: at.x, y: at.y + FACE, z: at.z }) };
+    if (at && near(player, at, REACH.keeper)) return { at, face: { x: at.x, y: at.y + FACE, z: at.z }, says: () => keeperSays(state) };
+    const who = facing(player, REACH.person, FACING);
+    return who && { at: who, face: { x: who.x, y: who.y + who.eyes, z: who.z }, says: () => yardSays(state, who.id) };
+  }
+
+  const burns = ({ id }) => !id || state.fires.includes(id);
+
+  /** The middle of the flames that the player looks into from near by, or null. The keeper's fire is theirs until they have said what there is to do. */
+  function flamesAhead(player) {
+    if (!hasTask() && near(player, places.keeper, 8, 5)) return null;
+    for (const h of places.hearths) {
+      if (!burns(h) || !near(player, h, HEARTH.reach + h.size)) continue;
+      const flames = { x: h.x, y: h.y + h.size / 2, z: h.z };
+      if (offMiddle(player, flames) < HEARTH.seen) return hunted(player, SAFE) ? null : flames;
     }
-    const who = quiet && facing(player, REACH.person, FACING);
-    if (who) return { prompt: PROMPTS.talk, act: () => open(who, yardSays(state, who.id), { x: who.x, y: who.y + who.eyes, z: who.z }) };
+    return null;
+  }
+
+  function look(player) {
+    const flames = flamesAhead(player);
+    const rest = flames && { prompt: PROMPTS.rest, act: () => open(flames, restSays(state)) };
+    const who = company(player);
+    if (who) {
+      if (rest && offMiddle(player, flames) < offMiddle(player, who.face)) return rest;
+      return { prompt: PROMPTS.talk, act: () => open(who.at, who.says(), who.face) };
+    }
     const stone = places.stones.find((s) => !state.stones.includes(s.id) && inReach(player, s, REACH.stone));
     if (stone) return { prompt: PROMPTS.summerstone, act: () => (hasSword() ? take(stone) : say(TAKEN.bare)) };
     if (near(player, places.lamp, REACH.lamp) && kindled < 0 && lit < 0) {
@@ -271,7 +302,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       else once('some', () => say(LAMP.some), { ever: true });
     }
     if (gateIs() === 'shut' && near(player, places.gate, REACH.gate, 3)) return { prompt: PROMPTS.knock, act: () => open(places.gate, gateSays(state)) };
-    return null;
+    return rest;
   }
 
   function take(stone) {
@@ -348,6 +379,35 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     if (player.y < perch.y - 3 || Math.abs(turnBetween(player.yaw, towards(player, perch))) > BEHIND) keeper = 'tower';
   }
 
+  // Resting at a fire
+
+  function sitDown(until) {
+    resting = { until, t: 0 };
+    once('rest', () => {}, { ever: true }); // nobody has to be told any more
+    emit('rests');
+  }
+
+  /** It gets dark, and when it gets light again it is another time of day. */
+  function rest(dt) {
+    const sat = resting.t < RESTS.moved;
+    resting.t += dt;
+    if (sat && resting.t >= RESTS.moved) getUp(resting.until);
+    if (resting.t >= RESTS.light) resting = null;
+  }
+
+  function getUp(time) {
+    state.time = time;
+    me.hp = me.most;
+    folk.settle();
+    if (lit >= 0) { // by then everybody has come up to the lamp
+      lit = Math.max(lit, LONG_AGO);
+      keeper = 'tower';
+      gathering.sitDown();
+    }
+    say(REST.up[time]);
+    emit('save');
+  }
+
   // Going cold
 
   function goCold() {
@@ -376,6 +436,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     if (state.stones.length && !counts.kept) counts.kept = 1;
     Object.assign(player, createPlayer(world, wake), { yaw: wake.yaw, pitch: -0.12 });
     me.hp = me.most;
+    settled = clock;
     folk.settle();
     emit('wakes', { yaw: player.yaw, pitch: player.pitch });
     say(FALL.woke[Math.min(counts.falls, FALL.woke.length) - 1]);
@@ -384,7 +445,9 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     emit('save');
   }
 
-  const darkness = () => (cold < 0 ? 0 : cold < COLD.moved ? clamp(cold / COLD.dark, 0, 1) : clamp((COLD.light - cold) / (COLD.light - COLD.moved), 0, 1));
+  /** How dark it is after so many seconds, from 0 to 1. */
+  const veil = (t, { dark, moved, light }) => (t < moved ? clamp(t / dark, 0, 1) : clamp((light - t) / (light - moved), 0, 1));
+  const darkness = () => (cold >= 0 ? veil(cold, COLD) : resting ? veil(resting.t, RESTS) : 0);
 
   // What happens around the player
 
@@ -454,6 +517,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     }
     if (state.stage === 'practice' && first.act === 'home') calm = true;
     if (keeper !== 'fire' && near(player, places.keeper, 12, 5)) once('camp', () => say(EMPTY_CAMP), { ever: true });
+    if (hasTask() && clock > settled + HEARTH.tell && !state.said.includes('rest') && places.hearths.some((h) => burns(h) && near(player, h, HEARTH.near)) && !hunted(player, SAFE)) hint('rest');
     if (!hasSword()) {
       if (clock > 12 && apart(player, LEDGE) < 40) hint('smoke');
       return;
@@ -484,7 +548,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   const signs = { marks: [], prompt: null, talk: null, warmth: me.hp, most: me.most, danger: false, stones: 0, dark: 0, task: taskOf(state, lit < 0 || keeperAt()) };
 
   function show(player) {
-    offer = talk || cold >= 0 ? null : look(player);
+    offer = talk || resting || cold >= 0 ? null : look(player);
     Object.assign(signs, {
       marks: marksOf(state, player, places, keeperAt()),
       prompt: offer?.prompt ?? null,
@@ -523,17 +587,17 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
      */
     get things() {
       return {
-        stones: state.stones, pebbles: state.pebbles, fires: state.fires, places: state.places, keeper,
+        stones: state.stones, pebbles: state.pebbles, fires: state.fires, places: state.places, time: state.time, keeper,
         gate: gate.now, people: lit >= 0 ? 'lit' : 'dark',
         sword: !hasSword() ? 'fire' : state.stage === 'lit' ? 'down' : 'hand',
         lamp: lit >= 0 ? 'lit' : kindled >= 0 ? 'kindled' : state.stage === 'set' ? 'set' : 'empty',
       };
     },
 
-    /** What the keys ask the feet for: less while the sword is busy, and nothing while the player lies in the dark. */
+    /** What the keys ask the feet for: less while the sword is busy, and nothing while the player lies in the dark or sits at a fire. */
     feet(input) {
       const wish = folk.feet(input);
-      if (cold >= 0 && cold < COLD.up) Object.assign(wish, { forward: 0, right: 0, jump: false });
+      if ((cold >= 0 && cold < COLD.up) || resting?.t < RESTS.up) Object.assign(wish, { forward: 0, right: 0, jump: false });
       return wish;
     },
 
@@ -543,6 +607,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       for (const later of soon.splice(0)) if (later.at > clock) soon.push(later);
         else later.act();
       if (cold >= 0) lieCold(dt, player);
+      else if (resting) rest(dt);
       else {
         const talking = talk !== null;
         if (talking) talkOn(dt, player, input);
@@ -572,6 +637,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     /** The player has been put somewhere else: whoever was up stays behind, and nobody goes on talking. */
     jumped() {
       close();
+      resting = null;
       soon.length = 0;
       folk.settle();
       if (state.stage === 'practice') calm = true;
@@ -581,7 +647,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     save(player) {
       if (!hasSword()) return null;
       const { x, y, z, yaw, pitch } = player;
-      const safe = cold < 0 && player.grounded && !hunted(player, 30);
+      const safe = cold < 0 && player.grounded && !hunted(player, SAFE);
       return { ...JSON.parse(JSON.stringify(state)), place: safe ? { x, y, z, yaw, pitch } : null };
     },
   };

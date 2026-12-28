@@ -48,6 +48,9 @@ const FLEET = [
 
 const vertexShader = /* glsl */ `
 ${SKY_GLSL}
+uniform vec3 uCloudLow;
+uniform vec3 uCloudHigh;
+uniform vec3 uCloudSun;
 attribute vec3 aLight; // how much sun and open sky a facet sees, and its own slight shade
 attribute float aHome; // where the middle of the cloud stood at the start
 varying vec3 vColor;
@@ -55,10 +58,10 @@ varying vec3 vWorld;
 varying vec4 vMelt; // the sky behind, and how far the cloud has melted into it
 void main() {
   float middle = mod( aHome - uTime * ${DRIFT.toFixed(1)} + ${SPAN.toFixed(1)}, ${(SPAN * 2).toFixed(1)} ) - ${SPAN.toFixed(1)};
-  vec3 p = position + vec3( middle, 0.0, 0.0 );
+  vec3 p = vec3( position.x * modelMatrix[ 0 ][ 0 ] + middle, position.yz ); // in the morning the cloud is turned over
   vWorld = p;
-  vec3 shade = mix( vec3( 0.13, 0.18, 0.35 ), vec3( 0.36, 0.45, 0.76 ), aLight.y );
-  vColor = shade + vec3( 3.6, 2.1, 0.8 ) * pow( vec3( aLight.x ), vec3( 1.2, 1.05, 0.9 ) ); // dim light is less golden
+  vec3 shade = mix( uCloudLow, uCloudHigh, aLight.y );
+  vColor = shade + uCloudSun * pow( vec3( aLight.x ), vec3( 1.2, 1.05, 0.9 ) ); // dim light is less golden
   vColor *= 0.95 + 0.1 * aLight.z;
   // The feet of far clouds sink into the haze, and a cloud is gone before it jumps from the west to the east.
   vec3 view = p - cameraPosition;

@@ -5,7 +5,7 @@
 // full ones are picked out again whenever the player has moved or turned a little.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { NEAR_SHADOW, SUN_DIR } from './config.js';
+import { NEAR_SHADOW } from './config.js';
 import { CARPETS, createCarpet } from './plants/cover.js';
 import { createFlowers } from './plants/flowers.js';
 import { corners, plantMaterials, plantMesh } from './plants/material.js';
@@ -14,16 +14,14 @@ import { NUMBERS_PER_TRIANGLE } from './plants/shape.js';
 import { arrange, heightOf, NUMBERS_PER_PLANT } from './plants/standing.js';
 import { treeShapes } from './plants/trees.js';
 import { undergrowthShapes } from './plants/undergrowth.js';
-import { lerp } from './world/noise.js';
+import { START, TIMES } from './times.js';
+import { clamp, lerp } from './world/noise.js';
 
 const MOST_NEAR = 4096; // trees and rocks drawn in full at the same time
 const STEP = 4; // metres walked before they are picked again
 const SWING = 0.15; // radians turned before that
 const CROWN = 8; // metres a tree may reach sideways
 const JUMP = 20; // metres in one frame that no walker can do
-
-/** From the foot of something 1 m tall to the middle of its shadow. */
-const SHADOW = [-SUN_DIR[0] / SUN_DIR[1] / 2, -SUN_DIR[2] / SUN_DIR[1] / 2];
 
 /** Enough corners for the biggest of these shapes at one level of detail. */
 const cornersFor = (shapes, level, from) => corners(level, Math.max(...shapes.map((s) => s[level].length)) / NUMBERS_PER_TRIANGLE, from);
@@ -65,6 +63,7 @@ export function buildPlants(world) {
   near.onAfterShadow = () => (near.geometry.instanceCount = total);
   object.add(near);
   const pickedAt = new THREE.Vector3(Infinity, 0, 0);
+  const shadow1 = new THREE.Vector2(); // from the foot of something 1 m tall to the end of its shadow
   const pickedFacing = new THREE.Vector3();
 
   /** First pick what can throw a shadow into view, then the rest of what the camera can see. */
@@ -83,8 +82,8 @@ export function buildPlants(world) {
           const dz = data[o + 2] - eye.z;
           if (Math.hypot(dx, dy, dz) > reach) continue;
           const tall = heightOf(data, i);
-          const toShadow = Math.hypot(dx + SHADOW[0] * tall, dz + SHADOW[1] * tall);
-          const casts = toShadow < NEAR_SHADOW.gone + STEP + Math.hypot(...SHADOW) * tall + CROWN;
+          const along = clamp(-(dx * shadow1.x + dz * shadow1.y) / (tall * shadow1.lengthSq()), 0, 1) * tall; // where it comes nearest
+          const casts = Math.hypot(dx + shadow1.x * along, dz + shadow1.y * along) < NEAR_SHADOW.gone + STEP + CROWN;
           if (casts !== (round === 0)) continue;
           if (!casts) {
             const up = dy + tall / 2;
@@ -139,6 +138,13 @@ export function buildPlants(world) {
   }
   setDetail(1);
 
+  /** Which way the shadows fall at this time of day, from src/times.js. */
+  function setTime({ from: [x, y, z] }) {
+    shadow1.set(-x / y, -z / y);
+    pickedAt.x = Infinity;
+  }
+  setTime(TIMES[START]);
+
   return {
     object,
     flowers: createFlowers(() => carpets, undergrowth, standing.length),
@@ -161,5 +167,6 @@ export function buildPlants(world) {
 
     /** 0 for a weak computer, 1 for a strong one. */
     setDetail,
+    setTime,
   };
 }

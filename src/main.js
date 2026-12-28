@@ -1,12 +1,13 @@
 // Starts the game: builds the world, then runs it frame by frame.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { addDaylight, aimSunShadow, airUniforms } from './air.js';
+import { aimSunShadow, airUniforms } from './air.js';
 import { buildAnimals } from './animals.js';
 import { createAttention } from './attend.js';
 import { makeBuildings } from './castles.js';
 import { CAMERA } from './config.js';
 import { createControls } from './controls.js';
+import { createDaylight } from './daylight.js';
 import { buildFolk } from './folk.js';
 import { buildHand } from './hand.js';
 import { createFeet, createFolkFeet, soundPlaces } from './hearing.js';
@@ -21,7 +22,6 @@ import { readState } from './quest/state.js';
 import { createSaves } from './saves.js';
 import { buildSky } from './sky.js';
 import { createSounds } from './sounds.js';
-import { useSunlight } from './sunlight.js';
 import { createTell } from './tell.js';
 import { buildThings } from './things.js';
 import { createUI } from './ui.js';
@@ -83,16 +83,16 @@ async function start() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, innerWidth / innerHeight, CAMERA.near, CAMERA.far);
   camera.rotation.order = 'YXZ';
-  const { sun } = addDaylight(scene);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0001;
-  sun.shadow.normalBias = 0.05;
-  useSunlight(world.sunlight, renderer);
 
   const plants = buildPlants(world);
   const parts = [buildSky(), makeBuildings([...world.castles, ...world.finds]), plants, buildAnimals(world, plants.flowers), buildWater(world)];
   scene.add(buildLandMeshes(world), ...parts.map((p) => p.object));
+  const daylight = createDaylight({ scene, sunlight: world.sunlight, renderer, parts });
+  const { sun } = daylight;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0001;
+  sun.shadow.normalBias = 0.05;
 
   const quality = createQuality(renderer, (level) => plants.setDetail(level));
   const fit = () => {
@@ -194,6 +194,7 @@ async function start() {
       hud.update(dt, { yaw: player.yaw, ...adventure.signs });
     }
     const played = controls.playing ? dt : 0; // nothing of the adventure moves while the menu is open
+    daylight.show(adventure.things.time);
     view.place(played, player, { others: adventure.folk.all, dark: adventure.signs.dark });
     for (const part of parts) part.update(dt, airUniforms.uTime.value, camera, renderer);
     folk.update(played, camera, player);

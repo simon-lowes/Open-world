@@ -19,6 +19,7 @@ const COURT = 8.4; // the terrace of the high castle above its site
 const TOP = 43; // the platform of its tower
 const TOWER = [-44, -11];
 const TOUCH = 1.6; // metres within which a warm stone goes into the pocket
+const TORCH = 0.6; // metres: smaller flames than this burn high up on walls
 
 /** The warm stones that people pocket as soon as they come within `reach` of them. They lie on a big rock (whichever is nearest to x, z), on a pile, or `at` a spot of a site. */
 export const PEBBLES = [
@@ -149,12 +150,15 @@ export function placesIn(world) {
     return { id, ...fire, wake: { ...wake, yaw: Math.atan2(-dx, -dz) } };
   };
   const [cx, cz] = inCastle(SITES.camp, -0.9, 2);
+  const fires = [beside('camp', camp, [camp.x - cx, camp.z - cz]), ...WAYSIDE.fires.map(({ id, look, ...at }) => beside(id, onGround(at), look))];
   const lamp = spot('high', TOWER, TOP);
   const perch = spot('high', stair(...PERCH), TOP);
   return {
     camp: LATER.find((p) => p.id === 'camp'),
     keeper,
-    fires: [beside('camp', camp, [camp.x - cx, camp.z - cz]), ...WAYSIDE.fires.map(({ id, look, ...at }) => beside(id, onGround(at), look))],
+    fires,
+    // Every fire that one can sit down beside, as { x, y, z, size }. Those with an `id` burn only once the player has come past.
+    hearths: [...[...world.castles, ...world.finds].flatMap((b) => b.fires).filter((f) => f.size > TORCH), ...wayFires({ fires }, WAYSIDE.fires.map((f) => f.id))],
     stones: [
       { id: 'bridge', ...spot('bridge', [5, 13.5]) }, // on the bed of the river, below the bridge
       { id: 'ruins', ...spot('ruins', [1.9, -13.5], 4.4) }, // on the sill of the great window

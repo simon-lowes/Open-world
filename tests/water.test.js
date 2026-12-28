@@ -2,8 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
+import { TIMES } from '../src/times.js';
 import { buildFalls } from '../src/water/falls.js';
-import { bakeMirror } from '../src/water/mirror.js';
+import { bakeMirror, REACH } from '../src/water/mirror.js';
 import { buildSurface } from '../src/water/surface.js';
 import { createWorld } from '../src/world/index.js';
 import { fakeWorld } from '../tools/fakeworld.js';
@@ -201,5 +202,38 @@ describe('the picture that water mirrors', () => {
     assert.ok(data.length === size * size * 4 && data.every(Number.isFinite));
     const middle = (size * size + size) * 2;
     assert.ok(Math.abs(data[middle + 3] - world.heightAt(40, -30)) < 3);
+  });
+
+  it('is lit from where the light comes from, as brightly as the land', () => {
+    const world = worlds['the valley'];
+    const map = bakeMirror(world, [40, -30]);
+    const { size, data } = map;
+    const { uSunlight, uSkylight } = TIMES.afternoon.shown;
+    const cell = (d) => Math.floor((0.5 + (0.5 * d) / (Math.abs(d) + REACH)) * size);
+    const g = {};
+    const faces = { east: [], west: [] };
+    for (let z = -900; z < 900; z += 40) {
+      for (let x = -900; x < 900; x += 40) {
+        world.groundAt(x, z, g);
+        if (Math.abs(g.normal[0]) > 0.4) faces[g.normal[0] > 0 ? 'east' : 'west'].push((cell(z + 30) * size + cell(x - 40)) * 4);
+      }
+    }
+    const lit = Object.fromEntries(Object.entries({ east: [0.8, 0.6, 0], west: [-0.8, 0.6, 0] }).map(([id, from]) => {
+      map.light({ from, shown: { uSunlight, uSkylight } });
+      return [id, data.slice()];
+    }));
+    for (const [side, other] of [['east', 'west'], ['west', 'east']]) {
+      const share = faces[side].filter((i) => lit[side][i] > lit[other][i] * 1.1).length / faces[side].length;
+      assert.ok(faces[side].length > 50 && share > 0.6, `of ${faces[side].length} slopes to the ${side}, ${Math.round(share * 100)}% are lighter with the light from there`);
+    }
+
+    const heights = data.filter((_, i) => i % 4 === 3);
+    const mean = {};
+    for (const [id, time] of Object.entries(TIMES)) {
+      map.light(time);
+      mean[id] = data.reduce((sum, v, i) => (i % 4 === 3 ? sum : sum + v), 0) / size ** 2;
+    }
+    assert.ok(mean.night < 0.65 * mean.evening && mean.evening < mean.afternoon, JSON.stringify(mean));
+    assert.deepEqual(data.filter((_, i) => i % 4 === 3), heights);
   });
 });

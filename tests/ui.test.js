@@ -176,5 +176,6 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
     await ui('ready', { touch: false, saved: false });
     const keys = await page.locator('.ready .keys').innerText();
     for (const key of ['E', 'Left mouse', 'Right mouse', 'Shift', 'Space']) assert.ok(keys.includes(key), `${key} is missing`);
+    assert.match(keys, /rest/, 'nobody would think of it, and it is the only way to a night');
   });
 });

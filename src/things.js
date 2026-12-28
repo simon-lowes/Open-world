@@ -3,7 +3,7 @@
 // shapes and movements are in src/things/, and here they are drawn.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { airUniforms } from './air.js';
+import { airUniforms, LAMPS } from './air.js';
 import { dawn } from './dawn.js';
 import { makeFlames } from './flames.js';
 import { wayFires } from './quest/places.js';
@@ -13,7 +13,7 @@ import { makeFlying } from './things/flying.js';
 import { createGaze } from './things/keeper.js';
 import { WICK } from './things/lamp.js';
 import { createFires, nearest, warmLights } from './things/lights.js';
-import { makeGlints, makeStar } from './things/points.js';
+import { makeGlints, makeHalos, makeStar } from './things/points.js';
 import { makeSmoke } from './things/smoke.js';
 import { makeLamp } from './things/table.js';
 import { makePebbles, makeShelf, makeSummerstone } from './things/warm.js';
@@ -22,6 +22,7 @@ import { random } from './world/noise.js';
 
 const FLAME = 1.45; // metres: the great lamp's
 const KINDLED = 0.3; // the share of it that burns at first
+const GREAT = 9; // the glow around it after dark is that of a fire this many metres high
 const STRUCK = { small: 0.65, man: 1.25, big: 1.6 }; // metres: how high up a blow meets one of them
 
 /** `places` as from placesIn(), and `session` as from createSession(). Returns { object, happened(events, player), update(dt, camera, player) }. */
@@ -51,9 +52,12 @@ export function buildThings(world, places, session) {
 
   // Fires
   const fires = createFires();
+  const always = [...(world.castles ?? []), ...(world.finds ?? [])].flatMap((building) => building.fires); // those that never go out
   const flameAt = (name, at, size) => put(name, makeFlames([{ x: 0, y: 0, z: 0, size }]), at);
-  const wayside = wayFires(places, places.fires.map((f) => f.id)).map((f) => ({ id: f.id, flame: flameAt(`fire ${f.id}`, f, f.size) }));
+  const wayside = wayFires(places, places.fires.map((f) => f.id)).map((at) => ({ id: at.id, at, flame: flameAt(`fire ${at.id}`, at, at.size) }));
   put('smoke', makeSmoke(), places.fires.find((f) => f.id === 'camp'));
+  const halos = makeHalos(always.length + wayside.length + 1);
+  put('halos', halos.points);
 
   const lamp = makeLamp();
   put('lamp', lamp.object, places.lamp);
@@ -61,6 +65,7 @@ export function buildThings(world, places, session) {
   const great = flameAt('great flame', wick, FLAME);
   const star = put('star', makeStar(), { ...wick, y: wick.y + 0.5 });
   let burning = 0; // the great flame, as a share of what it will be
+  let home = 0; // how many of those who hid in the lake castle are back behind their own windows, as a share
   let frost = 1;
 
   // What flies about
@@ -134,16 +139,32 @@ export function buildThings(world, places, session) {
     great.scale.setScalar(Math.max(burning, state === 'lit' ? KINDLED : 0));
     star.visible = state === 'lit';
     star.material.uniforms.uBright.value = Math.min(1, burning);
+    home = towards(home, state === 'lit' ? 1 : 0, 12, dt, fresh);
+    airUniforms.uHome.value = home;
   }
 
-  /** The four lights that matter the most around the eye. Fires flicker. */
+  /** The lights that matter the most around the eye: four by day, and more after dark. Fires flicker, each in its own rhythm. */
   function shine(things, eye) {
-    const four = nearest(warmLights(places, things, (id) => fires.size(id) * (1 + 0.05 * Math.sin(time * 9.1) + 0.04 * Math.sin(time * 5.3 + 1))), eye);
-    airUniforms.uLampCount.value = four.length;
-    four.forEach(({ x, y, z, reach, color }, i) => {
+    const dark = airUniforms.uDark.value;
+    const flicker = (i) => 1 + 0.05 * Math.sin(time * 9.1 + 2.4 * i) + 0.04 * Math.sin(time * 5.3 + 1 + 1.7 * i);
+    const size = (id) => (typeof id === 'number' ? flicker(id + 1) : fires.size(id) * flicker(0));
+    const some = nearest(warmLights(places, things, size, { dark, fires: always }), eye, dark > 0 ? LAMPS : 4);
+    airUniforms.uLampCount.value = some.length;
+    some.forEach(({ x, y, z, reach, color, sunk }, i) => {
       airUniforms.uLamps.value[i].set(x, y, z, reach);
-      airUniforms.uLampColor.value[i].set(...color);
+      airUniforms.uLampColor.value[i].set(...color, sunk);
     });
+  }
+
+  /** The glow in the air around every fire, after dark. */
+  function glow(things) {
+    halos.points.visible = airUniforms.uDark.value > 0;
+    if (!halos.points.visible) return;
+    halos.show([
+      ...always,
+      ...wayside.map(({ id, at }) => ({ ...at, size: at.size * fires.size(id) })),
+      { ...wick, size: things.lamp === 'empty' ? 0 : GREAT * burning },
+    ]);
   }
 
   return {
@@ -173,6 +194,7 @@ export function buildThings(world, places, session) {
       }
       showLamp(dt, things.lamp, fresh);
       shine(things, camera.position);
+      glow(things);
 
       bits.step(dt);
       flying.show(bits.all.filter((b) => b.left > 0));

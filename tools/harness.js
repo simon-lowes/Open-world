@@ -1,11 +1,13 @@
 // Shows one part of the game on its own, for building and for screenshots.
-//   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real
+//   harness.html?demo=castles&cam=60,20,80&look=0,10,0&fov=55&frames=3&ground=0&world=real&day=evening
 // `light=4,1.8` tries another strength for the sun and the sky. `above=1` counts the heights in cam and look from the ground.
-// The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time) }.
+// The demo file is tools/demos/<demo>.js and exports `demo(bench)`, which may return { update(dt, time), setTime(time) }.
 
 import * as THREE from '../vendor/three/three.module.js';
-import { addDaylight, aimSunShadow, airUniforms, AIR_GLSL, withAir } from '../src/air.js';
+import { aimSunShadow, airUniforms, AIR_GLSL, withAir } from '../src/air.js';
 import { CAMERA } from '../src/config.js';
+import { createDaylight } from '../src/daylight.js';
+import { START, TIMES } from '../src/times.js';
 import { fakeWorld } from './fakeworld.js';
 
 const q = new URLSearchParams(location.search);
@@ -24,12 +26,6 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(Number(q.get('fov') ?? CAMERA.fov), innerWidth / innerHeight, CAMERA.near, CAMERA.far);
 camera.position.set(...nums('cam', '40,20,60'));
 camera.lookAt(...nums('look', '0,8,0'));
-const { sun, sky } = addDaylight(scene);
-if (q.get('light')) [sun.intensity, sky.intensity] = nums('light');
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0001;
-sun.shadow.normalBias = 0.05;
 if (q.get('time')) airUniforms.uTime.value = Number(q.get('time'));
 
 let world;
@@ -43,11 +39,17 @@ if (q.get('world') === 'real') {
     [stage, since] = [text, performance.now()];
   });
   if (q.get('timing')) console.log(`${stage}: ${Math.round(performance.now() - since)} ms; the world took ${Math.round(performance.now() - began)} ms`);
-  const { useSunlight } = await import('../src/sunlight.js');
-  useSunlight(world.sunlight, renderer);
 } else {
   world = fakeWorld();
 }
+const daylight = createDaylight({ scene, sunlight: world.sunlight, renderer });
+daylight.show(q.get('day'));
+const { sun, sky } = daylight;
+if (q.get('light')) [sun.intensity, sky.intensity] = nums('light');
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0001;
+sun.shadow.normalBias = 0.05;
 
 if (q.get('above')) {
   const up = (name) => nums(name, '0,2,0').map((v, i, [x, , z]) => (i === 1 ? v + world.heightAt(x, z) : v));
@@ -114,6 +116,7 @@ if (q.get('ground') !== '0' && world.fake) {
 
 const name = q.get('demo');
 const part = name ? await (await import(`./demos/${name}.js`)).demo(bench) : null;
+part?.setTime?.(TIMES[Object.hasOwn(TIMES, q.get('day')) ? q.get('day') : START]);
 
 const frames = Number(q.get('frames') ?? 2);
 let count = 0;

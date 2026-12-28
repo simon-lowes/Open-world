@@ -407,7 +407,8 @@ describe('the signs on the screen', { skip: browser ? false : 'Playwright is not
       }));
     }, [pictures, names]);
     for (const [name, contrast] of Object.entries(contrasts)) {
-      assert.ok(contrast >= (name === '.title .name' ? 3 : 4.5), `${name}: only ${contrast.toFixed(1)} to 1 (${JSON.stringify(contrasts)})`);
+      const least = { '.title .name': 3, '.prompt': 7 }[name] ?? 4.5; // the word for resting stands in the middle of flames that move
+      assert.ok(contrast >= least, `${name}: only ${contrast.toFixed(1)} to 1 (${JSON.stringify(contrasts)})`);
     }
   });
 

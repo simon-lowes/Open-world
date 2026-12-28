@@ -60,7 +60,11 @@ export function createTell({ sounds, hud, onSave = () => {}, onWake = () => {}, 
     kindled: () => play('flare', { pitch: 1.3 }),
     lamp: () => play('lamp'),
 
-    // Going cold
+    // Resting, and going cold
+    rests() {
+      play('heal');
+      hud.hush();
+    },
     falls() {
       play('fall');
       hud.hush();

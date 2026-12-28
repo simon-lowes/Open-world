@@ -239,16 +239,19 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     }
   });
 
+  /** As if the lamp had been burning for so many seconds (src/dawn.js). */
+  const burning = (seconds) => page.evaluate((lit) => Object.defineProperty(window.game.session.adventure, 'lit', { get: () => lit, configurable: true }), seconds);
+  /** How bright a part of the picture's middle is, from the bottom (0) up (1). */
+  const mean = (column, from, to) => {
+    const part = column.slice(Math.round(from * column.length), Math.round(to * column.length));
+    return part.reduce((a, b) => a + b, 0) / part.length;
+  };
+  /** From the top of the lookout tower, out over the valley. */
+  const top = [-44, -4.2];
+  const over = [40, 900];
+
   it('can let light roll over a darkened valley: bright up to the ring, dark beyond it', async () => {
-    const top = [-44, -4.2];
-    const over = [40, 900]; // out over the valley
     const plain = await lookInFarCastle(top, 43, over, -0.12);
-    /** As if the lamp had been burning for so many seconds (src/dawn.js). */
-    const burning = (seconds) => page.evaluate((lit) => Object.defineProperty(window.game.session.adventure, 'lit', { get: () => lit, configurable: true }), seconds);
-    const mean = (column, from, to) => {
-      const part = column.slice(Math.round(from * column.length), Math.round(to * column.length));
-      return part.reduce((a, b) => a + b, 0) / part.length;
-    };
     await burning(1.6); // the light is drawn in, and has not broken out yet
     const dark = await lookInFarCastle(top, 43, over, -0.12);
     await burning(6.03); // the ring is 1100 m away
@@ -260,6 +263,112 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
     assert.ok(mean(lit.column, 0.41, 0.48) > 1.1 * mean(plain.column, 0.41, 0.48), 'the ring has just been here');
     assert.ok(mean(lit.column, 0.55, 0.65) < 1.02 * mean(dark.column, 0.55, 0.65), 'but not yet here');
     assert.ok(Math.abs(mean(again.column, 0, 1) - mean(plain.column, 0, 1)) < 2, 'and nothing of it stays');
+  });
+
+  describe('after dark', () => {
+    /** Makes it another time of day, and lets the great lamp burn or not. */
+    const make = (time, lamp = 'empty') => page.evaluate(([time, lamp]) => {
+      const { adventure } = window.game.session;
+      Object.defineProperty(adventure, 'things', { get: () => ({ ...window.thingsBefore, time, lamp }), configurable: true });
+    }, [time, lamp]);
+    before(() => page.evaluate(() => (window.thingsBefore = window.game.session.adventure.things)));
+    after(() => page.evaluate(() => {
+      const things = window.thingsBefore;
+      Object.defineProperty(window.game.session.adventure, 'things', { get: () => things, configurable: true });
+    }));
+
+    /** What somebody who stands at one spot sees in the middle of the view when they look at another. */
+    const lookAt = (from, to) => page.evaluate(([from, to]) => {
+      const { player, controls } = window.game;
+      Object.assign(player, from);
+      const [x, y, z] = [to.x - from.x, to.y - from.y - 1.7, to.z - from.z];
+      Object.assign(controls.look, { yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) });
+      return window.drawOnce();
+    }, [from, to]);
+    const ground = (x, z) => page.evaluate(([x, z]) => ({ x, y: window.game.world.heightAt(x, z), z }), [x, z]);
+    const inside = (id, right, front, up) => {
+      const site = CASTLES.find((c) => c.id === id);
+      const [x, z] = inCastle(site, right, front);
+      return { x, y: site.y + up, z };
+    };
+    const bright = ([r, g, b]) => 0.3 * r + 0.6 * g + 0.1 * b;
+
+    it('is dark, and what the moon shines on has lost its colour', async () => {
+      const [me, meadow] = [await ground(-40, 560), await ground(-40, 548)];
+      await make('afternoon');
+      const day = (await lookAt(me, meadow)).middle;
+      await make('night');
+      const night = (await lookAt(me, meadow)).middle;
+      assert.ok(day[1] > 1.3 * day[2], `by day the grass is green: ${day}`);
+      assert.ok(bright(night) < 0.55 * bright(day) && bright(night) > 22, `at night it is ${night}, by day ${day}`);
+      assert.ok(night[2] >= 0.95 * night[1], `and at night it is not: ${night}`);
+    });
+
+    it('has fires that light up what is around them, in warm colours', async () => {
+      const [x, z] = [48.5, 1215]; // the campfire
+      const me = await ground(x + 5, z + 4);
+      const [beside, away] = [await ground(x + 1.8, z + 1.2), await ground(x + 17, z + 13)];
+      await make('night');
+      const [lit, dark] = [(await lookAt(me, beside)).middle, (await lookAt(me, away)).middle];
+      assert.ok(bright(lit) > 2.2 * bright(dark), `beside the fire the ground is ${lit}, and further away ${dark}`);
+      assert.ok(lit[0] > 1.4 * lit[2], `it is ${lit}`);
+    });
+
+    it('has a great light that shines over the whole valley once it burns, as far as the ledge', async () => {
+      const lamp = await page.evaluate(async () => {
+        const { placesIn } = await import('/src/quest/places.js');
+        const { x, y, z } = placesIn(window.game.world).lamp;
+        return { x, y: y + 1.2, z };
+      });
+      const ledge = await ground(0, 1430);
+      await make('night');
+      const without = await lookAt(ledge, lamp);
+      await make('night', 'lit');
+      if (!(await page.evaluate(() => window.game.controls.playing))) await page.click('.ready button:visible, .continue:visible'); // it takes a moment to catch
+      await page.waitForFunction(() => window.game.scene.getObjectByName('star').material.uniforms.uBright.value > 0.95, null, { timeout: 8000 });
+      const { column } = await lookAt(ledge, lamp);
+      const brighter = column.filter((v, i) => v > without.column[i] + 12);
+      assert.ok(Math.max(...brighter) > 200, `its middle is ${Math.max(...brighter)}`);
+      assert.ok(brighter.length > 0.045 * column.length, `it can be seen on ${brighter.length} of ${column.length} rows of the picture`);
+    });
+
+    it('sees the ring of light roll over the valley as brightly as by day', async () => {
+      await make('afternoon');
+      await burning(6.03); // the ring is 1100 m away
+      const day = await lookInFarCastle(top, 43, over, -0.12);
+      await make('night');
+      const night = await lookInFarCastle(top, 43, over, -0.12);
+      await burning(-1);
+      const without = await lookInFarCastle(top, 43, over, -0.12);
+      const [atNight, byDay, moonlit] = [night, day, without].map(({ column }) => mean(column, 0.41, 0.48));
+      assert.ok(atNight > 0.75 * byDay, `where it has just been, the land is ${atNight.toFixed(0)} at night and ${byDay.toFixed(0)} by day (${moonlit.toFixed(0)} without it)`);
+    });
+
+    it('shows light in the windows of the lake castle, where all the people are, and none in the near one', async () => {
+      const windows = {
+        lake: [inside('lake', 21, 22, 0), inside('lake', 23, 9.2, 8)], // the front window of the great hall
+        near: [inside('near', -9, 14, 0), inside('near', -9, 0, 10)],
+      };
+      await make('afternoon');
+      assert.ok(bright((await lookAt(...windows.lake)).middle) < 215);
+      await make('night');
+      const [lake, near] = [(await lookAt(...windows.lake)).middle, (await lookAt(...windows.near)).middle];
+      assert.ok(lake[0] > 200 && lake[0] > 1.5 * lake[2], `the hall by the lake is ${lake}`);
+      assert.ok(bright(near) < 60, `nobody is at home in the near castle: ${near}`);
+    });
+
+    it('is not too heavy to draw either', async () => {
+      await make('night', 'lit');
+      for (const [what, from, to] of [
+        ['the valley from the ledge', await ground(0, 1430), await ground(0, 0)],
+        ['the yard of the lake castle', inside('lake', 3, 26, 0), inside('lake', 16, 18, 1.7)],
+        ['the court of the high castle', inside('high', 15, 15, 8.4), inside('high', -20, 8, 11)],
+      ]) {
+        const { calls, triangles } = await lookAt(from, to);
+        assert.ok(calls < MOST_DRAWS, `${what}: ${calls} draws`);
+        assert.ok(triangles < MOST_TRIANGLES, `${what}: ${triangles} triangles`);
+      }
+    });
   });
 
   it('draws again before the player can see a change of quality', async () => {
@@ -346,6 +455,44 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       await visit.keyboard.press('Escape');
       await visit.click('.places button:nth-child(1)');
       assert.ok((await visit.evaluate(() => window.game.session.places.map((p) => p.id))).includes('camp'));
+    });
+
+    it('lets the player rest at a fire until night, key by key, and is still dark when it is opened again', async () => {
+      await open();
+      await visit.click('.start');
+      await visit.waitForFunction(() => window.game.controls.playing);
+      await visit.evaluate(async () => { // in the yard of the lake castle, looking into the fire under the big pot
+        const { CASTLES, inCastle } = await import('/src/layout.js');
+        const { player, controls, world, session } = window.game;
+        const site = CASTLES.find((c) => c.id === 'lake');
+        const fire = world.castles.find((c) => c.site.id === 'lake').fires.find((f) => f.size === 0.72);
+        const [x, z] = inCastle(site, 12.5, 22.5);
+        Object.assign(player, { x, y: site.y, z });
+        Object.assign(controls.look, { yaw: Math.atan2(x - fire.x, z - fire.z), pitch: Math.atan2(fire.y + 0.36 - site.y - 1.65, 2) });
+        session.adventure.jumped();
+      });
+      await visit.waitForFunction(() => /Rest/.test(document.querySelector('.playing .prompt.seen')?.textContent));
+      await visit.keyboard.press('KeyE');
+      await visit.waitForSelector('.playing .talk.seen .answers.seen');
+      const ask = await visit.evaluate(() => {
+        const all = (what) => [...document.querySelectorAll(`.playing .talk ${what}`)];
+        return { who: all('.who').map((el) => [el.textContent, el.getBoundingClientRect().height]), answers: all('.answers button').map((el) => el.textContent) };
+      });
+      assert.deepEqual(ask.answers, ['1 Until the evening.', '2 Until night.', '3 Until the morning.', '4 Not now.']);
+      assert.deepEqual(ask.who, [['', 0]], 'nobody asks this, so there is no empty line where a name would be');
+      const time = () => visit.evaluate(() => window.game.session.adventure.things.time);
+      assert.equal(await time(), 'afternoon');
+      await visit.waitForTimeout(700);
+      await visit.keyboard.press('Digit2');
+      const dark = await visit.waitForFunction(() => {
+        const { things, signs } = window.game.session.adventure;
+        return things.time === 'night' && { dark: signs.dark };
+      });
+      assert.ok((await dark.jsonValue()).dark > 0.9, 'the light changes while nobody can see it');
+      await visit.waitForFunction(() => !window.game.session.adventure.signs.dark);
+      await visit.waitForFunction(() => /^Night/.test(document.querySelector('.playing .line.seen .words')?.textContent));
+      await open();
+      assert.equal(await time(), 'night');
     });
 
     it('can be begun again after a question, and the game before is kept', async () => {

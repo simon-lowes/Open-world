@@ -27,5 +27,6 @@ export async function demo({ scene, world, query }) {
     parts[name] = part;
     lap(name);
   }
-  return { parts, update: (...now) => Object.values(parts).forEach((p) => p.update(...now)) };
+  const every = Object.values(parts);
+  return { parts, update: (...now) => every.forEach((p) => p.update(...now)), setTime: (time) => every.forEach((p) => p.setTime?.(time)) };
 }

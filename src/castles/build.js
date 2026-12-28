@@ -20,6 +20,7 @@ export function build(site, { style, draw }) {
     positions: new Float32Array(shape.positions),
     normals: new Float32Array(shape.normals),
     colors: new Float32Array(shape.colors),
+    panes: new Uint8Array(shape.panes),
     colliders: shape.colliders,
     flags: shape.flags,
     fires: shape.fires,

@@ -13,6 +13,7 @@ import { round } from './walls.js';
 
 export const style = {
   seed: 29,
+  home: 'now', // when there are people behind its windows
   deep: 8,
   fine: 0.85,
   gate: { y: 0, z: 38 },

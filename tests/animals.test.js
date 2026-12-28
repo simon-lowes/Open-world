@@ -16,6 +16,7 @@ import { CARPETS, createCarpet } from '../src/plants/cover.js';
 import { createFlowers } from '../src/plants/flowers.js';
 import { NUMBERS_PER_PLANT } from '../src/plants/standing.js';
 import { UNDERGROWTH, undergrowthShapes } from '../src/plants/undergrowth.js';
+import { TIMES } from '../src/times.js';
 import { createWorld } from '../src/world/index.js';
 import { random } from '../src/world/noise.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -254,6 +255,22 @@ describe('all the animals together', () => {
       assert.ok(calls <= 12, `${label}: ${calls} draw calls`);
       assert.ok(triangles <= 45000, `${label}: ${triangles} triangles`);
     }
+  });
+
+  it('sleep at night if they are small and can fly', () => {
+    const meadow = { x: animals.flocks[0].birds[0].x + 4, z: animals.flocks[0].birds[0].z };
+    for (const [id, time] of Object.entries(TIMES)) {
+      animals.setTime(time);
+      stand(meadow.x, meadow.z);
+      camera.position.copy(visitor);
+      for (let i = 0; i < 200; i++) animals.update(STEP, i * STEP, camera);
+      const seen = [];
+      animals.object.traverseVisible((o) => o.count > 0 && seen.push(o.name));
+      const small = seen.filter((name) => ['finch', 'butterfly'].includes(name));
+      if (id === 'night') assert.deepEqual(small, []);
+      else assert.ok(small.length, `no small ones to be seen in the ${id}`);
+    }
+    animals.setTime(TIMES.afternoon);
   });
 
   it('never stand in the way: the player only bumps into what was there before', () => {
