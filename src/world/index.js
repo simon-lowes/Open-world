@@ -76,6 +76,7 @@ export async function createWorld(onProgress = () => {}) {
     farTrees,
     rocks,
     sunlight,
+    tops: sunlight.tops, // the highest thing at every spot, which is where the rain ends
     water: {
       channels: valley.channels,
       lakes: [{ level: LAKE.level, outline: valley.lakeOutline }],

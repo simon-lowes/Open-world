@@ -1,9 +1,13 @@
 // The light of the time of day, for everything that is drawn: the sun or the moon, the light of the sky, the numbers of
-// src/times.js for the shaders, and the shadows that are worked into the land.
+// src/times.js for the shaders, and the shadows that are worked into the land. And what mist and rain make of it.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { airUniforms } from './air.js';
-import { START, TIMES } from './times.js';
+import { covered, START, TIMES } from './times.js';
+import { falling, mistAt } from './weather.js';
+
+const JUMP = 20; // metres up or down in one frame that no walker can do
+const mix = (a, b, share) => a * (1 - share) + b * share; // exactly a and exactly b at both ends
 
 /** The shadows of the valley as two pictures on the graphics card, which src/air.js looks up. */
 function createSunPictures(renderer) {
@@ -35,8 +39,9 @@ function createSunPictures(renderer) {
 
 /**
  * Puts the light into the scene. `sunlight` as from createSunlight(); without it everything is in full sun. Each of `parts`
- * may have a setTime(time) for what the shaders cannot do by themselves.
- * Returns { sun, sky, show(id) }: call show() as often as you like, nothing happens until the time is another one.
+ * may have a setTime(time) for what the shaders cannot do by themselves, and a setRain(falling), from 0 to 1.
+ * Returns { sun, sky, show(id), weather(dt, { mist, rain }, eye) }: call show() as often as you like, nothing happens until the
+ * time is another one. And call weather() in every frame, after show(); `eye` is how high the player's eyes are.
  */
 export function createDaylight({ scene, sunlight, renderer, parts = [] }) {
   const sun = new THREE.DirectionalLight();
@@ -44,7 +49,31 @@ export function createDaylight({ scene, sunlight, renderer, parts = [] }) {
   scene.fog = new THREE.Fog(0xffffff, 1, 2); // only a switch: the real haze is in the shaders of src/air.js
   scene.add(sun, sun.target, sky);
   const usePictures = createSunPictures(renderer);
+  const haze = airUniforms.uAirHaze.value.toArray(); // in clear weather
   let shown;
+  let grey; // the present time of day under rain clouds
+  let wet = 0; // how much of that is to be seen
+  let height; // of the eyes. When the player walks down into the mist, this follows slowly
+
+  /** From one light of the sky to another. */
+  function lightSky(dry, rainy, rain) {
+    sky.color.setRGB(...dry.above.map((v, i) => mix(v, rainy.above[i], rain)));
+    sky.groundColor.setRGB(...dry.below.map((v, i) => mix(v, rainy.below[i], rain)));
+    sky.intensity = mix(dry.strength, rainy.strength, rain);
+  }
+
+  /** The light of the present time of day, while it rains this hard. */
+  function cover(rain) {
+    wet = rain;
+    const time = TIMES[shown];
+    const clear = { uCover: 0, uAirHaze: haze, uMistMore: time.mist, ...time.shown };
+    airUniforms.uRain.value = rain;
+    for (const [name, value] of Object.entries(grey.shown)) {
+      if (typeof value === 'number') airUniforms[name].value = mix(clear[name], value, rain);
+      else airUniforms[name].value.fromArray(value.map((v, i) => mix(clear[name][i], v, rain)));
+    }
+    lightSky(time.sky, grey.sky, rain);
+  }
 
   function show(id) {
     const name = Object.hasOwn(TIMES, id) ? id : START;
@@ -60,12 +89,20 @@ export function createDaylight({ scene, sunlight, renderer, parts = [] }) {
     sun.color.setRGB(...time.sun.color);
     sun.intensity = time.sun.strength;
     sun.position.set(...time.from).multiplyScalar(300);
-    sky.color.setRGB(...time.sky.above);
-    sky.groundColor.setRGB(...time.sky.below);
-    sky.intensity = time.sky.strength;
+    grey = covered(time);
+    cover(wet);
     if (sunlight) usePictures(sunlight.from(time.from));
     for (const part of parts) part.setTime?.(time);
   }
   show(START);
-  return { sun, sky, show };
+
+  function weather(dt, { mist, rain }, eye) {
+    height = Math.abs(eye - height) < JUMP ? mix(height, eye, Math.min(1, dt)) : eye;
+    airUniforms.uMist.value.x = mist * mistAt(height);
+    if (rain === wet) return;
+    cover(rain);
+    airUniforms.uFalling.value = falling(rain);
+    for (const part of parts) part.setRain?.(falling(rain));
+  }
+  return { sun, sky, show, weather };
 }

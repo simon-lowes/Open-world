@@ -2,8 +2,8 @@
 //
 // Every material in the world goes through withAir(), which adds:
 //  - haze that grows with distance, thins with height, and glows towards the sun
-//  - low mist lying in the valley
-//  - drifting cloud shadows
+//  - low mist lying in the valley: a breath of it always, and a white lake when the weather brings it
+//  - drifting cloud shadows, which grow together when it rains
 //  - baked sunlight for anything far away, swapped for real-time shadows close to the player
 //  - the light of up to eight warm things close to the player (src/things/lights.js)
 //  - eyes that see hardly any colour where it is dark
@@ -13,11 +13,12 @@
 // work out the height below which that spot is in shadow (src/world/bake.js). A point is lit when it is above that
 // height. One lookup gives shadows on land, walls and treetops alike.
 //
-// What the light is like at each time of day stands in src/times.js, and src/daylight.js changes it.
+// What the light is like at each time of day stands in src/times.js, and src/daylight.js changes it, also with the weather.
 
 import * as THREE from '../vendor/three/three.module.js';
 import { NEAR_SHADOW } from './config.js';
 import { START, TIMES } from './times.js';
+import { MIST } from './weather.js';
 
 const CLOUD_TEXTURE_SIZE = 256;
 
@@ -99,7 +100,13 @@ export const airUniforms = {
   // Haze per metre for red, green and blue at valley height. Blue fades first, so distance turns blue.
   uAirHaze: { value: new THREE.Vector3(0.000052, 0.000074, 0.000112) },
   // Valley height, metres over which haze thins, mist per metre, metres over which mist thins.
-  uAirShape: { value: new THREE.Vector4(130, 1900, 0.0001, 26) },
+  uAirShape: { value: new THREE.Vector4(MIST.valley, 1900, 0.0001, 26) },
+  // The weather. All of it is nothing while the valley is clear.
+  uMist: { value: new THREE.Vector3(0, MIST.thins, MIST.uneven) }, // see src/weather.js: how thick it is now, and the rest of MIST
+  uMistMore: uniform(TIMES[START].mist),
+  uCover: { value: 0 }, // how far the shadows of the clouds have grown: at 0.6 they cover everything
+  uRain: { value: 0 }, // how much of the rain clouds has come
+  uFalling: { value: 0 }, // how hard it pours from them
   uNearShadow: { value: new THREE.Vector2(NEAR_SHADOW.full, NEAR_SHADOW.gone) },
   // Warm things: how many of them shine, where each one is and how many metres it reaches, its colour, and 1 if it lies under water.
   uLampCount: { value: 0 },
@@ -124,6 +131,11 @@ uniform vec3 uAirSky;
 uniform vec3 uAirSun;
 uniform vec3 uAirHaze;
 uniform vec4 uAirShape;
+uniform vec3 uMist;
+uniform vec3 uMistMore;
+uniform float uCover;
+uniform float uRain;
+uniform float uFalling;
 uniform vec2 uNearShadow;
 uniform float uCloudShade;
 uniform int uLampCount;
@@ -183,8 +195,36 @@ vec3 inTheDark( vec3 color ) {
   return mix( color, light * vec3( 0.7, 1.0, 1.55 ), uPale * ( 1.0 - smoothstep( 0.03, 0.22, light ) ) );
 }
 
-// Add haze and mist to a surface colour, in linear light.
-vec3 applyAir( vec3 color, vec3 worldPos ) {
+// How clearly one sees through the mist of the weather: from a point so far above the valley along a ray that rises by
+// "rise" on "dist" metres and ends at "spot". Thicker and thinner banks of it drift past.
+float throughMist( float above, float rise, float dist, vec2 spot ) {
+  float bank = texture2D( uCloudTex, spot / 1500.0 + uTime * vec2( 0.0012, 0.0007 ) ).r;
+  float uneven = 1.0 + uMist.z * ( smoothstep( 0.36, 0.64, bank ) * 2.0 - 1.0 );
+  return exp( - uMist.x * uneven * airAlong( above, rise, dist, uMist.y ) );
+}
+vec3 inMist( vec3 color, vec3 worldPos ) {
+  vec3 v = worldPos - cameraPosition;
+  float dist = length( v );
+  return mix( airColor( v / max( dist, 0.001 ) ) + uMistMore, color, throughMist( cameraPosition.y - uAirShape.x, v.y, dist, worldPos.xz ) );
+}
+// The same for the sky, seen from a point along rd.
+float skyThroughMist( vec3 from, vec3 rd ) {
+  return exp( - uMist.x * exp( - ( from.y - uAirShape.x ) / uMist.y ) * uMist.y / max( rd.y, 0.0005 ) );
+}
+vec3 skyInMist( vec3 color, vec3 from, vec3 rd ) {
+  return mix( airColor( rd ) + uMistMore, color, skyThroughMist( from, rd ) );
+}
+
+// How much of a fire one sees through mist and rain: more than of other things, because the air around it glows.
+float glowThrough( vec3 worldPos ) {
+  vec3 v = worldPos - cameraPosition;
+  float dist = length( v );
+  float seen = exp( - 0.0003 * uRain * dist );
+  return uMist.x > 0.0 ? seen * sqrt( throughMist( cameraPosition.y - uAirShape.x, v.y, dist, worldPos.xz ) ) : seen;
+}
+
+// Add haze to a surface colour, in linear light.
+vec3 inHaze( vec3 color, vec3 worldPos ) {
   if ( uPale > 0.0 ) color = inTheDark( color );
   float fromLamp = distance( worldPos.xz, uDawn.xy );
   if ( uGloom > 0.0 ) color = dawnGlow( color, fromLamp );
@@ -197,11 +237,17 @@ vec3 applyAir( vec3 color, vec3 worldPos ) {
   return uGloom > 0.0 ? inGloom( color, fromLamp ) : color;
 }
 
+// Haze, and the mist of the weather.
+vec3 applyAir( vec3 color, vec3 worldPos ) {
+  color = inHaze( color, worldPos );
+  return uMist.x > 0.0 ? inMist( color, worldPos ) : color;
+}
+
 // 1 in open sunlight, lower under a drifting cloud.
 float cloudSun( vec3 worldPos ) {
   vec2 p = worldPos.xz + uSunDir.xz / uSunDir.y * ( 1500.0 - worldPos.y );
   float c = texture2D( uCloudTex, p / 7600.0 + uTime * vec2( 0.0011, -0.0005 ) ).r;
-  return 1.0 - uCloudShade * smoothstep( 0.5, 0.62, c );
+  return 1.0 - uCloudShade * smoothstep( 0.5 - uCover, 0.62 - uCover, c );
 }
 
 // Baked sun for anything standing in the valley: 1 lit, 0 in the shadow of a hill, wall or tree.
@@ -325,6 +371,10 @@ function install() {
     }
   }
   #ifdef LAND
+    // Wet earth is darker than dry earth, and wet grass a little. Under a roof it stays dry.
+    float wet = uRain * smoothstep( 0.72, 0.86, gSky ) * mix( 0.1, 0.36, smoothstep( -0.01, 0.05, diffuseColor.r - diffuseColor.g ) );
+    reflectedLight.directDiffuse *= 1.0 - wet;
+    reflectedLight.indirectDiffuse *= 1.0 - wet;
     // The valley throws light back at steep rock, so its shady side is not black. The side nearer to the sun gets more.
     // Far away the haze does this already, and mountains need their dark sides to look like mountains.
     float bounced = 1.0 - smoothstep( 0.45, 0.8, dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );

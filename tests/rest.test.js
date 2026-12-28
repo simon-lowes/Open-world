@@ -159,6 +159,7 @@ describe('resting', () => {
           assert.ok(Math.abs(signs.dark - (1 - light)) < 0.05, 'it does not get dark or light at once');
           light = 1 - signs.dark;
           if (signs.dark > 0) assert.equal(signs.prompt, null);
+          assert.equal(game.of('slept').length, things.time === from ? 0 : 1, 'whoever has to know is told when the light changes');
           if (things.time !== from && !changed) {
             changed = game.now;
             assert.equal(things.time, to);
@@ -216,6 +217,7 @@ describe('resting', () => {
     game.jump({ x: 0, z: 1430 }).wait(5);
     assert.equal(game.adventure.things.time, START);
     assert.equal(game.adventure.signs.dark, 0);
+    assert.equal(game.of('slept').length, 0);
   });
 
   it('gives everybody the time to go home', () => {

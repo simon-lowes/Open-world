@@ -7,7 +7,7 @@ import { openBrowser } from '../tools/shot.mjs';
 import { serve } from '../tools/serve.mjs';
 
 const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'raise', 'step', 'rise', 'tread', 'splash', 'hurt', 'fall', 'pebble', 'stone', 'flare', 'heal', 'gate', 'lamp', 'note'];
-const LOOPS = ['fire', 'falls', 'wind'];
+const LOOPS = ['fire', 'falls', 'wind', 'rain', 'roof'];
 
 const browser = await openBrowser().catch(() => null);
 
@@ -117,6 +117,10 @@ describe('the sounds', { skip: browser ? false : 'Playwright is not installed' }
     });
   }
 
+  it('makes the rain duller under a roof', () => {
+    assert.ok(measured.roof[0].pitch < 0.5 * measured.rain[0].pitch, `about ${measured.rain[0].pitch} Hz outside and ${measured.roof[0].pitch} Hz under a roof`);
+  });
+
   describe('while playing', () => {
     /** Runs `act(sounds)` in the page with a stand-in for the speakers, and returns what it returns. */
     const withSounds = (act) => page.evaluate(`(async () => {
@@ -164,6 +168,28 @@ describe('the sounds', { skip: browser ? false : 'Playwright is not installed' }
         return sounds.play('hit', { x: -5, z: 0 }).side;
       }`);
       assert.ok(side > 0.4, String(side));
+    });
+
+    it('lets sounds that are all around be as loud as they are asked to be, wherever the player is', async () => {
+      const volumes = await withSounds(`(sounds) => {
+        const asked = [];
+        const { setTargetAtTime } = AudioParam.prototype;
+        AudioParam.prototype.setTargetAtTime = function (value, ...rest) {
+          asked.push(value);
+          return setTargetAtTime.call(this, value, ...rest);
+        };
+        const hear = (around, x) => {
+          asked.length = 0;
+          sounds.around = around;
+          sounds.update({ x, y: 0, z: 0, yaw: 0 });
+          return [...asked];
+        };
+        sounds.start();
+        const heard = [hear({}, 0), hear({ rain: 0, roof: 0 }, 0), hear({ rain: 0.7, roof: 0 }, 0), hear({ rain: 0.2, roof: 0.5 }, 900), hear({ rain: 0, roof: 0 }, 0)];
+        AudioParam.prototype.setTargetAtTime = setTargetAtTime;
+        return heard;
+      }`);
+      assert.deepEqual(volumes, [[], [], [0.7], [0.2, 0.5], [0, 0]]);
     });
 
     it('can be switched off, and stays off on the next visit', async () => {

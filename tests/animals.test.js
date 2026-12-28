@@ -215,6 +215,22 @@ describe('butterflies', () => {
     assert.ok(b.flight, 'it stays where it is');
   });
 
+  it('hide while it rains, and come back when it is over', () => {
+    stand(...MEADOW);
+    const { butterflies, step } = createButterflies(world, flowers, 800);
+    let time = 0;
+    /** How many there are after so many seconds. */
+    const after = (seconds, rain) => {
+      for (const end = time + seconds; time < end; time += STEP) step(STEP, time, visitor, rain);
+      return butterflies.filter((b) => b.size > 0.2).length;
+    };
+    const before = after(30, 0);
+    assert.ok(before > 10, `only ${before} of them in a meadow full of flowers`);
+    assert.ok(after(1.5, 1) > 0, 'they do not vanish in front of the player');
+    assert.equal(after(20, 1), 0);
+    assert.ok(after(40, 0) > 0.6 * before);
+  });
+
   it('stay away where no flowers grow', () => {
     const { butterflies, step } = createButterflies(world, { look: () => null }, 800);
     for (let t = 0; t < 20; t += STEP) step(STEP, t, visitor);
@@ -271,6 +287,24 @@ describe('all the animals together', () => {
       else assert.ok(small.length, `no small ones to be seen in the ${id}`);
     }
     animals.setTime(TIMES.afternoon);
+  });
+
+  it('go on in the rain, all but the butterflies', () => {
+    /** Who is there after some seconds at a spot. */
+    const seen = (seconds, x, z) => {
+      stand(x, z);
+      camera.position.copy(visitor);
+      for (let i = 0; i < seconds / STEP; i++) animals.update(STEP, i * STEP, camera);
+      const names = [];
+      animals.object.traverseVisible((o) => o.count > 0 && names.push(o.name));
+      return names;
+    };
+    assert.ok(seen(25, ...MEADOW).includes('butterfly'));
+    animals.setRain(1);
+    assert.ok(!seen(25, ...MEADOW).includes('butterfly'));
+    const [bird] = animals.flocks[0].birds;
+    assert.ok(seen(5, bird.x + 4, bird.z).includes('finch'));
+    animals.setRain(0);
   });
 
   it('never stand in the way: the player only bumps into what was there before', () => {

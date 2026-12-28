@@ -327,3 +327,23 @@ describe('trees and rocks', () => {
     assert.equal(found, planted.length, 'a tree is missing in a yard');
   });
 });
+
+describe('the highest thing at every spot', () => {
+  it('is the ground in the open, the gatehouse over a gateway, and the crown of a tree in the woods', () => {
+    for (const [x, z] of [[0, 1430], [-40, 700], [132, 1328]]) {
+      const over = world.tops.at(x, z) - world.heightAt(x, z);
+      assert.ok(Math.abs(over) < 0.4, `something stands ${over.toFixed(1)} m over the meadow at ${x}, ${z}`);
+    }
+    const near = CASTLES.find((c) => c.id === 'near');
+    const over = (right, front) => world.tops.at(...inCastle(near, right, front)) - near.y;
+    assert.ok(Math.abs(over(0, 13)) < 0.4, `the yard is open to the sky, but something is ${over(0, 13)} m up`);
+    assert.ok(over(0, 27) > 15, `the gatehouse stands over the gateway, not something ${over(0, 27)} m up`);
+    const { trees } = world;
+    let missed = 0; // small trees can stand between two points of the grid
+    for (let i = 0; i < trees.count; i++) {
+      const high = TREE_KINDS[trees.kind[i]].height * trees.size[i];
+      if (world.tops.at(trees.x[i], trees.z[i]) - trees.y[i] < high / 2) missed++;
+    }
+    assert.ok(missed < 0.02 * trees.count, `${missed} of ${trees.count} trees are not there`);
+  });
+});

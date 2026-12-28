@@ -1,7 +1,8 @@
-// What there is to hear in the valley apart from the adventure: fires, falling water, wind in high places, the player's own
-// feet, and those of the stone folk. How each of them sounds is in src/sounds.js.
+// What there is to hear in the valley apart from the adventure: fires, falling water, wind in high places, rain, the player's
+// own feet, and those of the stone folk. How each of them sounds is in src/sounds.js.
 
 import { FINDS, inCastle, LEDGE, PEAK } from './layout.js';
+import { smooth } from './world/noise.js';
 
 /** Every place with a sound that goes on: { name, x, y, z, reach }, for createSounds(). `lit` are the fires that do not always burn: { x, y, z, size }. */
 export function soundPlaces(world, lit = []) {
@@ -17,6 +18,16 @@ export function soundPlaces(world, lit = []) {
     ...world.castles.filter((c) => c.site.open).map((c) => ({ x: c.site.x, y: c.site.y + 60, z: c.site.z, reach: 75 })), // up on its walls and towers
   ].map((place) => ({ name: 'wind', ...place }));
   return [...fires, ...falls, ...high];
+}
+
+const EARS = 1.6; // metres above the feet
+const ROUND = [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]; // metres around the player
+
+/** How loud the rain is where the player stands: all around in the open, and on whatever is over their head. For `sounds.around`. */
+export function soundsOfRain({ tops }, { x, y, z }, falling) {
+  if (!falling) return { rain: 0, roof: 0 };
+  const covered = ROUND.reduce((sum, [dx, dz]) => sum + smooth(0.4, 3, tops.at(x + dx, z + dz) - y - EARS), 0) / ROUND.length;
+  return { rain: falling * (1 - 0.7 * covered), roof: falling * covered };
 }
 
 /** The player's own feet: call follow(player) once in every frame. */

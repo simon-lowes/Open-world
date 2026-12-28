@@ -20,7 +20,7 @@ The sun does not move by itself. The game opens in the afternoon, with the sun t
 | `src/world/mesh.js`, `mountains.js` | Turns the plan into triangles; wears the mountains down like rain does | no |
 | `src/world/step.js` | The step of rock that the waterfall drops from | no |
 | `src/world/scatter.js` | Where trees and rocks stand | no |
-| `src/world/bake.js` | Where the sun or the moon reaches at each time of day | no |
+| `src/world/bake.js` | Where the sun or the moon reaches at each time of day, and the highest thing at every spot | no |
 | `src/world/index.js` | Makes the whole world and answers questions about it | no |
 | `src/castles/` | Builds castle shapes, what stands in their yards, and what you bump into | no |
 | `src/finds/` | Builds the bridge, the ruined hall, the camp and the small things along the ways, with the tools of the castles | no |
@@ -35,7 +35,9 @@ The sun does not move by itself. The game opens in the afternoon, with the sun t
 | `src/tell.js`, `src/hud.js`, `src/sounds.js`, `src/hearing.js` | How the player notices what happens: signs on the screen, and sounds | `hud.js`, `sounds.js` |
 | `src/view.js`, `src/attend.js`, `src/dawn.js` | The camera in the player's eyes; turning the view to whoever starts to talk; the light at the end | no |
 | `src/times.js` | The four times of day: every number about their light | no |
-| `src/daylight.js` | Hands the light of one of them to the world | yes |
+| `src/weather.js` | When it is clear, misty or rainy, and how thick the mist is | no |
+| `src/daylight.js` | Hands the light of one of those times to the world, and what mist and rain make of it | yes |
+| `src/rain.js` | The falling drops and their splashes | yes |
 | `src/air.js` | Sunlight, haze, cloud shadows, the light of fires, and eyes in the dark, for every material | yes |
 | `src/land.js` | Turns the land into meshes | yes |
 | `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
@@ -52,7 +54,7 @@ The sun does not move by itself. The game opens in the afternoon, with the sun t
 
 "No" files must run in Node, so they never import three.js or touch the page. That is what lets the tests walk the valley without a browser.
 
-Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. A part that has to do something at another time of day, such as birds that go to sleep, also has a `setTime(time)`, and gets one of `TIMES` in `src/times.js`. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
+Castles, water, plants, animals and sky are parts of the picture. Each is an object `{ object, update(dt, time, camera, renderer) }`: `src/main.js` puts `object` in the scene and calls `update` once per frame, just before it draws. A part that has to do something at another time of day, such as birds that go to sleep, also has a `setTime(time)`, and gets one of `TIMES` in `src/times.js`. One that has to know how hard it rains, such as butterflies that hide, has a `setRain(falling)`, and gets a number from 0 to 1. Anything a part has to draw for itself, such as the castle's mirror image in the lake, belongs in `update`.
 
 Import three.js as `import * as THREE from '../vendor/three/three.module.js'`. It is version 0.187.0. Do not use anything from `three/addons`.
 
@@ -75,6 +77,7 @@ world.castles   // what src/castles/build.js returned, one per castle
 world.finds     // the same, for the bridge, the ruins, the camp and the things along the ways
 world.places    // spots the player can jump to: [{ id, label, x, z, yaw, pitch }], the opening view first
 world.valley    // the plan behind the land: distances to water and paths, trails, cliffs
+world.tops      // the highest thing at every spot, of ground, roofs and trees, every 2 m: tops.at(x, z). The stand-in has none
 world.water     // { channels: [{ id, points: [{ x, z, y, half, depth }] }], lakes: [{ level, outline: [[x, z]] }],
                 //   falls: [{ x, z, top, bottom, dir: [x, z], width }] }
 ```
@@ -213,6 +216,18 @@ By day up to four warm things can light what is around them at one time, and aft
 - The moon stands where the sun is in the afternoon, so both cast the same shadows.
 - `uDark` says how much fires and windows shine, `uPale` how much of their colour things lose. Both are 0 by day.
 
+## Weather
+
+`createWeather()` in `src/weather.js` says how much `mist` and how much `rain` there is, each from 0 to 1. It opens clear, is clear for more than half of the time, and takes 45 seconds to turn. When the player sleeps it may be another one at once. The pause menu can hold on to one kind.
+
+- **It changes only what there is to see and to hear**, never the fight or the quest. And nothing may hide the valley in the last part of the quest: `staysClear()`.
+- **Clear weather costs nothing and looks as it always did.** All its uniforms are 0 then, and the shaders skip their share. When you change something here, compare pictures of clear weather with the ones from before.
+- The mist lies in the low ground, and thins on the way up: `MIST`. Seen from above it is a white lake. Whoever stands in it sees for about 140 m, so that nobody gets lost: `mistAt()`.
+- How a time of day looks under rain clouds is worked out from its own numbers, in `covered()` in `src/times.js`. Only the colour of the grey sky, `rain`, is chosen by hand. `tests/times.test.js` says whether one still sees the way.
+- The clouds come before the drops, and at the end the drops stop first: `falling()`. What has to know when it is wet should ask for that, or for `uFalling`, and not for `rain`.
+- Every drop ends at the highest thing below it, which it reads from `world.tops`. So it is dry under roofs, in gateways and under trees. There is only a fixed number of drops, all of them around the player.
+- The rain is heard in the open, or on whatever is over the player's head: `soundsOfRain()` in `src/hearing.js`.
+
 ## Light
 
 - Use `withAir(new THREE.MeshLambertMaterial({ vertexColors: true }))` for solid things. It adds haze, cloud shadows and baked sun. If you need your own shader change, set `onBeforeCompile` **before** calling `withAir`.
@@ -241,4 +256,4 @@ Simple, stylised, clear shapes, in the spirit of a painted travel poster. **Not 
 node tools/shot.mjs "tools/harness.html?demo=blocks&cam=80,140,120&look=0,100,-60" shots/blocks.png
 ```
 
-Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&day=night` for another time of day, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.
+Add `&world=real` for the real valley, `&ground=0` for no land, `&fov=20` to zoom, `&time=12` to fix the clock, `&day=night` for another time of day, `&weather=mist` or `&weather=rain` for another weather, `&above=1` to count the heights in `cam` and `look` from the ground. `demo=all` shows the whole picture, and `demo=animals&show=poses&kind=fox` one animal in every pose. The command prints any error the page logged, and the number of draw calls and triangles. Pictures in `shots/` are never committed.

@@ -118,7 +118,7 @@ export const SOUNDS = {
   },
 };
 
-/** Sounds that go on for as long as the player is near: name → how it is made. */
+/** Sounds that go on for as long as the player is near, or for as long as it rains: name → how it is made. */
 export const LOOPS = {
   fire: (s) => {
     s.keep({ kind: 'lowpass', level: 0.1, from: 260, sway: 0.5, every: 1.7 });
@@ -131,6 +131,17 @@ export const LOOPS = {
   wind: (s) => {
     s.keep({ kind: 'bandpass', level: 0.16, from: 330, sway: 0.6, every: 9 });
     s.keep({ kind: 'bandpass', level: 0.05, from: 760, sway: 0.8, every: 5.3 });
+  },
+  // Rain in the open: a wide soft hiss, and single drops close by
+  rain: (s) => {
+    s.keep({ kind: 'bandpass', level: 0.075, from: 2700, sway: 0.18, every: 7.3 });
+    s.keep({ kind: 'lowpass', level: 0.05, from: 700, sway: 0.25, every: 4.7 });
+    s.drops({ count: 260, level: 0.14, from: 1500, to: 4200 });
+  },
+  // The same rain on whatever is overhead: duller, and it drums
+  roof: (s) => {
+    s.keep({ kind: 'lowpass', level: 0.17, from: 330, sway: 0.2, every: 6.1 });
+    s.drops({ count: 200, level: 0.2, from: 140, to: 420 });
   },
 };
 
@@ -172,6 +183,13 @@ function openStudio(ctx, out, chance, pitch) {
   }
 
   const hiss = () => Object.assign(ctx.createBufferSource(), { buffer: noiseFor(ctx), loop: true });
+
+  /** Over and over. */
+  function play(buffer) {
+    const source = Object.assign(ctx.createBufferSource(), { buffer, loop: true });
+    source.connect(out);
+    source.start(start);
+  }
 
   const studio = {
     random: chance,
@@ -226,9 +244,20 @@ function openStudio(ctx, out, chance, pitch) {
         const slow = 60 + 240 * chance();
         for (let j = 0; j < 1500; j++) wave[at + j] += loud * (2 * chance() - 1) * Math.min(1, j / 12) * Math.exp(-j / slow);
       }
-      const source = Object.assign(ctx.createBufferSource(), { buffer, loop: true });
-      source.connect(out);
-      source.start(start);
+      play(buffer);
+    },
+    /** Falling drops: a few seconds of short soft knocks, each at a height between `from` and `to`, over and over. */
+    drops({ count, level, from, to }) {
+      const buffer = ctx.createBuffer(1, 5 * ctx.sampleRate, ctx.sampleRate);
+      const wave = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) {
+        const long = Math.floor((0.012 + 0.03 * chance()) * ctx.sampleRate);
+        const at = Math.floor(chance() * (wave.length - long));
+        const loud = level * chance() ** 2;
+        const turn = (2 * Math.PI * from * (to / from) ** chance()) / ctx.sampleRate;
+        for (let j = 0; j < long; j++) wave[at + j] += loud * Math.sin(turn * j) * Math.min(1, j / 20) * (1 - j / long) ** 3;
+      }
+      play(buffer);
     },
   };
   return studio;
@@ -252,7 +281,7 @@ function noiseFor(ctx) {
 /**
  * @param Context the browser's AudioContext, or nothing where there is none
  * @param storage the browser's localStorage, or something like it
- * @returns { on, start(), stop(), update(listener), play(name, options), places }. start() must come from a click:
+ * @returns { on, start(), stop(), update(listener), play(name, options), places, around }. start() must come from a click:
  *   browsers keep a page silent until then. Until then, and when there is no sound at all, everything else does nothing.
  */
 export function createSounds({ Context, storage }) {
@@ -299,6 +328,8 @@ export function createSounds({ Context, storage }) {
   return {
     /** Places with a sound that goes on: { name, x, y, z, reach } */
     places: [],
+    /** Sounds that are all around the player: name → how loud, from 0 to 1 */
+    around: {},
     get on() {
       return on;
     },
@@ -334,7 +365,7 @@ export function createSounds({ Context, storage }) {
     update(listener) {
       Object.assign(here, { x: listener.x, y: listener.y, z: listener.z, yaw: listener.yaw });
       if (!ctx) return;
-      const wanted = new Map();
+      const wanted = new Map(Object.entries(this.around));
       for (const place of this.places) {
         const far = Math.hypot(place.x - here.x, place.y - here.y, place.z - here.z);
         const level = Math.max(0, 1 - far / place.reach) ** 2;

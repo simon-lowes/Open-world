@@ -2,13 +2,15 @@
 // What shows while playing is in src/hud.js.
 
 import { writeTask } from './hud.js';
+import { WEATHERS } from './weather.js';
 
 const SAVED_SENSITIVITY = 'open-world:mouse-sensitivity';
+const SKIES = [null, ...Object.keys(WEATHERS)]; // each click on the weather in the pause menu goes on to the next one
 
 const $ = (selector) => document.querySelector(selector);
 
-/** @returns { progress, ready, play, pause, places, other, sound, task, message, stats, fail } */
-export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, onRestart = () => {}, onOther = () => {} }) {
+/** @returns { progress, ready, play, pause, places, other, sound, weather, task, message, stats, fail } */
+export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, onWeather = () => {}, onRestart = () => {}, onOther = () => {} }) {
   const show = (state) => (document.body.dataset.state = state);
   const slider = $('.paused input');
   let messageTimer;
@@ -45,6 +47,18 @@ export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, on
     showSound(on);
     onSound(on);
   });
+
+  const weather = $('.weather');
+  let sky = null;
+  function showWeather(id) {
+    sky = id;
+    weather.textContent = `Weather: ${id ?? 'as it comes'}`;
+  }
+  weather.addEventListener('click', () => {
+    showWeather(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]);
+    onWeather(sky);
+  });
+
   slider.addEventListener('input', () => {
     onSensitivity(slider.valueAsNumber);
     save(slider.value);
@@ -103,6 +117,8 @@ export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, on
       other.textContent = `Go to the other game (${how})`;
     },
     sound: showSound,
+    /** The kind of weather that the player has chosen, or null. */
+    weather: showWeather,
     task: (task) => writeTask($('.quest'), task),
     message,
     stats(text) {

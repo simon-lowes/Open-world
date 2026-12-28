@@ -7,6 +7,7 @@ const PARTS = {
   plants: ['../../src/plants.js', (m, world) => m.buildPlants(world)],
   animals: ['../../src/animals.js', (m, world, { plants }) => m.buildAnimals(world, plants?.flowers)],
   water: ['../../src/water.js', (m, world) => m.buildWater(world)],
+  rain: ['../../src/rain.js', (m, world) => m.buildRain(world)],
 };
 
 export async function demo({ scene, world, query }) {
@@ -28,5 +29,10 @@ export async function demo({ scene, world, query }) {
     lap(name);
   }
   const every = Object.values(parts);
-  return { parts, update: (...now) => every.forEach((p) => p.update(...now)), setTime: (time) => every.forEach((p) => p.setTime?.(time)) };
+  return {
+    parts,
+    update: (...now) => every.forEach((p) => p.update(...now)),
+    setTime: (time) => every.forEach((p) => p.setTime?.(time)),
+    setRain: (falling) => every.forEach((p) => p.setRain?.(falling)),
+  };
 }
