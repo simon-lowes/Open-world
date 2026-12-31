@@ -158,7 +158,7 @@ describe('walking', () => {
   });
 
   it('ends in front of each gate', () => {
-    for (const [id, name] of [['near', 'ledge to near castle'], ['lake', 'near castle to lake castle'], ['high', 'lake castle to high castle']]) {
+    for (const [id, name] of [['near', 'ledge to near castle'], ['lake', 'near castle to lake castle'], ['high', 'lake castle to high castle'], ['watch', 'through the pass']]) {
       const site = CASTLES.find((c) => c.id === id);
       const end = trail(name).at(-1);
       const out = (end.x - site.x) * site.gate[0] + (end.z - site.z) * site.gate[1];
@@ -351,7 +351,7 @@ describe('the far castle', () => {
     const { x, z } = spot(tower);
     const eye = [x, site.y + 43 + CAMERA.eye, z];
     assert.ok(clear(world, eye, [LEDGE.x, LEDGE.y + 1, LEDGE.z]), 'the ledge is hidden');
-    for (const c of CASTLES) if (c !== site) assert.ok(clear(world, eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
+    for (const c of CASTLES) if (c !== site && c.z > -1500) assert.ok(clear(world, eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
   });
 
   it('leads into the great hall, the storehouse behind the smithy, and the guardhouse on the lane', () => {
@@ -373,9 +373,31 @@ describe('the far castle', () => {
   });
 });
 
+describe('the watch castle', () => {
+  const site = CASTLES.find((c) => c.id === 'watch');
+  const spot = spotsIn(site);
+
+  it('has bare ground where people walk, and grass in quiet corners', () => {
+    const kind = (place) => world.groundAt(spot(place).x, spot(place).z).kind;
+    for (const place of [[0, 26], [0, 12], [0, 0], [0, -14], [10, -16]]) {
+      assert.equal(kind(place), GROUND.path, `there is no path at ${place}`);
+    }
+  });
+
+  it('leads from the gate through the yard into the watch hall and warden’s chamber', () => {
+    const [x, z] = inCastle(site, 0, site.radius);
+    const player = createPlayer(world, { x, z });
+    follow(world, player, [[0, 22], [0, 12], [5.2, 1.5], [7.5, 1.5], [12.0, 1.5]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y - 0.24) < 0.02, `watch hall at ${(player.y - site.y).toFixed(2)} m`);
+    const chamber = createPlayer(world, spot([0, 12]));
+    follow(world, chamber, [[-5.2, 7.5], [-7.5, 7.5], [-11.5, 7.5]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(chamber.y - site.y - 0.24) < 0.02, `warden chamber at ${(chamber.y - site.y).toFixed(2)} m`);
+  });
+});
+
 describe('the view from the ledge', () => {
   it('takes in all three castles', () => {
-    for (const c of CASTLES) {
+    for (const c of CASTLES.filter((castle) => castle.z > -1500)) {
       const away = Math.hypot(c.x - LEDGE.x, c.z - LEDGE.z);
       const aside = Math.abs(Math.atan2(c.x - LEDGE.x, LEDGE.z - c.z));
       assert.ok(clear(world, [LEDGE.x, LEDGE.y + CAMERA.eye, LEDGE.z], [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
@@ -430,6 +452,10 @@ describe('the highest thing at every spot', () => {
     assert.ok(overHigh(1, -7) > 55, `the high castle great hall roof is only ${overHigh(1, -7)} m up`);
     assert.ok(overHigh(-18.45, 17.15) > 19, `the guardhouse roof is only ${overHigh(-18.45, 17.15)} m up`);
     assert.ok(overHigh(22.57, 15.2) > 20, `the storehouse roof is only ${overHigh(22.57, 15.2)} m up`);
+    const watch = CASTLES.find((c) => c.id === 'watch');
+    const overWatch = (right, front) => world.tops.at(...inCastle(watch, right, front)) - watch.y;
+    assert.ok(overWatch(15.5, 1.5) > 13, `the watch hall roof is only ${overWatch(15.5, 1.5)} m up`);
+    assert.ok(overWatch(-13.5, 7.5) > 11, `the warden chamber roof is only ${overWatch(-13.5, 7.5)} m up`);
     const { trees } = world;
     let missed = 0; // small trees can stand between two points of the grid
     for (let i = 0; i < trees.count; i++) {

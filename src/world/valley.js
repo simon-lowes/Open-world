@@ -176,6 +176,8 @@ export function createValley() {
       const u = r - c.radius + 5 * noise(x / 21, z / 21);
       if (r < c.radius + 1) {
         h = c.y;
+      } else if (c.id === 'watch' && h > c.y) {
+        h = lerp(c.y, h, smooth(c.radius + 1, c.radius + 18, r));
       } else if (c.id === 'lake') {
         h = Math.max(h, c.y - 15 * smooth(0, 13, u));
       } else if (c.id === 'high') {

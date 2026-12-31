@@ -115,6 +115,12 @@ describe('the sound of the rain', () => {
       const room = soundsOfRain(world, { x, y: high.y + up, z }, 1);
       assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
     }
+    const watch = CASTLES.find((c) => c.id === 'watch');
+    for (const [what, right, front, up] of [['watch hall', 15.5, 1.5, 0.24], ['warden’s chamber', -13.5, 7.5, 0.24]]) {
+      const [x, z] = inCastle(watch, right, front);
+      const room = soundsOfRain(world, { x, y: watch.y + up, z }, 1);
+      assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
+    }
   });
 
   it('rings on the stone floor inside the great hall', () => {

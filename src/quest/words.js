@@ -341,6 +341,7 @@ export const POCKETSTONES = {
     'Hardly any cold gets in any more. You can take a harder knock now.',
     'Even the wind off the water feels mild. You can take a harder knock now.',
     'Even the high pass wind cannot get through your coat. You can take a harder knock now.',
+    'Nothing in either valley chills your hands now. You can take a harder knock now.',
   ],
   all: 'That is all of them. You are warm right to the middle, and a lot of people are going to have cold hands in January.',
 };
@@ -388,6 +389,9 @@ export const PLACES = {
   tower: { label: 'The light tower', line: 'Eighty-two steps.' },
   peak: { label: 'The peak', line: 'The last place the sun leaves.' },
   tarn: { label: 'The high tarn', line: 'Cold water, above the tree line.' },
+  arch: { label: 'The pass arch', line: 'Half the wind stops in the vault.' },
+  watch: { label: 'Watch castle', line: 'Thick stone walls above the cold water.' },
+  ring: { label: 'The standing stones', line: 'Old quarry blocks, upright in a ring.' },
 };
 
 /** At the campfire, once Tallow is up on the tower. */
@@ -439,14 +443,14 @@ export const DEEP = {
     say: {
       hollow: 'Behind the near castle, in the lee of its south-west wall, right by the road.',
       gorge: 'Down in the low river bend below the ruined hall, where the bank hides the tower.',
-      crags: 'Out beyond the high castle, under the north crags where the valley narrows.',
+      crags: 'Out beyond the pass, among the standing stones under the north crags.',
     },
   },
   leave: 'I’m going.',
   settled: {
     hollow: 'The lee of the near castle is quiet. The south road lies open.',
     gorge: 'The river hollow settles. Nothing stirs below the ruined hall.',
-    crags: 'The great cold stone lies still under the north crags.',
+    crags: 'The great cold stone lies still in the standing stones.',
   },
   back: 'That is the last of them. Fen will want to hear.',
   done: [
@@ -467,12 +471,12 @@ export const DEEP = {
   places: {
     hollow: 'Near castle: in the lee behind its south-west wall',
     gorge: 'The ruined hall: down in the river hollow below it',
-    crags: 'High castle: out under the north crags beyond it',
+    crags: 'Beyond the pass: among the standing stones',
   },
   marks: {
     hollow: 'Near hollow',
     gorge: 'River hollow',
-    crags: 'North crags',
+    crags: 'Standing stones',
   },
   end: 'The roads home are open.',
 };

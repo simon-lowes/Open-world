@@ -6,8 +6,9 @@ import * as high from './high.js';
 import * as lake from './lake.js';
 import * as near from './near.js';
 import { Shape } from './shape.js';
+import * as watch from './watch.js';
 
-const PLANS = { near, lake, high };
+const PLANS = { near, lake, high, watch };
 
 /** Put up any building on its site, by a plan that gives its style and draws it. Everything comes back in world coordinates. */
 export function build(site, { style, draw }) {

@@ -83,6 +83,18 @@ const OPEN = {
     tower: { middle: [-44, -11], door: [-33, -11], foot: 8.4, top: 43, from: 74, to: -690 },
     most: { triangles: 24000, colliders: 300 },
   },
+  watch: {
+    places: [
+      ['the middle of the yard', 0, 12, 0],
+      ['the door of the watch hall', 7.5, 1.5, 0.24],
+      ['the watch hall', 12.0, 1.5, 0.24],
+      ['the door of the warden’s chamber', -7.5, 7.5, 0.24],
+      ['the warden’s chamber', -11.5, 7.5, 0.24],
+      ['the walk on top of the back wall', 0, -22.2, 12],
+    ],
+    view: (t) => [[-6 + 12 * t, -23.7], 12, 180],
+    most: { triangles: 24000, colliders: 220 },
+  },
 };
 
 for (const site of CASTLES) {
@@ -286,6 +298,34 @@ for (const site of CASTLES) {
         });
       }
 
+      if (site.id === 'watch') {
+        it('has no narrow traps inside the watch hall or warden’s chamber', () => {
+          for (const [rx, rz, ry, radius] of [[12.0, 1.5, 0.24, 6], [-11.5, 7.5, 0.24, 5]]) {
+            const [x, z] = inCastle(site, rx, rz);
+            assertNoNooks({ ...site, x, z, y: site.y + ry, radius }, castle, [x, z]);
+          }
+        });
+
+        it('lets people walk on foot into the watch hall and warden’s chamber and back out', () => {
+          const world = field(site, colliders);
+          const spot = ([rx, rz]) => {
+            const [x, z] = inCastle(site, rx, rz);
+            return { x, z };
+          };
+          const player = createPlayer(world, spot([0, 12]));
+          const hallWay = [[5.2, 1.5], [7.5, 1.5], [12.0, 1.5]];
+          follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 0.24) < 0.02, `watch hall at ${(player.y - site.y).toFixed(2)} m`);
+          follow(world, player, [...hallWay.slice(0, -1).reverse(), [0, 12]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y) < 0.05, `yard from watch hall at ${(player.y - site.y).toFixed(2)} m`);
+          const chamberWay = [[-5.2, 7.5], [-7.5, 7.5], [-11.5, 7.5]];
+          follow(world, player, chamberWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 0.24) < 0.02, `warden chamber at ${(player.y - site.y).toFixed(2)} m`);
+          follow(world, player, [...chamberWay.slice(0, -1).reverse(), [0, 12]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y) < 0.05, `yard from chamber at ${(player.y - site.y).toFixed(2)} m`);
+        });
+      }
+
       if (open.tower) {
         const { middle, door, foot, top, from, to } = open.tower;
         const world = field(site, colliders);
@@ -336,7 +376,7 @@ for (const site of CASTLES) {
         });
 
         it('shows the ledge and the other castles from the top of its tower', () => {
-          const others = CASTLES.filter((c) => c !== site).map((c) => [c.label, c.x, c.y + c.height * 0.25, c.z]);
+          const others = CASTLES.filter((c) => c !== site && c.z > -1500).map((c) => [c.label, c.x, c.y + c.height * 0.25, c.z]);
           for (const [what, x, y, z] of [['the ledge', LEDGE.x, LEDGE.y, LEDGE.z], ...others]) {
             const seen = Array.from({ length: 36 }, (_, i) => around(middle, 7.2, i * 10)).some((at) => {
               const [ex, ez] = inCastle(site, ...at);
@@ -393,11 +433,11 @@ describe('the windows after dark', () => {
 
   it('are lit where the people are: in the lake castle', () => {
     assert.ok(lit(castles.lake, 0).length > 30, `${lit(castles.lake, 0).length} windows`);
-    assert.deepEqual(['near', 'high'].map((id) => lit(castles[id], 0).length), [0, 0]);
+    assert.deepEqual(['near', 'high', 'watch'].map((id) => lit(castles[id], 0).length), [0, 0, 0]);
   });
 
   it('are lit in all castles once everybody is back at home, but never all of them', () => {
-    for (const [id, least] of [['near', 25], ['lake', 30], ['high', 15]]) {
+    for (const [id, least] of [['near', 25], ['lake', 30], ['high', 15], ['watch', 15]]) {
       const [now, later] = [0, 1].map((when) => lit(castles[id], when).length);
       assert.ok(later >= least, `${id}: ${later}`);
       assert.ok(later >= now, id);

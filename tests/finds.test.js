@@ -463,7 +463,7 @@ describe('the waterfall', () => {
     falling();
     const { x, z } = trail('to the waterfall').at(-1);
     const eye = [x, world.heightAt(x, z) + CAMERA.eye, z];
-    for (const c of CASTLES) if (c.id !== 'near') assert.ok(sees(world, eye, [c.x, c.y + c.height * 0.5, c.z]), `${c.label} is hidden`);
+    for (const c of CASTLES) if (c.id === 'lake' || c.id === 'high') assert.ok(sees(world, eye, [c.x, c.y + c.height * 0.5, c.z]), `${c.label} is hidden`);
   });
 
   it('can be seen from the path between the castles, from both sides', () => {
@@ -511,5 +511,75 @@ describe('the waterfall', () => {
       const [right, front] = within(site, { x: trees.x[i], z: trees.z[i] });
       assert.ok(front < -2 || Math.hypot(right, front) > 24, `a tree stands ${right.toFixed(0)} m to its right and ${front.toFixed(0)} m in front of it`);
     }
+  });
+});
+
+describe('the pass arch', () => {
+  it('carries the pass trail straight through its vault with dry feet', () => {
+    const { site } = find('arch');
+    const path = trail('through the pass').filter((p) => distance(p, site) < 120);
+    assert.ok(path.length >= 2, 'pass trail skips the arch');
+    const player = createPlayer(world, path[0]);
+    follow(world, player, path, { dt: 1 / 60, ahead: 1.5 });
+    assert.ok(player.z < site.z - 40, `stopped at z=${player.z.toFixed(1)}`);
+  });
+
+  it('can be visited from the menu', () => assertCanBeVisited(find('arch').site, 2, 7));
+
+  it('has clean stones and lets nobody walk through its piers', () => {
+    const arch = find('arch');
+    const site = { ...arch.site, radius: 14 };
+    const [x, z] = inCastle(site, 0, 10);
+    const starts = [[x, z, site.y]];
+    assertSound(arch, 2000);
+    assert.ok(arch.colliders.length < 40, `${arch.colliders.length} colliders`);
+    assertNoHolesFromOutside(arch, (across, along, up) => {
+      const [px, pz] = inCastle(arch.site, (across * 2 - 1) * 5.2, (along * 2 - 1) * 2.0);
+      return [px, arch.site.y + 0.3 + up * 7.5, pz];
+    });
+    assertNoHolesFromWithin(site, arch, starts, 3000);
+    assertNothingWalkedThrough(site, arch, starts);
+    assertWayBack(site, arch, starts);
+  });
+
+  it('keeps trees, rocks and animals out of its piers', () => {
+    const { site } = find('arch');
+    const { trees, rocks } = world;
+    const inside = (x, z, r = 0) => {
+      const [right, front] = within(site, { x, z });
+      return Math.abs(right) < 6.4 + r && Math.abs(front) < 2.8 + r;
+    };
+    for (let i = 0; i < trees.count; i++) assert.ok(!inside(trees.x[i], trees.z[i], 3), `a tree stands inside at ${trees.x[i]}, ${trees.z[i]}`);
+    for (let i = 0; i < rocks.count; i++) assert.ok(!inside(rocks.x[i], rocks.z[i], rocks.size[i]), `a rock lies inside at ${rocks.x[i]}, ${rocks.z[i]}`);
+  });
+});
+
+describe('the standing stones', () => {
+  it('has a spur trail branching from the pass trail into the ring', () => {
+    const { site } = find('ring');
+    const path = trail('to the standing stones');
+    const fork = Math.min(...trail('through the pass').map((p) => distance(p, path[0])));
+    assert.ok(fork < 4, `spur begins ${fork.toFixed(0)} m from the pass trail`);
+    const player = createPlayer(world, path[0]);
+    follow(world, player, [...path, { x: site.x, z: site.z }], { ahead: 1 });
+    assert.ok(distance(player, site) < 4, `stopped ${distance(player, site).toFixed(1)} m from ring center`);
+  });
+
+  it('can be visited from the menu', () => assertCanBeVisited(find('ring').site, 1, 6));
+
+  it('has clean stones and an open central ring with no traps', () => {
+    const ring = find('ring');
+    const site = { ...ring.site, radius: 16 };
+    const [x, z] = inCastle(site, 0, 14);
+    const starts = [[x, z, site.y], [site.x, site.z, site.y + 0.05]];
+    assertSound(ring, 1500);
+    assert.ok(ring.colliders.length < 40, `${ring.colliders.length} colliders`);
+    assertNoHolesFromOutside(ring, (across, along, up) => {
+      const [px, pz] = inCastle(ring.site, (across * 2 - 1) * 10, (along * 2 - 1) * 10);
+      return [px, ring.site.y + 0.3 + up * 7.5, pz];
+    });
+    assertNoHolesFromWithin(site, ring, starts, 3000);
+    assertNothingWalkedThrough(site, ring, starts);
+    assertWayBack(site, ring, starts);
   });
 });

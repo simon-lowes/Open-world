@@ -211,9 +211,9 @@ export const SHORT = {
   fen: [[0, 46], [0, 32], [0, 12], [-6.6, 8], [-6.6, 5], [-6.6, 1], [-8.5, -5], [-9.0, -11.3], [-10.0, -17.6]].map(([r, f]) => spot('lake', r, f)),
   hollow: [{ x: 141, z: 1050 }, { x: 126, z: 1026 }],
   gorge: [{ x: 296, z: -91 }, { x: 243, z: -115 }, { x: 228, z: -116 }],
-  crags: [{ x: 225, z: -790 }, { x: 320, z: -830 }, { x: 356, z: -948 }],
+  crags: [{ x: 584, z: -2300 }, { x: 590, z: -2320 }],
 };
-const MENU_FOR = { fen: 'lake', hollow: 'near', gorge: 'ruins', crags: 'high' };
+const MENU_FOR = { fen: 'lake', hollow: 'near', gorge: 'ruins', crags: 'ring' };
 /** On foot from one of these places to another, the whole way. */
 export function way(from, to) {
   const out = [...SHORT[from]].reverse();

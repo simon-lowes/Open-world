@@ -40,7 +40,7 @@ const BEHIND = 65 * rad; // whatever is this far from the middle of the view is 
 const FACING = 75 * rad; // whoever is this far from the middle of the view is not talked to
 const LONG_AGO = 1000; // seconds
 const FELT = 8; // seconds between two complaints
-const ARRIVED = { camp: 14, near: 60, bridge: 30, lake: 62, ruins: 26, waterfall: 34, high: 70, peak: 14, tarn: 45 }; // metres
+const ARRIVED = { camp: 14, near: 60, bridge: 30, lake: 62, ruins: 26, waterfall: 34, high: 70, peak: 14, tarn: 45, watch: 56, arch: 22, ring: 24 }; // metres
 const SITES = Object.fromEntries([...CASTLES, ...FINDS, { ...PEAK, id: 'peak' }, TARN_VIEW].filter((s) => ARRIVED[s.id]).map((s) => [s.id, s]));
 
 const NOTHING = { strike: false, guard: false, walk: false };

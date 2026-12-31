@@ -31,6 +31,14 @@ export const CASTLES = [
     trees: [[9.4, -26, 0.6]],
   },
   { id: 'high', label: 'High castle', x: 230, z: -870, y: 236, gate: [-0.1, 0.995], radius: 64, height: 104, open: true },
+  {
+    id: 'watch', label: 'Watch castle', x: 440, z: -2160, y: 260, gate: [0.96, 0.28], radius: 51, height: 52, open: true,
+    yard: [
+      [-2.2, 34], [-3.8, 28], [-3.8, 16], [-7.2, 13.5], [-7.2, 3.2], [-6.8, -0.5], [-6.8, -12.5], [-4.5, -18.5],
+      [8.5, -19.5], [14.5, -18.5], [14.5, -14.5], [7.8, -10.5], [7.6, -2.5], [7.4, 7.5], [6.6, 13.5], [3.8, 16], [3.8, 28], [2.2, 34],
+    ],
+    trees: [[6.4, -14.2, 0.62, 'pine']],
+  },
 ];
 
 /** Where in the world a spot in a castle is: x metres to the right of its middle and z metres towards its gate. */
@@ -59,6 +67,10 @@ export const FINDS = [
   { id: 'waterfall', label: 'The waterfall', x: 452, z: -452, y: 144.4, gate: [-1, -0.06], drop: 12, lip: 2.8, size: [9, 14], glade: 24, visit: [10, 34],
     trees: [[9.6, -6.5, 0.8, 'pine'], [13.5, -8.5, 1.05, 'pine'], [-10.8, -8.8, 0.95, 'pine'], [19, -4.8, 0.9, 'birch'], [-17, -11, 0.85, 'birch'], [27, -9, 1.1, 'pine']],
     rocks: [[4.1, -0.9, 0.95], [-4.2, -0.7, 1.05], [5.2, 12.8, 0.85], [-5, 13.4, 1.15], [3.6, 15.3, 0.55], [-7.4, 9.9, 0.6], [15.5, 12.8, 1.7], [18.6, 14.6, 0.9], [-13.2, 9.6, 0.9], [24, 12.5, 1.3], [31.5, 13.5, 2]] },
+  // Over the mountain pass trail, framing both valleys.
+  { id: 'arch', label: 'The pass arch', x: 555, z: -1555, y: 268, gate: [-0.167, 0.986], size: [6.8, 4.6], glade: 24, visit: [-3, 18], radius: 9, carries: true },
+  // An old ring of standing quarry stones at the head of the alpine basin beyond the tarn.
+  { id: 'ring', label: 'The standing stones', x: 590, z: -2320, y: 262, gate: [-0.24, 0.97], size: [11.5, 11.5], glade: 26, visit: [4, 22], radius: 16 },
 ];
 
 /** Clearings in the woods, as [x, z, radius]. Across these, people on the path see the ruined hall, and the waterfall. */
@@ -234,8 +246,15 @@ export const TRAILS = [
     points: [
       [390, -560, null], [425, -560, null], [435, -670, null], [418, -790, null], [405, -910, null], [412, -1040, null],
       [448, -1180, null], [495, -1330, null], [535, -1465, null], [555, -1555, 268],
-      [568, -1660, 271], [562, -1780, 266], [540, -1910, null], [515, -2035, null], [520, -2160, null],
+      [568, -1660, 271], [562, -1780, 266], [540, -1910, null], [515, -2035, null], [514, -2125, null],
+      before('watch', 54), before('watch', 42),
     ],
+  },
+  {
+    id: 'to the standing stones',
+    half: 1.3,
+    steepest: 0.34,
+    points: [[514, -2125, null], [536, -2195, null], [562, -2260, null], [584, -2300, 262]],
   },
 ];
 
