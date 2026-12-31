@@ -6,16 +6,17 @@ import { settle } from './motion.js';
 import { createMoves, SIZE } from './moves.js';
 
 /** Metres from which they can be seen. */
-export const REACH = { small: 200, man: 350, big: 600 };
+export const REACH = { small: 200, man: 350, ward: 400, big: 600, elder: 650 };
 const COLOURS = { bridge: STONE.river, ruins: STONE.hall, waterfall: STONE.wet, high: STONE.pale }; // whoever is not named here lay on a slope
+const OWN_STONE = { ward: STONE.ward, elder: STONE.deep };
 const WARMS = 8; // metres from a fire at which its warmth is gone
 const STOREY = 3; // metres above or below a fire at which it is
 const LEVEL = 0.35; // metres: with the land further than this from their feet they are on a floor
 
 /** `foes` are the stone folk as the fight knows them. */
 export function createCrowd(world, foes) {
-  const all = foes.map((foe) => ({ foe, moves: createMoves(foe), being: { size: SIZE[foe.k.size], color: COLOURS[foe.group] ?? STONE.slope }, near: 0 }));
-  const shown = { small: [], man: [], big: [] };
+  const all = foes.map((foe) => ({ foe, moves: createMoves(foe), being: { size: SIZE[foe.k.size], color: COLOURS[foe.group] ?? OWN_STONE[foe.k.size] ?? STONE.slope }, near: 0 }));
+  const shown = { small: [], man: [], ward: [], big: [], elder: [] };
 
   function lay(one) {
     const { foe: { k, x, y, z, yaw }, moves, being } = one;

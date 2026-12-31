@@ -137,4 +137,38 @@ const big = {
   },
 };
 
-export const KINDS = { man, small, big };
+// Upright guardian with broad flat slabs for forearms and hands, held across its chest until it raises them to strike.
+const ward = {
+  ...man,
+  scale: 1.15,
+  poses: {
+    ...man.poses,
+    cold: {
+      hip: [0, 0.56, 0.08], hipTurn: [-4, 0, 0], chestTurn: [-14, 0, 2], headTurn: [8, 0, 0], look: -6, hoodTilt: -4,
+      elbow: [0.58, 0.8, -0.28], elbowL: [-0.58, 0.8, -0.28], wrist: [0.18, 1.0, -0.5], wristL: [-0.18, 1.0, -0.5],
+      point: [-0.3, 0.9, -0.1], palm: [0, 0, -1],
+      foot: [0.26, 0.1, 0.04], footTurn: [0, -10, 0],
+    },
+    stand: {
+      hip: [0, 0.58, 0.12], hipTurn: [-8, 0, 0], chestTurn: [-14, 0, 1], headTurn: [16, 0, 0], hoodTilt: 8, hoodRoll: -2,
+      elbow: [0.62, 0.84, -0.32], elbowL: [-0.62, 0.84, -0.32], wrist: [0.22, 1.04, -0.52], wristL: [-0.22, 1.04, -0.52],
+      point: [-0.25, 0.92, -0.1], palm: [0, 0, -1],
+      foot: [0.28, 0.1, 0.06], footL: [-0.28, 0.1, 0.18], footTurn: [0, -12, 0],
+    },
+  },
+};
+
+// From deep mountain shade: taller than the waterfall giant, frost-split and angular.
+const elder = {
+  ...man,
+  scale: 2.0,
+  poses: {
+    ...man.poses,
+    asleep: { stones: {
+      ...man.poses.asleep.stones,
+      hood: [0.06, 0.42, 0.02, -78, 20, 6], brow: [0.1, 0.16, -0.72, -6, 28, 6],
+    } },
+  },
+};
+
+export const KINDS = { man, small, ward, big, elder };

@@ -347,6 +347,71 @@ describe('the big one', () => {
   });
 });
 
+describe('the slab-ward', () => {
+  const ward = [{ x: 0, z: -4, kind: 'ward' }];
+
+  it('shrugs off light frontal slashes until cracked by a heavy third blow', () => {
+    const play = scene(ward, { stones: 3 }).run(0.7);
+    play.run(4, (now) => ({ ...clicks(0.32)(now), yaw: facing(play), forward: apart(play.player, play.foe) > 2.2 ? 1 : 0 }), () => play.of('breaks').length < 1);
+    const hits = play.of('hit');
+    assert.ok(hits.slice(0, 2).length === 2 && hits.slice(0, 2).every((e) => !e.soft && e.bite < 0.6), `${JSON.stringify(hits)}`);
+    assert.equal(play.foe.act, 'reel');
+    assert.equal(play.of('breaks').length, 1);
+  });
+
+  it('breaks open on a timed guard riposte', () => {
+    const play = scene(ward, { stones: 3 });
+    play.run(20, () => ({ yaw: facing(play), guard: play.foe.act === 'strike' && play.foe.t > 0.08 }), () => !play.of('timed').length);
+    assert.equal(play.of('timed').length, 1);
+    play.run(1.0, () => ({ strike: true, yaw: facing(play), forward: apart(play.player, play.foe) > 2.4 ? 1 : 0 }), () => !play.of('hit').length);
+    assert.equal(play.of('hit')[0].soft, true);
+    assert.ok(play.of('hit')[0].bite >= 9, `${play.of('hit')[0].bite}`);
+  });
+
+  it('takes full damage from a flanking blow behind its slabs', () => {
+    const play = scene([{ x: 0, z: -2.2, kind: 'ward', yaw: 0 }], { from: [0, 0], stones: 3 });
+    play.foe.felt = 1; // awake, not surprised
+    play.foe.act = 'ring';
+    play.foe.wait = 9;
+    play.foe.yaw = 0; // looking away along -z
+    play.run(0.5, clicks(9), () => !play.of('hit').length);
+    assert.equal(play.of('hit')[0].soft, true);
+    assert.equal(play.of('hit')[0].bite, 3);
+  });
+});
+
+describe('the deep-cold elder', () => {
+  const elder = [{ x: 0, z: -6, kind: 'elder' }];
+
+  it('chains double swings before kneeling and speeds up after kneeling', () => {
+    const play = scene(elder, { stones: 3, seed: 3 });
+    play.foe.act = 'ring';
+    play.foe.wait = 0.05;
+    play.run(40, () => ({ yaw: facing(play), guard: play.foe.act === 'up' || play.foe.act === 'strike' }), () => play.of('up').length < 8);
+    const ups = play.of('up');
+    assert.ok(ups.some((e, i) => i > 0 && e.now - ups[i - 1].now < 1.8), 'chained double swing');
+    assert.ok(play.foe.k.quicker < 0.85);
+  });
+
+  it('sends staggered double rings that can be jumped then timed-guarded', () => {
+    const play = scene([{ x: 0, z: -7, kind: 'elder', act: 'ring' }], { stones: 3 });
+    play.foe.next = play.foe.k.moves.find((m) => m.id === 'wave');
+    play.foe.wait = 0.05;
+    const { fight } = play.folk;
+    play.run(12, () => {
+      const away = apart(play.player, play.foe);
+      const jumped = play.of('jumped').length >= 1;
+      const w0 = fight.waves.find((w) => !w.past && !(w.wait > 0));
+      const jump = Boolean(!jumped && w0 && away - w0.r < 2.2 && away - w0.r > 0);
+      const guard = Boolean(jumped && w0 && away - w0.r < 1.1 && away - w0.r > -0.2);
+      return { yaw: facing(play), jump, guard };
+    }, () => play.of('stopped').length < 1);
+    assert.ok(play.of('jumped').length >= 1, 'jumped first ring');
+    assert.ok(play.of('stopped').length >= 1, 'guarded echo ring');
+    assert.equal(play.of('hurt').length, 0, 'took zero damage from both rings');
+  });
+});
+
 describe('the practice fight', () => {
   const first = [{ x: 1, z: -5, kind: 'first' }];
 
@@ -389,6 +454,16 @@ const FIGHTS = {
     from: [0, 13], stones: 3,
     homes: [[2.8, 2, 'man'], [3.4, -0.4], [2.3, -2.8], [-0.4, -3.6, 'man'], [-2.8, -2.4], [-3.4, -0.1], [-2.4, 2.3, 'man'], [0.4, 3.6]].map(([x, z, kind = 'small']) => ({ x, z, kind, act: 'sit' })),
   },
+  pass: {
+    world: walled(box(-14, 0, 0.5, 20, 4), box(14, 0, 0.5, 20, 4), box(0, -16, 16, 0.5, 4), box(0, 18, 16, 0.5, 4)),
+    from: [0, 11], stones: 3,
+    homes: [{ kind: 'ward', x: 0, z: -2, act: 'sleep' }, { kind: 'man', x: -2.4, z: -1, act: 'sleep' }, { x: 2.4, z: -1, act: 'sleep' }],
+  },
+  deep: {
+    world: walled(box(-18, 0, 0.5, 22, 4), box(18, 0, 0.5, 22, 4), box(0, -18, 20, 0.5, 4), box(0, 20, 20, 0.5, 4), post(-7, -6, 1.2), post(8, -6, 1.1)),
+    from: [0, 14], stones: 3,
+    homes: [{ kind: 'elder', x: 0, z: 0, act: 'sleep' }],
+  },
 };
 
 /** One try of one player: until everybody has fallen to pieces, or the player has gone cold. */
@@ -427,7 +502,7 @@ describe('people of all sorts', () => {
     assert.deepEqual(tryOut('hall', 'average', 5), tryOut('hall', 'average', 5));
   });
 
-  for (const [name, least, most, falls] of [['practice', 0, 15, 0], ['bridge', 12, 45, 0.1], ['hall', 12, 45, 0.1], ['court', 12, 55, 0.15], ['pool', 30, 80, 0.2]]) {
+  for (const [name, least, most, falls] of [['practice', 0, 15, 0], ['bridge', 12, 45, 0.1], ['hall', 12, 45, 0.1], ['court', 12, 55, 0.15], ['pool', 30, 80, 0.2], ['pass', 15, 75, 0.2]]) {
     it(`an average player wins at the ${name}, but not for nothing`, (t) => {
       const all = tries(name, 'average');
       const lost = mean(all.map((o) => o.lost));
@@ -439,6 +514,16 @@ describe('people of all sorts', () => {
       assert.ok(all.every((o) => o.soonest > 0.29), `two blows only ${Math.min(...all.map((o) => o.soonest))} s apart`);
     });
   }
+
+  it('a good player beats the deep-cold elder reliably, and an average one beats it most tries', (t) => {
+    const good = tries('deep', 'good', { seconds: 200 });
+    const avg = tries('deep', 'average', { seconds: 200 });
+    t.diagnostic(`good: lost ${mean(good.map((o) => o.lost)).toFixed(0)}, fell ${good.filter((o) => o.fell).length} of ${TRIES}`);
+    t.diagnostic(`average: lost ${mean(avg.map((o) => o.lost)).toFixed(0)}, fell ${avg.filter((o) => o.fell).length} of ${TRIES}`);
+    assert.ok(good.filter((o) => o.fell).length <= 0.15 * TRIES, `good falls ${good.filter((o) => o.fell).length} times`);
+    assert.ok(avg.filter((o) => o.fell).length <= 0.4 * TRIES, `average falls ${avg.filter((o) => o.fell).length} times`);
+    assert.ok(avg.filter((o) => o.won).length > 0.5 * TRIES, 'average wins a majority');
+  });
 
   it('a clumsy one gets through as well, sometimes at the second try', (t) => {
     for (const name of ['practice', 'bridge', 'hall', 'court']) {

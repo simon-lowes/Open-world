@@ -9,7 +9,7 @@ import { SIZE } from '../src/folk/moves.js';
 import { apart, DT, places, spot, visit, world } from './valley.js';
 
 const eyes = (p) => ({ x: p.x, y: p.y + 1.7, z: p.z });
-const everybody = ({ small, man, big }) => [...small, ...man, ...big];
+const everybody = (shown) => Object.values(shown).flat();
 /** Where a boulder is in the valley. */
 function middle({ x, y, z, yaw, size }, { at: [a, b, c] }) {
   const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
@@ -36,7 +36,7 @@ describe('all the stone folk together', () => {
   it('are left out when they are too far away to be seen, the small ones first', () => {
     const { folk } = visit(spot('bridge', 0, 34));
     const crowd = createCrowd(world, folk.all);
-    assert.ok(REACH.small < REACH.man && REACH.man < REACH.big);
+    assert.ok(REACH.small < REACH.man && REACH.man <= REACH.ward && REACH.ward < REACH.big && REACH.big <= REACH.elder);
     for (const f of [folk.all.find((g) => g.k.size === 'big'), folk.all.find((g) => g.group === 'bridge')]) {
       const { size } = f.k;
       const from = (far) => crowd.step(DT, { eye: { x: f.x + far, y: f.y, z: f.z }, player: f, fires: [] })[size].some((b) => b.x === f.x && b.z === f.z);

@@ -71,14 +71,23 @@ export function createBot(who, rand) {
       }
       const plan = bot.plans.get(key);
       if (!plan || plan.done || now < plan.at) continue;
-      if (f.act !== 'up' && f.act !== 'strike') { if (f.move?.id !== 'wave' || !fight.waves.length) { plan.done = true; continue; } }
+      if (f.act !== 'up' && f.act !== 'strike') { if (!f.move?.wave || !fight.waves.length) { plan.done = true; continue; } }
       const lands = f.long - (f.act === 'up' ? f.t : f.long) + (f.move?.far ? Math.max(0.02, (w.d - 1) / 9) : 0.1); // seconds until it lands
       if (w.d > (f.move?.from ?? 3) + 2.5) continue;
       if (plan.holds && plan.answer !== 'hack' && lands < 0.65 && w.d < (f.move?.from ?? 3) + 0.3) bot.quiet = now + 0.05; // no new blow now
-      if (f.move?.id === 'wave') {
-        if (!plan.jumps) { bot.guardUntil = now + 0.4; plan.done = true; continue; }
-        plan.when ??= now + Math.max(0, lands + (w.d - 1.6) / 9 - 0.3 + plan.jumpErr);
-        if (now >= plan.when) { bot.leap = now + 0.12; plan.done = true; }
+      if (f.move?.wave) {
+        if (!plan.jumps) { bot.guardUntil = now + 0.4 + (f.move.echo ?? 0); plan.done = true; continue; }
+        const [r0, , v] = f.move.wave;
+        plan.when ??= now + Math.max(0, lands + (w.d - r0) / v - 0.3 + plan.jumpErr);
+        if (!plan.leapt && now >= plan.when) {
+          bot.leap = now + 0.12;
+          plan.leapt = true;
+          if (!f.move.echo) plan.done = true;
+        }
+        if (plan.leapt && f.move.echo && now >= plan.when + f.move.echo + 0.15) {
+          bot.guardUntil = now + (p.clever ? 0.24 : 0.4);
+          plan.done = true;
+        }
         continue;
       }
       if (plan.answer === 'hack') { plan.done = true; continue; }
@@ -174,6 +183,7 @@ export function createBot(who, rand) {
       input.forward = aim.gap < 2.2 ? -0.6 : aim.gap > 2.8 ? 1 : 0;
       return { yaw, input, hands };
     }
+    if (p.clever && aim.f.k.slab && !weak(aim.f)) input.right = bot.circle * 0.7;
     bot.click -= dt;
     if (bot.click <= 0 && bot.busy <= 0 && now > bot.quiet && seenGap < 2.45 + p.eager && aim.off < Math.max(30, Math.min(45, p.steers + 10)) * rad) {
       hands.strike = true;

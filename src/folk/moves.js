@@ -7,7 +7,7 @@ import { LIES, weak } from '../quest/fight.js';
 import { bouldersOf, mixPose, NAMES, quaternion, strideOf, times, TIMES } from './motion.js';
 
 /** They are drawn this much larger than their boulders were made, so that they are as tall as the fight says. */
-export const SIZE = { small: 1.35, man: 1.03, big: 1.02 };
+export const SIZE = { small: 1.35, man: 1.03, ward: 1.03, big: 1.02, elder: 1.02 };
 
 /** Seconds from the pose it was in to what it does now. Whatever is not named here takes `else`. */
 const TURNS_TO = { up: 0.15, strike: 0.05, rest: 0.12, flinch: 0.1, reel: 0.1, heap: 0, tumble: 0, wake: 0.12, notice: 0.4, sit: 0.5, else: 0.24 };
@@ -125,9 +125,9 @@ export function createMoves(f) {
     const asleep = f.act === 'sleep';
     let light = asleep ? 0 : 0.1 + 0.75 * pain;
     if (f.act === 'up') light += 0.3 * clamp(f.t / 0.35);
-    if (f.k.hard && weak(f)) light = Math.max(light, 0.85); // whoever hardly feels a blow shows when it does
+    if ((f.k.hard || f.k.slab) && weak(f)) light = Math.max(light, 0.85); // whoever hardly feels a blow shows when it does
     light = Math.min(1, light + 0.3 * warm);
-    const cold = (asleep ? 1 : 0.75 * (1 - pain)) * (1 - 0.9 * warm);
+    const cold = (asleep ? 1 : (f.k.rime ? 0.9 : 0.75) * (1 - pain)) * (1 - 0.9 * warm);
     look.light = towards(look.light, light, dt, light > look.light ? 0.12 : 0.5);
     look.cold = towards(look.cold, cold, dt, 0.6);
   }

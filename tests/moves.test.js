@@ -10,7 +10,7 @@ import { stone } from '../src/folk/stones.js';
 import { FOLLOWS, KINDS } from '../src/quest/fight.js';
 import { DT, spot, visit } from './valley.js';
 
-const SIZES = ['small', 'man', 'big'];
+const SIZES = ['small', 'man', 'ward', 'big', 'elder'];
 /** One of the stone folk on level ground, doing nothing yet. */
 const foe = (k, more = {}) => ({ n: 0, k, act: 'idle', t: 0, move: null, long: 0, hp: k.hp, full: k.hp, x: 0, y: 0, z: 0, yaw: 0, ...more });
 /** Shows it for so many seconds. `each(look, t)` sees every frame, and may change the foe before the next. */
@@ -145,7 +145,7 @@ describe('the way they move', () => {
   });
 
   it('sets its hands and feet down and leaves them there until the next step', () => {
-    for (const [size, speed] of [['man', 1.1], ['man', 3.2], ['big', 2.6]]) {
+    for (const [size, speed] of [['man', 1.1], ['man', 3.2], ['big', 2.6], ['elder', 2.8]]) {
       const f = foe(KINDS[size], { act: 'come' });
       const moves = createMoves(f);
       show(moves, f, 1, () => (f.z -= speed * DT));
@@ -161,6 +161,21 @@ describe('the way they move', () => {
       });
       for (const [name, n] of Object.entries(still)) assert.ok(n / frames > 0.5, `${size} at ${speed} m/s: its ${name} stands still only ${Math.round((100 * n) / frames)} % of the time`);
     }
+    const f = foe(KINDS.ward, { act: 'come' });
+    const moves = createMoves(f);
+    show(moves, f, 1, () => (f.z -= 2.8 * DT));
+    const still = { footL: 0, footR: 0 };
+    let was = null;
+    let frames = 0;
+    show(moves, f, 3, (look) => {
+      const now = Object.fromEntries(Object.keys(still).map((name) => [name, at(look, f.k, name)[2] * SIZE.ward + f.z]));
+      if (was) for (const name of Object.keys(still)) if (Math.abs(now[name] - was[name]) < 0.25 * 2.8 * DT) still[name]++;
+      for (const hand of ['handL', 'handR']) assert.ok(at(look, f.k, hand)[1] > at(look, f.k, 'hip')[1], `ward lowered ${hand}`);
+      was = now;
+      frames++;
+      f.z -= 2.8 * DT;
+    });
+    for (const [name, n] of Object.entries(still)) assert.ok(n / frames > 0.5, `ward: its ${name} stands still only ${Math.round((100 * n) / frames)} % of the time`);
   });
 
   it('holds both hands out to the fire when it sits, clear of its head, with the palms to the flame', () => {

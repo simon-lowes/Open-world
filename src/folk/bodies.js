@@ -6,7 +6,7 @@ import { random } from '../world/noise.js';
 import { stone } from './stones.js';
 
 /** The colour of their stone, by the place where they lay: boulders of the slopes, cobbles of the river, blocks of the ruined hall. */
-export const STONE = { slope: lin(0x7d756c), river: lin(0x747571), hall: lin(0x857f70), wet: lin(0x7a746c), pale: lin(0x918a80) };
+export const STONE = { slope: lin(0x7d756c), river: lin(0x747571), hall: lin(0x857f70), wet: lin(0x7a746c), pale: lin(0x918a80), ward: lin(0x787672), deep: lin(0x838d96) };
 
 const man = {
   hood: { size: [1.08, 1.12, 0.62], seed: 11, block: 1.28, cuts: 15, moss: 0.6, mossy: [0, 0.3, 1], planes: [[0.16, 0.3, -1, 0.42], [-0.22, 0.02, -1, 0.4], [0.1, -0.3, -1, 0.44]] },
@@ -81,7 +81,56 @@ const big = Object.fromEntries(
 
 big.hood.grows = sapling(1.15, [0.12, 0.1, 0.42]);
 
-export const BODIES = { man, small, big };
+const slabs = {
+  hood: [1.12, 1.04, 0.95], chest: [1.1, 1.02, 1.0],
+  foreR: [1.45, 1.18, 0.65], foreL: [1.55, 1.18, 0.65],
+  handR: [1.55, 1.3, 0.85], handL: [1.55, 1.32, 0.85],
+};
+const ward = Object.fromEntries(
+  Object.entries(man).map(([name, is]) => [name, {
+    ...is,
+    seed: is.seed + 300,
+    block: /^(fore|hand)/.test(name) ? 1.12 : is.block,
+    moss: is.moss ? is.moss * 0.45 : undefined,
+    size: is.size.map((v, k) => v * 1.15 * (slabs[name]?.[k] ?? 1)),
+  }]),
+);
+
+/** Three frost-split slate fins jutting from the back slab of a deep-cold giant. */
+function ridges(tall, [rx, ry, rz]) {
+  const shape = new Shape();
+  const paints = [0x8c969f, 0x747e87, 0x9aa4ad].map(lin);
+  [[-0.28, -0.1, 0.85], [0.04, 0.06, 1.0], [0.32, -0.06, 0.78]].forEach(([ox, oy, h], idx) => {
+    const top = [ox * tall, oy * tall, h * tall];
+    const base = [[ox - 0.14, oy - 0.1], [ox + 0.14, oy - 0.08], [ox + 0.08, oy + 0.14], [ox - 0.12, oy + 0.12]]
+      .map(([x, y]) => [x * tall, y * tall, -0.08 * tall]);
+    base.forEach((p, i) => {
+      const q = base[(i + 1) % 4];
+      shape.facet(p, q, top, [p[0] + q[0] - 2 * top[0], p[1] + q[1] - 2 * top[1], 0.35], paints[(idx + i) % 3]);
+    });
+  });
+  const position = [];
+  const color = [];
+  for (const { corners, color: paint } of shape.facets) for (const [x, y, z] of corners) {
+    position.push(x + rx, ry + y, rz + z);
+    color.push(...paint);
+  }
+  return { position, color, own: position.filter((_, i) => i % 3 === 0).map(() => 0) };
+}
+
+const elder = Object.fromEntries(
+  Object.entries(man).map(([name, is]) => [name, {
+    ...is,
+    seed: is.seed + 400,
+    block: is.glow ? is.block : 1.18,
+    size: is.size.map((v) => v * 2.0 * (heavier[name] ?? 1)),
+    cuts: is.cuts + 4,
+    moss: is.moss ? 0.12 : undefined,
+  }]),
+);
+elder.hood.grows = ridges(0.6, [0.04, 0.12, 0.52]);
+
+export const BODIES = { man, small, ward, big, elder };
 
 /** One shape for all boulders of a kind: `stone` says which boulder each corner belongs to, and `own` where its colour applies (2 on the light inside). */
 export function bodyOf(kind, names) {

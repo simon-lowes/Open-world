@@ -23,7 +23,7 @@ import { random } from './world/noise.js';
 const FLAME = 1.45; // metres: the great lamp's
 const KINDLED = 0.3; // the share of it that burns at first
 const GREAT = 9; // the glow around it after dark is that of a fire this many metres high
-const STRUCK = { small: 0.65, man: 1.25, big: 1.6 }; // metres: how high up a blow meets one of them
+const STRUCK = { small: 0.65, man: 1.25, ward: 1.35, big: 1.6, elder: 1.85 }; // metres: how high up a blow meets one of them
 
 /** `places` as from placesIn(), and `session` as from createSession(). Returns { object, happened(events, player), update(dt, camera, player) }. */
 export function buildThings(world, places, session) {
@@ -70,7 +70,7 @@ export function buildThings(world, places, session) {
 
   // What flies about
   const bits = createBits(random(77));
-  const [flying, ring] = [makeFlying(bits.all.length), makeFlying(64)];
+  const [flying, ring] = [makeFlying(bits.all.length), makeFlying(128)];
   put('bits', flying.mesh);
   put('ring', ring.mesh);
 
@@ -198,7 +198,7 @@ export function buildThings(world, places, session) {
 
       bits.step(dt);
       flying.show(bits.all.filter((b) => b.left > 0));
-      ring.show(folk.fight.waves.slice(0, 1).flatMap((w) => ringStones(w, world)));
+      ring.show(folk.fight.waves.filter((w) => !(w.wait > 0)).slice(0, 2).flatMap((w) => ringStones(w, world)));
 
       const { gloom, radius, strength } = dawn(adventure.lit);
       airUniforms.uGloom.value = gloom;

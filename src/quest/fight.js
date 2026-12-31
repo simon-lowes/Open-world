@@ -55,7 +55,13 @@ const TURNS = {
 };
 
 /** How wide (from the middle) and how tall the stone folk are, for bumping into things. */
-const SIZES = { small: { radius: 0.4, height: 1.1 }, man: { radius: 0.55, height: 1.9 }, big: { radius: 1.15, height: 3.3 } };
+const SIZES = {
+  small: { radius: 0.4, height: 1.1 },
+  man: { radius: 0.55, height: 1.9 },
+  ward: { radius: 0.68, height: 2.15 },
+  big: { radius: 1.15, height: 3.3 },
+  elder: { radius: 1.3, height: 3.7 },
+};
 
 /**
  * `room` is how near the player gets, from middle to middle, before one of them gives way: enough to see it, and near enough
@@ -73,6 +79,17 @@ export const KINDS = {
     room: 1.4, press: 1.5,
     moves: [{ id: 'fists', from: 3.1, up: 1.0, lock: 0.3, time: 0.16, reach: 2.35, arc: 28 * rad, step: 0.5, lead: 0.4, harm: 22, rest: 1.25, push: 0.8 }],
   },
+  ward: {
+    ...SIZES.ward, size: 'ward', hp: 22, more: 6,
+    walk: 1.0, run: 2.9, circle: 1.25, turn: 120 * rad, ring: 3.2, feels: 15, leash: 40,
+    flinch: 0.45, reel: 1.7, wake: 2.0, again: [1.1, 1.8], stayed: 0.45, steady: true,
+    slab: 0.15, flank: 80 * rad, // shrugs off light frontal slashes until cracked by heavy blow, riposte, or flank
+    room: 1.65, press: 0.8,
+    moves: [
+      { id: 'crush', from: 3.3, up: 1.05, lock: 0.28, time: 0.2, reach: 2.55, arc: 36 * rad, step: 0.6, lead: 0.35, harm: 28, rest: 1.35, push: 1.2 },
+      { id: 'sweep', from: 3.0, up: 0.9, lock: 0.22, time: 0.26, reach: 2.45, arc: 90 * rad, harm: 22, rest: 1.25, push: 1.5 },
+    ],
+  },
   big: {
     ...SIZES.big, size: 'big', hp: 36, more: 16, // and this much more for each stone carried
     walk: 2.2, run: 2.6, circle: 1.6, turn: 75 * rad, ring: 3.6, feels: 13, leash: 24,
@@ -87,6 +104,19 @@ export const KINDS = {
       { id: 'wave', from: 9, up: 1.4, lock: 0.2, time: 0.2, wave: [1.6, 9.5, 9], harm: 16, rest: 1.8, push: 0.4 },
     ],
   },
+  elder: {
+    ...SIZES.elder, size: 'elder', hp: 42, more: 14,
+    walk: 2.3, run: 2.8, circle: 1.75, turn: 82 * rad, ring: 3.9, feels: 15, leash: 28,
+    flinch: 0, reel: 2.6, wake: 2.9, again: [1.55, 2.5], stayed: 0.35, steady: true, firm: true, rime: true,
+    room: 3.3, press: 0.25,
+    hard: 0.1,
+    kneel: 1.8, quicker: 0.82, chain: 0.35, twice: 0.7,
+    moves: [
+      { id: 'slam', from: 4.9, up: 1.2, lock: 0.28, time: 0.18, spot: 1.45, ahead: [1.8, 3.9], harm: 26, rest: 1.9, push: 1.3 },
+      { id: 'sweep', from: 4.7, up: 1.05, lock: 0.2, time: 0.28, reach: 4.0, arc: 110 * rad, harm: 20, rest: 1.65, push: 1.7 },
+      { id: 'wave', from: 10, up: 1.35, lock: 0.2, time: 0.2, wave: [1.8, 10.5, 9], echo: 0.55, harm: 16, rest: 1.8, push: 0.4 },
+    ],
+  },
 };
 const LEAP = KINDS.small.moves[0];
 // The one at the keeper's fire: it waits until it has been struck, shows its arms for long, and hurts little. Nobody goes
@@ -94,7 +124,11 @@ const LEAP = KINDS.small.moves[0];
 KINDS.first = { ...KINDS.small, hp: 5, glow: 0, shy: 6, lesson: 2, floor: 40, again: [1.4, 2.0], moves: [{ ...LEAP, up: 1.3, lead: 0.3, harm: 6, rest: 1.0, push: 0.2 }] };
 // Those who follow the player up the tower, whatever they were before.
 const after = { follows: true, floor: 15, room: undefined, press: undefined, moves: [{ ...LEAP, from: 3, far: 2.4, up: 1.1, harm: 8, push: 0 }] };
-export const FOLLOWS = { small: { ...KINDS.small, ...after }, man: { ...KINDS.man, ...after, stayed: 0 } };
+export const FOLLOWS = {
+  small: { ...KINDS.small, ...after },
+  man: { ...KINDS.man, ...after, stayed: 0 },
+  ward: { ...KINDS.ward, ...after, slab: undefined, stayed: 0 },
+};
 
 /** Following up the stairs: `behind` the player and `apart` from each other, `nearer` for every second the player stands still. */
 const STAIRS = { behind: 4.5, nearer: 0.9, nearest: 1.9, apart: 1.25, fastest: 7.5, still: 1.2, patient: 3, between: 2.2, lie: 2.5, eye: 55 * rad, below: 3, off: 2.7 };
@@ -292,8 +326,11 @@ function hit(fight, f, blow, ux, uz) {
     return;
   }
   const surprised = quiet(f) && !f.felt;
-  const soft = !f.k.hard || weak(f);
-  const bite = (me.answers ? SWORD.answer : blow.bite) * SWORD.bite[fight.stones] * (surprised ? SWORD.surprise : 1) * (soft ? 1 : f.k.hard);
+  const flanked = f.k.flank ? Math.abs(turnBetween(f.yaw, Math.atan2(ux, uz))) > f.k.flank : false;
+  const guarded = Boolean(f.k.slab) && !weak(f) && !surprised && !flanked && !me.answers && !blow.heavy;
+  const soft = (!f.k.hard || weak(f)) && !guarded;
+  const share = guarded ? f.k.slab : !f.k.hard || weak(f) ? 1 : f.k.hard;
+  const bite = (me.answers ? SWORD.answer : blow.bite) * SWORD.bite[fight.stones] * (surprised ? SWORD.surprise : 1) * share;
   for (const o of fight.foes) if (distance(o, f) < 8) o.felt ||= 0.01; // the others hear it
   if (quiet(f)) grow(fight, f);
   f.hits++;
@@ -314,6 +351,16 @@ function hit(fight, f, blow, ux, uz) {
       fight.events.push({ what: 'breaks', foe: f.id, x: f.x, z: f.z });
     }
     return;
+  }
+  if (f.k.slab) {
+    if (guarded) return;
+    if (!weak(f) && (me.answers || blow.heavy)) {
+      f.move = null;
+      push(f, ux, uz, blow.shove * 0.45);
+      begin(f, 'reel');
+      fight.events.push({ what: 'breaks', foe: f.id, x: f.x, z: f.z });
+      return;
+    }
   }
   // Once it glows, only a heavy blow or a timed guard stops it.
   if (!blow.heavy && (f.k.steady || (f.act === 'up' && f.t >= f.k.glow))) return;
@@ -348,7 +395,8 @@ function harm(fight, f, player, move) {
     fight.events.push({ what: 'timed', foe: f.id, x: f.x, z: f.z });
     return 'timed';
   }
-  const lost = move.harm * f.ease * (shield ? (move.wave ? 0.5 : f.k.stayed) : 1);
+  const parriedWave = Boolean(move.wave) && me.timely && me.t <= GUARD.timed;
+  const lost = move.harm * f.ease * (shield ? (move.wave ? (parriedWave ? 0 : 0.5) : f.k.stayed) : 1);
   const shove = move.push * (shield ? 0.6 : 1);
   if (shove && fight.free(player, { x: player.x + ux * shove, z: player.z + uz * shove })) {
     player.vx += ux * shove * 10;
@@ -391,7 +439,7 @@ function giveTurns(fight, player, dt) {
   if (!next || busy >= most || fight.sinceTurn < between || me.sinceHurt < TURNS.mercy) return;
   const { next: move } = next;
   next.next = null;
-  raise(fight, next, move, move.up * (next.half ? QUICKER : 1) * (low ? TURNS.low.slower : 1));
+  raise(fight, next, move, move.up * (next.half ? (next.k.quicker ?? QUICKER) : 1) * (low ? TURNS.low.slower : 1));
 }
 
 /** Its arms go up, and in `long` seconds they come down. */
@@ -546,10 +594,11 @@ function stepFoe(fight, f, player, dt) {
     case 'strike':
       strikeOut(fight, f, player, d, towards);
       if (f.act !== 'strike' || f.t < f.move.time) break;
-      if (f.half && !f.second && d < 6 && fight.rand() < k.twice) { // straight into another one
+      const double = f.half ? k.twice : k.chain;
+      if (double && !f.second && d < 6.5 && fight.rand() < double) { // straight into another one
         f.second = true;
         const move = pick(fight, f, player);
-        raise(fight, f, move, move.up * 0.8);
+        raise(fight, f, move, move.up * (f.half ? (k.quicker ?? 0.8) : 0.85));
         break;
       }
       f.second = false;
@@ -612,7 +661,7 @@ function climb(fight, f, player) {
 function again(fight, f) {
   if (f.k.follows) return begin(f, 'climb');
   const [a, b] = f.k.again;
-  f.wait = (a + (b - a) * fight.rand()) * (f.half ? QUICKER : 1) * (fight.me.hp < HEALTH.low ? TURNS.low.rest : 1);
+  f.wait = (a + (b - a) * fight.rand()) * (f.half ? (f.k.quicker ?? QUICKER) : 1) * (fight.me.hp < HEALTH.low ? TURNS.low.rest : 1);
   begin(f, 'ring');
 }
 
@@ -643,7 +692,8 @@ function strikeOut(fight, f, player, d, towards) {
   if (move.spot) {
     if (Math.hypot(f.x + fx * f.aim - player.x, f.z + fz * f.aim - player.z) < move.spot + MOVE.radius) harm(fight, f, player, move);
   } else if (move.wave) {
-    fight.waves.push({ x: f.x, y: f.y, z: f.z, r: move.wave[0], to: move.wave[1], v: move.wave[2], foe: f, move, past: false });
+    fight.waves.push({ x: f.x, y: f.y, z: f.z, r: move.wave[0], to: move.wave[1], v: move.wave[2], wait: 0, foe: f, move, past: false });
+    if (move.echo) fight.waves.push({ x: f.x, y: f.y, z: f.z, r: move.wave[0], to: move.wave[1], v: move.wave[2], wait: move.echo, foe: f, move, past: false });
   } else if (d - MOVE.radius < move.reach && Math.abs(turnBetween(f.yaw, towards)) < move.arc) harm(fight, f, player, move);
 }
 
@@ -651,6 +701,10 @@ function strikeOut(fight, f, player, d, towards) {
 function spreadWaves(fight, player, dt) {
   if (!fight.waves.length) return;
   for (const w of fight.waves) {
+    if (w.wait > 0) {
+      w.wait -= dt;
+      continue;
+    }
     const d = distance(player, w);
     w.r += w.v * dt;
     if (w.past || w.r < d || w.r - w.v * dt >= d + 0.3) continue;

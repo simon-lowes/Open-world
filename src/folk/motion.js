@@ -41,7 +41,9 @@ export const NAMES = Object.fromEntries(Object.entries(FOLK).map(([kind, { names
 export const TIMES = {
   small: { wake: 0.9, up: 0.38, wait: 0.24, down: 0.16, stay: 0.3, back: 0.5, hurt: 0.32, fall: 0.8 },
   man: { wake: 1.6, up: 0.5, wait: 0.25, down: 0.15, stay: 0.4, back: 0.8, hurt: 0.4, fall: 1.0 },
+  ward: { wake: 1.9, up: 0.54, wait: 0.26, down: 0.17, stay: 0.48, back: 0.85, hurt: 0.44, fall: 1.15 },
   big: { wake: 2.8, up: 0.65, wait: 0.3, down: 0.18, stay: 0.7, back: 1.1, hurt: 0.5, fall: 1.7 },
+  elder: { wake: 3.0, up: 0.62, wait: 0.28, down: 0.17, stay: 0.65, back: 1.05, hurt: 0.52, fall: 1.85 },
 };
 
 /** Partly the one, partly the other. `share` is a number, or a number for each boulder. */
@@ -115,7 +117,7 @@ export function strideOf(kind, speed) {
  * Steps of a heavy one: a hand and the foot across from it move together. `phase` counts strides, `reach` is how far a foot
  * goes over the ground while it stands on it, and `way` is where the being goes, in its own space.
  */
-function step(names, pose, phase, reach, size, [ux, uz]) {
+function step(names, pose, phase, reach, size, [ux, uz], { shielded = false } = {}) {
   const turn = phase * Math.PI * 2;
   const swing = { handR: 0, footL: 0.06, handL: 0.5, footR: 0.56 };
   const limb = (key) => {
@@ -126,17 +128,20 @@ function step(names, pose, phase, reach, size, [ux, uz]) {
     return { z: z * reach * 0.5, y: p < air ? Math.sin(Math.PI * inAir) * 0.13 * size : 0 };
   };
   const moves = Object.fromEntries(Object.keys(swing).map((k) => [k, limb(k)]));
-  const share = { hand: 1, fore: 0.72, arm: 0.26, foot: 1, leg: 0.55 };
+  const share = shielded ? { arm: 0.08, fore: 0.1, hand: 0.12, foot: 1, leg: 0.55 } : { hand: 1, fore: 0.72, arm: 0.26, foot: 1, leg: 0.55 };
   const roll = Math.sin(turn) * 3.2;
   const lean = quaternion(0, Math.cos(turn) * 2.4, roll);
   return names.map((name, i) => {
     const { at: [x, y, z], turn: q } = pose[i];
     const part = plain(name);
     if (share[part]) {
-      const { z: dz, y: dy } = moves[(part === 'foot' || part === 'leg' ? 'foot' : 'hand') + name.slice(-1)];
+      const lower = part === 'foot' || part === 'leg';
+      const { z: dz, y: dy } = moves[(lower ? 'foot' : 'hand') + name.slice(-1)];
       const k = share[part];
-      const swingBack = part === 'hand' || part === 'foot' ? dy / size * 90 : (-dz / size) * 34 * (part === 'arm' ? 1.2 : 0.7);
-      return { at: [x - ux * dz * k, y + dy * k, z - uz * dz * k], turn: times(quaternion(swingBack, 0, 0), q) };
+      const swingBack = shielded
+        ? (part === 'foot' ? (dy / size) * 90 : part === 'leg' ? (-dz / size) * 24 : (-dz / size) * 8)
+        : (part === 'hand' || part === 'foot' ? dy / size * 90 : (-dz / size) * 34 * (part === 'arm' ? 1.2 : 0.7));
+      return { at: [x - ux * dz * k, y + (shielded && !lower ? 0 : dy * k), z - uz * dz * k], turn: times(quaternion(swingBack, 0, 0), q) };
     }
     const bob = Math.abs(Math.sin(turn)) * 0.035 * size;
     return { at: [x - Math.sin(roll * RAD) * y, y + bob, z], turn: times(lean, q) };
@@ -161,7 +166,7 @@ function hop(names, pose, phase, size, [ux, uz]) {
 }
 
 /** A size that says how far things move: 1 for a being as high as a man. */
-export const SCALE = { small: 0.45, man: 1, big: 1.75 };
+export const SCALE = { small: 0.45, man: 1, ward: 1.15, big: 1.75, elder: 2 };
 
 /**
  * The boulders of a being.
@@ -184,7 +189,7 @@ export function bouldersOf(kind, { clip = 'stand', t = 0, phase = 0, speed = 1, 
   let restless = 1;
   if (clip === 'wake') pose = wake(names, poses.asleep, poses.stand, clamp(t / time.wake), size);
   else if (clip === 'fall') pose = fall(names, from ?? poses.hurt, poses.asleep, t / time.fall, size);
-  else if (clip === 'walk') pose = kind === 'small' ? hop(names, poses.stand, phase, size, way) : step(names, poses.stand, phase, strideOf(kind, speed) * ON_GROUND, size, way);
+  else if (clip === 'walk') pose = kind === 'small' ? hop(names, poses.stand, phase, size, way) : step(names, poses.stand, phase, strideOf(kind, speed) * ON_GROUND, size, way, { shielded: kind === 'ward' });
   else if (clip === 'strike') {
     const { up, wait, down, stay, back } = time;
     const top = up + wait;

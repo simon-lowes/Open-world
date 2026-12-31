@@ -55,7 +55,9 @@ export function createFeet(sounds, world) {
 export const FOLK = {
   small: { pitch: 1.45, loud: 0.45, step: 0.95 },
   man: { pitch: 1, loud: 0.7, step: 1.45 },
+  ward: { pitch: 0.84, loud: 0.9, step: 1.75 },
   big: { pitch: 0.62, loud: 1.2, step: 2.3 },
+  elder: { pitch: 0.5, loud: 1.35, step: 2.75 },
 };
 const HEARD = 25; // metres
 const PUT = 1; // metres: whoever moves further in one frame has not walked

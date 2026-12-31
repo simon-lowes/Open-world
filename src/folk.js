@@ -6,13 +6,13 @@ import { createDrawing } from './folk/drawing.js';
 import { KINDS } from './quest/fight.js';
 import { HOMES, wayFires } from './quest/places.js';
 
-const SIZES = ['small', 'man', 'big'];
+const SIZES = ['small', 'man', 'ward', 'big', 'elder'];
 
 /** `places` as from placesIn(), and `session` as from createSession(). Returns { object, update(dt, camera, player) }. */
 export function buildFolk(world, places, session) {
   const object = new THREE.Group();
   object.name = 'stone folk';
-  const drawings = SIZES.map((size) => createDrawing(size, HOMES.filter((h) => KINDS[h.kind].size === size).length));
+  const drawings = SIZES.map((size) => createDrawing(size, Math.max(1, HOMES.filter((h) => KINDS[h.kind].size === size).length)));
   object.add(...drawings.map((d) => d.mesh));
 
   const always = [...world.castles, ...world.finds].flatMap((b) => b.fires);

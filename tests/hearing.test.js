@@ -160,10 +160,10 @@ describe('the feet of the stone folk', () => {
   });
 
   it('tell how big they are', () => {
-    const [small, man, big] = ['small', 'man', 'big'].map((size) => walkPast(size, 2.5));
-    assert.ok(small.length > man.length && man.length > big.length);
-    assert.ok(small[0].pitch > man[0].pitch && man[0].pitch > big[0].pitch);
-    assert.ok(small[0].loud < man[0].loud && man[0].loud < big[0].loud);
+    const [small, man, ward, big, elder] = ['small', 'man', 'ward', 'big', 'elder'].map((size) => walkPast(size, 2.5));
+    assert.ok(small.length > man.length && man.length > ward.length && ward.length > big.length && big.length > elder.length);
+    assert.ok(small[0].pitch > man[0].pitch && man[0].pitch > ward[0].pitch && ward[0].pitch > big[0].pitch && big[0].pitch > elder[0].pitch);
+    assert.ok(small[0].loud < man[0].loud && man[0].loud < ward[0].loud && ward[0].loud < big[0].loud && big[0].loud < elder[0].loud);
   });
 
   it('are not heard while they stand, nor far away', () => {
