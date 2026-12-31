@@ -208,13 +208,18 @@ export const SHORT = {
   ruins: upTheWall,
   waterfall: behindWater,
   high: [spot('high', 0, 40), spot('high', 0, 28), ...upTheTower],
+  fen: [[0, 46], [0, 32], [0, 12], [-6.6, 8], [-6.6, 5], [-6.6, 1], [-8.5, -5], [-9.0, -11.3], [-10.0, -17.6]].map(([r, f]) => spot('lake', r, f)),
+  hollow: [{ x: 141, z: 1050 }, { x: 126, z: 1026 }],
+  gorge: [{ x: 296, z: -91 }, { x: 243, z: -115 }, { x: 228, z: -116 }],
+  crags: [{ x: 225, z: -790 }, { x: 320, z: -830 }, { x: 356, z: -948 }],
 };
+const MENU_FOR = { fen: 'lake', hollow: 'near', gorge: 'ruins', crags: 'high' };
 /** On foot from one of these places to another, the whole way. */
 export function way(from, to) {
   const out = [...SHORT[from]].reverse();
   return [...out, ...along(out.at(-1), SHORT[to][0]), ...SHORT[to]];
 }
-export const menu = (id) => PLACES.find((p) => p.id === id);
+export const menu = (id) => PLACES.find((p) => p.id === (MENU_FOR[id] ?? id));
 
 // All of it
 
@@ -309,5 +314,77 @@ export function journey(order, { onFoot = false, reload = false, falls = false, 
   game.read();
   again();
   report('the end');
+  return Object.assign(game, { minutes: (minutes + game.now) / 60 });
+}
+
+/**
+ * Plays the post-lamp task from `stage === 'done'` to `'peace'`, clearing the deep hollows in `order`.
+ */
+export function deepJourney(order, { game: given = null, from = null, onFoot = false, reload = false, seed = 1, who = 'average', tell = () => {} } = {}) {
+  let game = given ?? start({ from, seed, who });
+  let minutes = given?.minutes ? given.minutes * 60 : 0;
+  const report = (what) => tell(`${((minutes + game.now) / 60).toFixed(1)} min  ${what}`, game);
+  const again = () => {
+    if (!reload) return;
+    const data = JSON.parse(JSON.stringify(game.adventure.save(game.player)));
+    minutes += game.now;
+    game = start({ from: data, seed: ++seed, who });
+  };
+  const fen = places.people.find((p) => p.id === 'fen').lit;
+  const talkToFen = (answerFirst = false) => {
+    game.wait(0.3, { yaw: towards(game.player, fen) }).use();
+    if (!game.adventure.signs.talk) throw new Error('Fen does not talk');
+    if (answerFirst) {
+      game.read((t) => t.answers.length);
+      game.wait(0.7).answer(1);
+    }
+    game.read();
+  };
+
+  if (onFoot) game.go(way('high', 'fen'), { fights: false });
+  else {
+    game.jump(menu('fen'));
+    game.go(SHORT.fen, { fights: false });
+  }
+  talkToFen(true);
+  if (game.adventure.save(game.player).stage !== 'deep') throw new Error('Fen did not start the second task');
+  report('accepted the deep hollows task');
+  again();
+
+  let here = 'fen';
+  for (const id of order) {
+    const alive = () => game.adventure.folk.all.some((f) => f.group === id && f.act !== 'heap');
+    for (let tries = 1; alive(); tries++) {
+      if (tries > 10) throw new Error(`${id} could not be cleared`);
+      if (!onFoot) game.jump(menu(id));
+      const route = onFoot && tries === 1 ? way(here, id) : SHORT[id];
+      if (!game.go(route, { each: () => alive() && !game.adventure.folk.all.some((f) => f.group === id && awake(f) && apart(f, game.player) < 10) })) {
+        report(`cold on the way to ${id}`);
+        continue;
+      }
+      if (!game.fight(180)) {
+        report(`cold at ${id}`);
+        continue;
+      }
+      if (alive()) {
+        // Walk onto the remaining foe in the group so it wakes.
+        const foe = game.adventure.folk.all.find((f) => f.group === id && f.act !== 'heap');
+        game.go([{ x: foe.x, z: foe.z }], { each: () => !awake(foe) });
+        if (!game.fight(180)) report(`cold finishing ${id}`);
+      }
+    }
+    report(`cleared ${id}`);
+    here = id;
+    again();
+  }
+
+  if (onFoot) game.go(way(here, 'fen'), { fights: false });
+  else {
+    game.jump(menu('fen'));
+    game.go(SHORT.fen, { fights: false });
+  }
+  talkToFen(false);
+  report('the roads are clear');
+  again();
   return Object.assign(game, { minutes: (minutes + game.now) / 60 });
 }

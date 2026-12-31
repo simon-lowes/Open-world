@@ -8,7 +8,7 @@ import { CAMERA, MOVE, SUN_DIR } from '../src/config.js';
 import { CASTLES, FINDS, inCastle, LEDGE, PLACES } from '../src/layout.js';
 import { canStand, createPlayer, stepPlayer, walkStraight } from '../src/player.js';
 import { KINDS } from '../src/quest/fight.js';
-import { CAIRN, HOMES, inReach, PEBBLES, placesIn, towards } from '../src/quest/places.js';
+import { CAIRN, DEEP_GROUPS, HOMES, inReach, PEBBLES, placesIn, towards } from '../src/quest/places.js';
 import { createRoads } from '../src/quest/roads.js';
 import { rockShapes } from '../src/plants/rocks.js';
 import { createWorld } from '../src/world/index.js';
@@ -260,6 +260,25 @@ describe('the homes of the stone folk', () => {
   it('have names of their own that never change, because they are saved', () => {
     assert.equal(new Set(HOMES.map((h) => h.id)).size, HOMES.length);
     for (const group of ['camp', 'bridge', 'ruins', 'waterfall', 'road', 'high']) assert.ok(HOMES.some((h) => h.group === group), `nobody at the ${group}`);
+    for (const group of DEEP_GROUPS) assert.ok(HOMES.some((h) => h.group === group && h.deep), `no deep group at the ${group}`);
+  });
+
+  it('keep the deep-cold ones out of sight of the tower lamp', () => {
+    const { lamp } = places;
+    const from = [lamp.x, lamp.y + 1.2, lamp.z];
+    const solid = [...world.castles, ...world.finds];
+    for (const h of places.homes.filter((f) => f.deep)) {
+      const to = [h.x, h.y + 1.0, h.z];
+      const byLand = !sees(world, from, to);
+      const dir = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+      const far = Math.hypot(...dir);
+      const d = dir.map((v) => v / far);
+      const byWall = solid.some((b) => {
+        const hit = look(b.positions, b.normals, from, d);
+        return Math.min(hit.front, hit.back) < far;
+      });
+      assert.ok(byLand || byWall, `${h.id} can be seen from the lamp`);
+    }
   });
 
   it('have room to stand up, on dry ground or on a floor', () => {

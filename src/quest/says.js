@@ -1,10 +1,10 @@
 // What the keeper says when they are talked to, and the people in the lake castle: which words of words.js, by how far the
 // adventure has come. Asking changes the state, so that nobody says the same thing twice. Runs in Node.
 
-import { PEBBLES } from './places.js';
+import { DEEP_GROUPS, deepDone, HOMES, PEBBLES } from './places.js';
 import { isLit, talksWith } from './state.js';
 import { TIMES } from '../times.js';
-import { END, GATE, MEETING, REST, RETURN, SPEAKERS, YARD } from './words.js';
+import { DEEP, END, GATE, MEETING, REST, RETURN, SPEAKERS, YARD } from './words.js';
 
 /** The box of MEETING.after that tells the player what to do. */
 export const THE_TASK = 3;
@@ -31,7 +31,8 @@ export function keeperSays(state) {
     return say('after', MEETING.after, [ask('you', you), ask('known', known), ask('why', why), leave(MEETING.leave)]);
   }
   if (stage === 'lit') return say('end', END.order.flatMap((part) => END[part === 'confess' && state.asked.includes('why') ? 'asked' : part]));
-  if (stage === 'done') {
+  if (['done', 'deep', 'peace'].includes(stage)) {
+    if (stage === 'peace' && first(state, 'cleared')) return say('later', [DEEP.tallow]);
     if (state.pebbles.length === PEBBLES.length && first(state, 'pockets')) return say('later', [END.pockets]);
     return say('later', [turnOf(END.later, state.counts.later++)]);
   }
@@ -98,8 +99,14 @@ export function gateSays(state) {
 const WARM = { marrow: 'boil', pip: 'warm', bracken: 'thaw' };
 
 /** One of the people inside. */
-export function yardSays(state, id) {
+export function yardSays(state, id, homes = HOMES) {
   const say = (boxes, questions = []) => ({ id, name: SPEAKERS[id], boxes, questions });
+  if (id === 'fen' && state.stage === 'peace') return say([turnOf(DEEP.after, state.counts.peace++)]);
+  if (id === 'fen' && state.stage === 'deep') {
+    const left = DEEP_GROUPS.filter((g) => !deepDone(state, homes, g));
+    if (!left.length) return { id: 'deep-end', name: SPEAKERS.fen, boxes: DEEP.done, questions: [] };
+    return say([DEEP.left[DEEP_GROUPS.length - left.length]], [ask('where', { ask: DEEP.where.ask, say: left.map((g) => DEEP.where.say[g]) }), leave({ ask: DEEP.leave, say: [] })]);
+  }
   const words = YARD[id][isLit(state) ? 'lit' : 'dark'];
   const before = state.counts[talksWith(id, isLit(state))]++;
   const met = state.stage !== 'start';
@@ -107,5 +114,8 @@ export function yardSays(state, id) {
   if (!before) return words.answers ? say(words.first, either(words.answers, about)) : say([...words.first, ...about]);
   if (met && about.length) return say(about);
   if (words.warm && carries(state) && first(state, WARM[id])) return say(words.warm);
+  if (id === 'fen' && state.stage === 'done') {
+    return say([turnOf(words.again, before - 1)], [ask('deep', DEEP.offer, { last: true }), leave({ ask: DEEP.later, say: [] })]);
+  }
   return say([turnOf(words.again, before - 1)]);
 }

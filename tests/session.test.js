@@ -142,8 +142,15 @@ describe('another game', () => {
       it.session.restart();
       return it.session.other;
     };
-    const all = [said({}), said({ stones: ['ruins'] }), said({ stones: ['ruins', 'bridge', 'waterfall'] }), said({ stage: 'done', stones: ['ruins', 'bridge', 'waterfall'] })];
-    assert.equal(new Set(all).size, 4, all.join(' / '));
+    const all = [
+      said({}),
+      said({ stones: ['ruins'] }),
+      said({ stones: ['ruins', 'bridge', 'waterfall'] }),
+      said({ stage: 'done', stones: ['ruins', 'bridge', 'waterfall'] }),
+      said({ stage: 'deep', stones: ['ruins', 'bridge', 'waterfall'] }),
+      said({ stage: 'peace', stones: ['ruins', 'bridge', 'waterfall'] }),
+    ];
+    assert.equal(new Set(all).size, 6, all.join(' / '));
   });
 });
 

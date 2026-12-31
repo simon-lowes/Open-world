@@ -163,7 +163,11 @@ export const YARD = {
     },
     lit: {
       first: ['Stone or person? Oh, never mind.', 'There’s a small one asleep just inside. Pip put a hat on it.'],
-      again: ['Eleven wardrobes out again. They went in a lot easier.', 'I slept with the gate open. I kept getting up to look at it.'],
+      again: [
+        'Eleven wardrobes out again. They went in a lot easier.',
+        'I slept with the gate open. I kept getting up to look at it.',
+        'Fen is in the palace, counting who can go home. Three families came back already.',
+      ],
     },
     struck: 'I let you in. Remember that.',
   },
@@ -249,7 +253,20 @@ export const YARD = {
     lit: {
       first: [
         'Look at the light coming off the water through that window. Eider had this room in the old days.',
-        'No wonder there was a letter about it.',
+        'Three families set out for home an hour ago and came straight back. The tower light doesn’t reach the deep hollows.',
+      ],
+      answers: [
+        {
+          ask: 'Where are they?',
+          say: [
+            'Behind the near castle, down in the river hollow by the ruined hall, and out under the north crags.',
+            'Big cold ones with flat arms, still walking where the light can’t see them. Put them to sleep and come back.',
+          ],
+        },
+        {
+          ask: 'Let them stay another night.',
+          say: ['Forty-two blankets to fold, and three of them smell of leek. Ask me when you’re ready to go out.'],
+        },
       ],
       again: [
         'Forty-two blankets to fold, and three of them smell of leek.',
@@ -399,10 +416,71 @@ export const PROMPTS = {
   smoke: 'Smoke',
 };
 
+/** The second task, once the tower light burns: the deep hollows out of sight of the tower. */
+export const DEEP = {
+  title: 'Out of sight of the tower',
+  offer: {
+    ask: 'Tell me about those cold hollows.',
+    say: [
+      'Behind the near castle, down in the river hollow by the ruined hall, and out under the north crags.',
+      'Big cold ones with flat arms, still walking where the light can’t see them. Put them to sleep and come back.',
+    ],
+  },
+  later: 'Not yet.',
+  left: [
+    'All three roads are still blocked. Take your time. The soup isn’t going anywhere.',
+    'One hollow is quiet. Two more to go before people can take the carts out.',
+    'Two roads open, one left. Half the yard has their boots on already.',
+  ],
+  where: {
+    ask: 'Where are the rest?',
+    say: {
+      hollow: 'Behind the near castle, in the lee of its south-west wall, right by the road.',
+      gorge: 'Down in the low river bend below the ruined hall, where the bank hides the tower.',
+      crags: 'Out beyond the high castle, under the north crags where the valley narrows.',
+    },
+  },
+  leave: 'I’m going.',
+  settled: {
+    hollow: 'The lee of the near castle is quiet. The south road lies open.',
+    gorge: 'The river hollow settles. Nothing stirs below the ruined hall.',
+    crags: 'The great cold stone lies still under the north crags.',
+  },
+  back: 'That is the last of them. Fen will want to hear.',
+  done: [
+    'Word came in before you did. Two families reached the south road and saw them lying quiet behind the walls.',
+    'People are packing spoons and blankets already. Eider wants the front seat in the boat.',
+    'Keep the hearth warm wherever you go next. There’s always soup here if the wind turns.',
+  ],
+  after: [
+    'Half the blankets are gone already, and nobody folded a single one.',
+    'The south road is clear all the way to the ledge. Even Marrow took an afternoon off.',
+  ],
+  tallow: 'I saw people on the south road just now, carrying bundles. Looks like you reached the places my lamp couldn’t.',
+  tasks: {
+    clear: 'Put the cold ones in the deep hollows back to sleep',
+    report: 'Tell Fen in the lake castle that the roads are clear',
+    peace: 'The roads are clear. Go where you like.',
+  },
+  places: {
+    hollow: 'Near castle: in the lee behind its south-west wall',
+    gorge: 'The ruined hall: down in the river hollow below it',
+    crags: 'High castle: out under the north crags beyond it',
+  },
+  marks: {
+    hollow: 'Near hollow',
+    gorge: 'River hollow',
+    crags: 'North crags',
+  },
+  end: 'The roads home are open.',
+};
+
 /** How far another saved game has come, by its summerstones, and when its lamp is lit. Shown as "Go to the other game (...)". */
 export const OTHER = {
   stones: ['no summerstones yet', 'one summerstone', 'two summerstones', 'all three summerstones'],
   lit: 'the light is burning',
+  deep: 'clearing the deep hollows',
+  peace: 'the roads are clear',
 };
 
 /** How it is played, a little at a time. */
@@ -414,6 +492,7 @@ export const HINTS = {
   soft: 'Hold C to tread softly past those who sleep.',
   rest: 'Look into a fire to rest beside it until evening, night or morning.', // once there is time for that
   open: 'It is hard as rock until it has struck. Then it is open.', // after blows that did nothing to the big one
+  slab: 'Light blows slide off its flat arms. Strike hard, guard late, or get behind it.', // after blows slide off a slab-ward
   jump: 'Jump over the ring.',
   water: 'They will not follow you into the water.', // when it goes badly and there is water near
 };

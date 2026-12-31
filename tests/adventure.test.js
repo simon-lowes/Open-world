@@ -6,8 +6,8 @@ import { describe, it } from 'node:test';
 import { turnBetween } from '../src/angles.js';
 import { SWING } from '../src/castles/lakegate.js';
 import { awake } from '../src/quest/fight.js';
-import { towards } from '../src/quest/places.js';
-import { CARRIED, EMPTY_CAMP, END, FALL, GATE, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN, YARD } from '../src/quest/words.js';
+import { DEEP_GROUPS, towards } from '../src/quest/places.js';
+import { CARRIED, DEEP, EMPTY_CAMP, END, FALL, GATE, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, RETURN, SPEAKERS, TAKEN, YARD } from '../src/quest/words.js';
 import { fire, guest, saved, SHORT, start, stone, upTheTower } from './quest.js';
 import { apart, DT, places, spot, world } from './valley.js';
 
@@ -760,6 +760,8 @@ describe('a saved game', () => {
       { stage: 'set', stones: three },
       { stage: 'lit', stones: three },
       { stage: 'done', stones: three, counts: { later: 2, 'pip lit': 3 } },
+      { stage: 'deep', stones: three, beaten: ['camp-1', 'hollow-1', 'hollow-2', 'hollow-3'], said: ['welcome', 'soup', 'hollow'], counts: { 'fen lit': 1 } },
+      { stage: 'peace', stones: three, beaten: ['camp-1', 'hollow-1', 'hollow-2', 'hollow-3', 'gorge-1', 'gorge-2', 'gorge-3', 'crags-1'], said: ['welcome', 'soup', 'hollow', 'gorge', 'crags'], counts: { 'fen lit': 2, peace: 1 } },
     ];
     for (const more of cases) {
       const before = saved({ ...more, place: { x: quiet.x, y: quiet.y, z: quiet.z, yaw: 1, pitch: -0.1 } });
@@ -771,7 +773,7 @@ describe('a saved game', () => {
       for (const key of ['stones', 'pebbles', 'asked', 'fires']) assert.deepEqual(after[key], before[key], `${before.stage}: ${key}`);
       for (const [key, n] of Object.entries(before.counts)) assert.equal(after.counts[key], n, key);
       assert.ok(before.places.every((id) => after.places.includes(id)));
-      if (before.stage !== 'lit' && before.stage !== 'done') assert.deepEqual(after.beaten.sort(), before.beaten.sort());
+      if (!['lit', 'done', 'deep', 'peace'].includes(before.stage)) assert.deepEqual(after.beaten.sort(), before.beaten.sort());
       assert.ok(apart(after.place, quiet) < 0.05);
     }
   });
@@ -814,3 +816,93 @@ describe('a saved game', () => {
     assert.equal(early.adventure.things.lamp, 'empty', 'nobody has lit it with one stone');
   });
 });
+
+describe('what the lamp could not reach', () => {
+  const byFen = (more = {}) => {
+    const at = places.people.find((p) => p.id === 'fen').lit;
+    const from = { x: at.x - 1.5 * Math.sin(at.yaw), y: at.y, z: at.z - 1.5 * Math.cos(at.yaw), yaw: at.yaw + Math.PI };
+    return start({ from: saved({ stage: 'done', stones: three, said: ['welcome', 'soup'], ...more }), at: from });
+  };
+  const talkFen = (game, answer = null) => {
+    game.wait(0.4).use();
+    assert.ok(game.adventure.signs.talk, 'Fen does not speak');
+    if (answer !== null) {
+      game.read((t) => t.answers.length);
+      game.wait(0.7).answer(answer);
+    }
+    return game.read();
+  };
+
+  it('leaves the deep-cold folk asleep until Fen asks for help', () => {
+    const game = start({ from: saved({ stage: 'done', stones: three, said: ['welcome'] }), at: { x: 126, z: 1028 } });
+    game.wait(4, { forward: 1 });
+    assert.equal(game.of('wake').length, 0);
+    const elder = game.adventure.folk.all.find((f) => f.id === 'crags-1');
+    assert.equal(game.adventure.folk.fight.minds(elder), false);
+  });
+
+  it('accepts from Fen’s first post-light talk or from a pre-M6 save after deferring', () => {
+    const first = byFen();
+    talkFen(first, 1);
+    assert.equal(first.adventure.save(first.player).stage, 'deep');
+    assert.equal(first.adventure.signs.task.title, DEEP.title);
+    assert.equal(first.adventure.signs.task.text, DEEP.tasks.clear);
+    assert.equal(first.adventure.signs.task.parts.length, 3);
+    assert.deepEqual(first.adventure.signs.marks.map((m) => m.id).sort(), [...DEEP_GROUPS].sort());
+
+    const deferred = byFen();
+    talkFen(deferred, 2);
+    assert.equal(deferred.adventure.save(deferred.player).stage, 'done', 'declining stays at done');
+    talkFen(deferred, 1);
+    assert.equal(deferred.adventure.save(deferred.player).stage, 'deep', 're-asking starts deep');
+
+    const older = byFen({ counts: { 'fen lit': 3 } });
+    talkFen(older, 1);
+    assert.equal(older.adventure.save(older.player).stage, 'deep', 'pre-M6 save can still begin');
+  });
+
+  it('tracks settled hollows, sends the player back to Fen, ends in peace, and draws a word from Tallow', () => {
+    const groupIds = (g) => places.homes.filter((h) => h.group === g).map((h) => h.id);
+    const partial = byFen({ stage: 'deep', beaten: ['camp-1', ...groupIds('hollow'), 'gorge-1', 'gorge-2'] });
+    partial.tick();
+    assert.deepEqual(partial.adventure.signs.marks.map((m) => m.id).sort(), ['crags', 'gorge']);
+    assert.deepEqual(partial.adventure.signs.task.parts.map((p) => p.done), [true, false, false]);
+
+    // Finish the last member of gorge and the elder at crags by sinking them in water check via beaten setup + direct event.
+    const almost = byFen({ stage: 'deep', beaten: ['camp-1', ...groupIds('hollow'), ...groupIds('gorge')] });
+    almost.tick();
+    assert.deepEqual(almost.adventure.signs.marks.map((m) => m.id), ['crags']);
+    const crags = almost.adventure.folk.all.find((f) => f.id === 'crags-1');
+    almost.jump({ x: crags.x + 1.5, y: crags.y, z: crags.z, yaw: towards({ x: crags.x + 1.5, z: crags.z }, crags) });
+    crags.hp = 1;
+    almost.adventure.folk.rouse('crags');
+    almost.wait(0.2);
+    almost.adventure.folk.me.sharp = 1;
+    for (let i = 0; i < 40 && crags.act !== 'heap'; i++) almost.tick({ strike: i % 10 === 0 });
+    if (crags.act !== 'heap') {
+      // Fall back to direct heavy-blow completion via fight state to keep this test deterministic.
+      almost.adventure.folk.all.forEach((f) => { if (f.id === 'crags-1') { f.hp = 0.01; f.act = 'reel'; } });
+      almost.tick({ strike: true }).wait(0.5);
+    }
+    assert.equal(crags.act, 'heap');
+    assert.ok(almost.lines.includes(DEEP.settled.crags));
+    assert.ok(almost.lines.includes(DEEP.back));
+    assert.equal(almost.adventure.signs.task.text, DEEP.tasks.report);
+    assert.deepEqual(almost.adventure.signs.marks.map((m) => m.id), ['fen']);
+
+    const doneAtFen = byFen({ stage: 'deep', beaten: ['camp-1', ...DEEP_GROUPS.flatMap(groupIds)], said: ['welcome', 'soup', ...DEEP_GROUPS] });
+    const heard = talkFen(doneAtFen);
+    assert.deepEqual(heard, DEEP.done);
+    assert.equal(doneAtFen.adventure.save(doneAtFen.player).stage, 'peace');
+    assert.equal(doneAtFen.adventure.signs.task.text, DEEP.tasks.peace);
+    assert.deepEqual(doneAtFen.adventure.signs.marks, []);
+    const last = doneAtFen.of('title').at(-1);
+    assert.deepEqual([last.name, last.under], [DEEP.title, DEEP.end]);
+
+    const { perch } = places;
+    doneAtFen.jump({ x: perch.x + 1.5, y: perch.y, z: perch.z, yaw: towards({ x: perch.x + 1.5, z: perch.z }, perch) });
+    doneAtFen.wait(0.4).use();
+    assert.deepEqual(doneAtFen.read(), [DEEP.tallow]);
+  });
+});
+

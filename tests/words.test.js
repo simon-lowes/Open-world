@@ -56,6 +56,13 @@ describe('the words of the adventure', () => {
     for (const many of ['none', 'one', 'two', 'three']) assert.ok(RETURN[many].first.length && RETURN[many].again.length, many);
   });
 
+  it('have lines for every deep hollow', () => {
+    const { DEEP } = words;
+    for (const id of ['hollow', 'gorge', 'crags']) {
+      assert.ok(DEEP.where.say[id] && DEEP.settled[id] && DEEP.places[id] && DEEP.marks[id], id);
+    }
+  });
+
   it('do not say how many stand on the bridge or which stone comes first, because that can differ', () => {
     for (const [path, text] of all) {
       if (/^(TAKEN|CARRIED|FALL)/.test(path)) assert.ok(!/\b(two|three|four|five) (heads|of them)\b/i.test(text), `${path}: ${text}`);

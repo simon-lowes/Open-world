@@ -80,7 +80,18 @@ export const HOMES = [
   // Around the great fire in the court of the high castle.
   ...[[2.8, 12.6, 'man'], [3.4, 10.2, 'small'], [2.3, 7.8, 'small'], [-0.4, 7, 'man'], [-2.8, 8.2, 'small'], [-3.4, 10.5, 'small'], [-2.4, 12.9, 'man'], [0.4, 14.2, 'small']]
     .map(([right, front, kind], i) => ({ id: `high-${i + 1}`, group: 'high', kind, act: 'sit', site: 'high', at: [right, front], up: COURT, face: [0, 10.6], late: 0.4 * i })),
+  // Out of sight of the tower lamp: in the lee of the near castle, down in the river hollow below the ruins, and under the north crags.
+  { id: 'hollow-1', group: 'hollow', deep: true, kind: 'ward', act: 'sleep', x: 126, z: 1026 },
+  { id: 'hollow-2', group: 'hollow', deep: true, kind: 'man', act: 'sleep', x: 123, z: 1029, late: 0.4 },
+  { id: 'hollow-3', group: 'hollow', deep: true, kind: 'small', act: 'sleep', x: 129, z: 1029, late: 0.8 },
+  { id: 'gorge-1', group: 'gorge', deep: true, kind: 'ward', act: 'sleep', x: 228, z: -116 },
+  { id: 'gorge-2', group: 'gorge', deep: true, kind: 'ward', act: 'sleep', x: 232, z: -113, late: 1.0 },
+  { id: 'gorge-3', group: 'gorge', deep: true, kind: 'small', act: 'sleep', x: 225, z: -112, late: 0.5 },
+  { id: 'crags-1', group: 'crags', deep: true, kind: 'elder', act: 'sleep', x: 356, z: -948 },
 ];
+
+export const DEEP_GROUPS = ['hollow', 'gorge', 'crags'];
+export const deepDone = (state, homes, group) => homes.filter((h) => h.group === group).every((h) => state.beaten.includes(h.id));
 
 /** Ways laid beforehand, for whoever follows the player there: from a spot at height `up` through a row of others. */
 const stair = (turn, r = 4.4) => [TOWER[0] + r * Math.sin((turn * Math.PI) / 180), TOWER[1] + r * Math.cos((turn * Math.PI) / 180)];

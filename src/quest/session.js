@@ -4,12 +4,13 @@
 import { LATER } from '../layout.js';
 import { createPlayer, stepPlayer } from '../player.js';
 import { createAdventure } from './adventure.js';
+import { isLit } from './state.js';
 import { OTHER } from './words.js';
 
 const EVERY = 20; // seconds from one save to the next while nothing happens
 
 /** How far a saved game has come, in words. */
-const howFar = ({ stage, stones }) => (stage === 'lit' || stage === 'done' ? OTHER.lit : OTHER.stones[stones.length]);
+const howFar = ({ stage, stones }) => (stage === 'peace' ? OTHER.peace : stage === 'deep' ? OTHER.deep : isLit({ stage }) ? OTHER.lit : OTHER.stones[stones.length]);
 
 /**
  * `saves` is what createSaves() returns, and `places` what placesIn() returns. `onLook({ yaw, pitch })` is called when the

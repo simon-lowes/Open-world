@@ -31,7 +31,7 @@ export function createBot(who, rand) {
     const now = fight.time;
     const input = { forward: 0, right: 0, sprint: false, walk: false, jump: false };
     const hands = { strike: false, guard: false };
-    const alive = fight.foes.filter((f) => f.act !== 'heap' && (!bot.only || bot.only(f)));
+    const alive = fight.foes.filter((f) => f.act !== 'heap' && fight.minds(f) && (!bot.only || bot.only(f)));
     if (!alive.length) return { yaw: player.yaw, input, hands };
     bot.past.push(fight.foes.map((f) => [f.x, f.z]));
     if (bot.past.length > Math.round(p.lag / dt) + 1) bot.past.shift();

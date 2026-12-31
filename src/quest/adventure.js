@@ -12,12 +12,12 @@ import { clamp, lerp, random, smooth } from '../world/noise.js';
 import { awake, HEALTH } from './fight.js';
 import { createFolk } from './folk.js';
 import { createGathering } from './gathering.js';
-import { dryFor, inReach, placesIn, towards } from './places.js';
+import { DEEP_GROUPS, deepDone, dryFor, inReach, placesIn, towards } from './places.js';
 import { gateSays, keeperSays, restSays, THE_TASK, yardSays } from './says.js';
 import { marksOf, taskOf } from './signs.js';
 import { fresh, isLit, readState } from './state.js';
 import { createTalk } from './talk.js';
-import { CARRIED, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, REST, RETURN, SPEAKERS, TAKEN, YARD } from './words.js';
+import { CARRIED, DEEP, EMPTY_CAMP, END, FALL, HINTS, LAMP, MEETING, PLACES, POCKETSTONES, PROMPTS, QUEST, REST, RETURN, SPEAKERS, TAKEN, YARD } from './words.js';
 
 const rad = Math.PI / 180;
 
@@ -75,12 +75,12 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
   let kindled = -1; // seconds since the lamp has been lit, and ...
   let lit = -1; // ... since it burns
   let keeper = 'fire'; // where Tallow is: there, on the `stairs`, or on the `tower`
-  const tries = { hits: 0, guards: 0, hard: 0 };
+  const tries = { hits: 0, guards: 0, hard: 0, slab: 0 };
   let felt = -FELT;
 
   const hasSword = () => state.stage !== 'start';
   const hasTask = () => !['start', 'practice', 'hear'].includes(state.stage);
-  const minds = (f) => hasSword() && lit < 0 && (f.group !== 'camp' || (state.stage === 'practice' && !calm));
+  const minds = (f) => hasSword() && (f.home.deep ? state.stage === 'deep' : lit < 0 && (f.group !== 'camp' || (state.stage === 'practice' && !calm)));
   const folk = createFolk(dryFor(world), { homes: places.homes, laid: places.roads, rand: random(seed), minds });
   const gathering = createGathering(folk, places);
   const { me, fight } = folk;
@@ -127,7 +127,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     if (news) emit('title', news);
     news = null;
     const task = taskOf(state, lit < 0 || keeperAt());
-    const key = `${task.text} ${task.parts.map((p) => p.done)}`;
+    const key = `${task.title} ${task.text} ${task.parts.map((p) => p.done)}`;
     if (key === lastTask) return;
     lastTask = key;
     emit('task', { task });
@@ -190,6 +190,12 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     emit('save');
   }
 
+  function startDeep() {
+    state.stage = 'deep';
+    news = { name: DEEP.title, under: '' };
+    emit('save');
+  }
+
   function close(over = false) {
     if (!talk) return;
     const { id, chosen } = talk;
@@ -200,6 +206,12 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     if (over && id === 'gate') letIn();
     if (over && id === 'marrow') eat();
     if (over && id === 'rest' && chosen !== 'leave') sitDown(chosen);
+    if (over && id === 'fen' && state.stage === 'done' && (chosen === 'answer 0' || chosen === 'deep')) startDeep();
+    if (over && id === 'deep-end') {
+      state.stage = 'peace';
+      news = { name: DEEP.title, under: DEEP.end };
+      emit('save');
+    }
     if (over && id === 'end') {
       state.stage = 'done';
       me.armed = true;
@@ -269,7 +281,7 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     const at = keeperAt();
     if (at && near(player, at, REACH.keeper)) return { at, face: { x: at.x, y: at.y + FACE, z: at.z }, says: () => keeperSays(state) };
     const who = facing(player, REACH.person, FACING);
-    return who && { at: who, face: { x: who.x, y: who.y + who.eyes, z: who.z }, says: () => yardSays(state, who.id) };
+    return who && { at: who, face: { x: who.x, y: who.y + who.eyes, z: who.z }, says: () => yardSays(state, who.id, places.homes) };
   }
 
   const burns = ({ id }) => !id || state.fires.includes(id);
@@ -472,13 +484,25 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
         break;
       case 'hit':
         if (practice && ++tries.hits === 2) hint('guard');
-        if (!e.soft && ++tries.hard === 4) hint('open');
+        if (!e.soft) {
+          const foe = folk.all.find((f) => f.id === e.foe);
+          if (foe?.k.slab) {
+            if (++tries.slab === 2) hint('slab');
+          } else if (++tries.hard === 4) hint('open');
+        }
         break;
       case 'crumble': case 'sinks':
         if (!state.beaten.includes(e.foe)) state.beaten.push(e.foe);
         if (practice && state.stage === 'practice') {
           state.stage = 'hear';
           call(MEETING.done);
+        }
+        if (state.stage === 'deep') {
+          const fallen = folk.all.find((f) => f.id === e.foe);
+          if (fallen?.home.deep && deepDone(state, places.homes, fallen.group)) {
+            once(fallen.group, () => say(DEEP.settled[fallen.group]), { ever: true });
+            if (DEEP_GROUPS.every((g) => deepDone(state, places.homes, g))) once('all-deep', () => say(DEEP.back));
+          }
         }
         emit('save');
         break;
@@ -523,8 +547,8 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
       if (clock > 12 && apart(player, LEDGE) < 40) hint('smoke');
       return;
     }
-    if (lit >= 0) return;
-    if (player.speed > 3 && folk.all.some((f) => f.act === 'sleep' && f.group !== 'camp' && apart(f, player) > 14 && near(f, player, 34, 4))) hint('soft');
+    if (lit >= 0 && state.stage !== 'deep') return;
+    if (player.speed > 3 && folk.all.some((f) => f.act === 'sleep' && minds(f) && f.group !== 'camp' && apart(f, player) > 14 && near(f, player, 34, 4))) hint('soft');
     if (me.hp < 40 && !state.said.includes('water') && folk.all.some((f) => awake(f) && near(f, player, 12, 4)) && waterNear(player)) hint('water');
   }
 

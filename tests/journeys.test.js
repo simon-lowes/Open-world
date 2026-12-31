@@ -6,12 +6,17 @@ import { describe, it } from 'node:test';
 import { MOVE } from '../src/config.js';
 import { KINDS } from '../src/quest/fight.js';
 import { lerp } from '../src/world/noise.js';
-import { journey, way } from './quest.js';
+import { deepJourney, journey, saved, way } from './quest.js';
 import { apart, places } from './valley.js';
 
 const ORDERS = [
   ['bridge', 'ruins', 'waterfall'], ['bridge', 'waterfall', 'ruins'], ['ruins', 'bridge', 'waterfall'],
   ['ruins', 'waterfall', 'bridge'], ['waterfall', 'bridge', 'ruins'], ['waterfall', 'ruins', 'bridge'],
+];
+
+const DEEP_ORDERS = [
+  ['hollow', 'gorge', 'crags'], ['hollow', 'crags', 'gorge'], ['gorge', 'hollow', 'crags'],
+  ['gorge', 'crags', 'hollow'], ['crags', 'hollow', 'gorge'], ['crags', 'gorge', 'hollow'],
 ];
 
 /** What must be true at the end of every journey. */
@@ -23,6 +28,13 @@ function finished(game) {
   assert.equal(adventure.things.lamp, 'lit');
   assert.equal(adventure.things.keeper, 'tower');
   assert.ok(adventure.folk.all.filter((f) => f.group === 'high').every((f) => f.act === 'sit'), 'somebody at the lamp does not sit');
+}
+
+function settled(game) {
+  const { adventure, player } = game;
+  const kept = adventure.save(player);
+  assert.equal(kept.stage, 'peace');
+  assert.ok(adventure.folk.all.filter((f) => f.home.deep).every((f) => f.act === 'heap'), 'somebody in a deep hollow still stands');
 }
 
 describe('the whole adventure', () => {
@@ -83,5 +95,27 @@ describe('the last run', () => {
     finished(game);
     assert.ok(climbing >= 7, `only ${climbing} are on their way up`);
     assert.ok(near >= 6, `only ${near} are near when the lamp is lit`);
+  });
+});
+
+describe('out of sight of the tower', () => {
+  it('can be walked right on after the lamp is lit', () => {
+    const first = journey(ORDERS[0], { onFoot: true, who: 'average', seed: 1 });
+    finished(first);
+    const second = deepJourney(DEEP_ORDERS[0], { game: first, from: null, onFoot: true, who: 'good', seed: 14 });
+    settled(second);
+  });
+
+  it('can be begun from an older save made after the light, even if Fen was talked to before', () => {
+    const older = saved({ stage: 'done', stones: ORDERS[0], said: ['welcome', 'soup'], counts: { 'fen lit': 2 } });
+    settled(deepJourney(DEEP_ORDERS[0], { from: older, reload: true, who: 'average', seed: 7 }));
+  });
+
+  DEEP_ORDERS.forEach((order, i) => {
+    const who = i % 3 === 0 ? 'good' : i % 3 === 1 ? 'average' : 'clumsy';
+    it(`${order.join(', ')}: with the menu and a new page after every step (${who})`, () => {
+      const done = saved({ stage: 'done', stones: ORDERS[0], said: ['welcome', 'soup'] });
+      settled(deepJourney(order, { from: done, reload: true, who, seed: 20 + i * 7 }));
+    });
   });
 });

@@ -1,8 +1,8 @@
 // Where to go and what to do, for the compass and the pause menu. Runs in Node.
 
 import { CASTLES } from '../layout.js';
-import { towards } from './places.js';
-import { PLACES, PROMPTS, QUEST, SPEAKERS } from './words.js';
+import { DEEP_GROUPS, deepDone, HOMES, towards } from './places.js';
+import { DEEP, PLACES, PROMPTS, QUEST, SPEAKERS } from './words.js';
 
 const HERE = 25; // metres: from this near a mark only says its name
 const HIGH = CASTLES.find((c) => c.id === 'high');
@@ -17,7 +17,12 @@ export function marksOf(state, player, places, keeper) {
   };
   const { stage } = state;
   if (stage === 'start') return [mark('smoke', PROMPTS.smoke, places.keeper)];
-  if (stage === 'done') return [];
+  if (stage === 'done' || stage === 'peace') return [];
+  if (stage === 'deep') {
+    const left = DEEP_GROUPS.filter((g) => !deepDone(state, places.homes, g));
+    if (left.length) return left.map((g) => mark(g, DEEP.marks[g], places.homes.find((h) => h.group === g && !state.beaten.includes(h.id))));
+    return [mark('fen', SPEAKERS.fen, places.people.find((p) => p.id === 'fen').lit)];
+  }
   if (stage === 'fetch' || stage === 'set') {
     const missing = places.stones.filter((s) => !state.stones.includes(s.id));
     if (missing.length) return missing.map((s) => mark(s.id, PLACES[s.id].label, s));
@@ -31,6 +36,11 @@ export function marksOf(state, player, places, keeper) {
 export function taskOf(state, keeper) {
   const { title, before, tasks, stones } = QUEST;
   const { stage } = state;
+  if (stage === 'deep') {
+    const parts = DEEP_GROUPS.map((g) => ({ text: DEEP.places[g], done: deepDone(state, HOMES, g) }));
+    return parts.every((p) => p.done) ? { title: DEEP.title, text: DEEP.tasks.report, parts: [] } : { title: DEEP.title, text: DEEP.tasks.clear, parts };
+  }
+  if (stage === 'peace') return { title: DEEP.title, text: DEEP.tasks.peace, parts: [] };
   const task = (text, parts = []) => ({ title: ['start', 'practice', 'hear'].includes(stage) ? '' : title, text, parts });
   if (stage === 'start') return task(before);
   if (stage === 'fetch' && state.stones.length < 3) return task(tasks.fetch, Object.entries(stones).map(([id, text]) => ({ text, done: state.stones.includes(id) })));
