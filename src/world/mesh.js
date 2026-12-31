@@ -13,7 +13,7 @@ const SEED = 5; // another number gives other mountains
 const GORGE = 930; // east of here the river runs between sheer walls
 
 /** Is this spot close enough to the valley for the valley's own detailed maps to cover it? */
-const onMap = (x, z) => Math.abs(x) < 1490 && z > -1990 && z < 1780;
+const onMap = (x, z) => Math.abs(x) < 1490 && z > -2700 && z < 1780;
 
 /** Distance from the valley for the lands around it, where a rough answer will do. */
 const roughEdge = () => new Grid(-HALF, -HALF, 128, 177, 177).fill((x, z) => outlineDistance(BOUNDS, x, z));
@@ -88,14 +88,17 @@ function placeCorners(valley, away) {
   }
   for (const t of valley.trails) rows(t.points, () => [t.half, t.half + 4, t.half + 8], 2.2);
   rows(valley.ledgeRim, () => [0, 1.5, 3.4], 1.1);
-  const middle = [-420, 405];
-  rows(valley.lakeOutline.map(([x, z]) => ({ x, z })), () => [0], 4);
-  for (const grow of [-14, -6, 4.5]) {
-    for (const [x, z] of valley.lakeOutline) {
-      const r = Math.hypot(x - middle[0], z - middle[1]);
-      corners.add(x + ((x - middle[0]) / r) * grow, z + ((z - middle[1]) / r) * grow, 4);
+  const ring = (outline, middle) => {
+    rows(outline.map(([x, z]) => ({ x, z })), () => [0], 4);
+    for (const grow of [-14, -6, 4.5]) {
+      for (const [x, z] of outline) {
+        const r = Math.hypot(x - middle[0], z - middle[1]);
+        corners.add(x + ((x - middle[0]) / r) * grow, z + ((z - middle[1]) / r) * grow, 4);
+      }
     }
-  }
+  };
+  ring(valley.lakeOutline, [-420, 405]);
+  ring(valley.tarnOutline, [685, -2080]);
   for (const c of LEVELS) {
     for (const [grow, apart] of [[0, 7], [7, 6], [13, 7], [22, 8], [31, 9]]) {
       const r = c.radius + grow;
@@ -112,20 +115,20 @@ function placeCorners(valley, away) {
     const slack = size * 0.71;
     if (!onMap(Math.max(0, Math.abs(x) - slack), z) || size > 400) {
       const far = Math.max(0, away.at(x, z) - slack);
-      let most = z > 2600 ? 260 : 190;
-      for (const [mx, mz, , radius] of MOUNTAINS) if (Math.hypot(x - mx, z - mz) - slack < radius) most = 92;
-      return Math.min(12 + 0.024 * far, most) * (z > 1700 ? 1.4 : 1);
+      let most = z > 2600 ? 290 : 220;
+      for (const [mx, mz, , radius] of MOUNTAINS) if (Math.hypot(x - mx, z - mz) - slack < radius) most = 108;
+      return Math.min(13 + 0.028 * far, most) * (z > 1700 ? 1.4 : 1);
     }
     const ledge = Math.hypot(x - LEDGE.x, z - LEDGE.z - 8) - slack;
     if (ledge < 90) return Math.max(2.4, 2.4 + 0.12 * (ledge - 24));
     if (size > 24) return 12;
     const out = valley.edge(x, z);
-    if (out > 0 && out < 90 + slack) return 14;
+    if (out > 0 && out < 90 + slack) return 16.5;
     const path = valley.toTrail(x, z);
     if (path < -2) return 4; // in the middle of a yard
     if (path < 12 + slack || Math.abs(valley.toWater(x, z)) < 14 + slack) return x > GORGE ? 13 : 7.5;
     if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.radius) return 9;
-    return 12.5 + 0.024 * Math.max(0, out - slack);
+    return (z < -1500 ? 15.5 : 13.5) + 0.028 * Math.max(0, out - slack);
   };
   const cells = [[0, 0, HALF * 2]];
   while (cells.length) {
@@ -365,13 +368,13 @@ export class Land {
     // One triangle for every patch of the valley, as a starting point for searches.
     this.hintStep = 12;
     this.hintW = 260;
-    this.hintH = 330;
+    this.hintH = 390;
     this.hints = new Int32Array(this.hintW * this.hintH);
     let t = 0;
     for (let j = 0; j < this.hintH; j++) {
       for (let i = 0; i < this.hintW; i++) {
         const ii = j % 2 ? this.hintW - 1 - i : i; // back and forth, so each search starts next to the last
-        t = this.walk(t, (ii + 0.5) * this.hintStep - 1560, (j + 0.5) * this.hintStep - 2080);
+        t = this.walk(t, (ii + 0.5) * this.hintStep - 1560, (j + 0.5) * this.hintStep - 2800);
         this.hints[j * this.hintW + ii] = t;
       }
     }
@@ -404,7 +407,7 @@ export class Land {
   /** The triangle under a spot. */
   find(px, pz) {
     const i = clamp(Math.floor((px + 1560) / this.hintStep), 0, this.hintW - 1);
-    const j = clamp(Math.floor((pz + 2080) / this.hintStep), 0, this.hintH - 1);
+    const j = clamp(Math.floor((pz + 2800) / this.hintStep), 0, this.hintH - 1);
     return this.walk(this.hints[j * this.hintW + i], px, pz);
   }
 

@@ -51,6 +51,8 @@ export const PEBBLES = [
   { id: 26, site: 'near', at: [25.2, -15.15], up: 1.12 },
   { id: 27, site: 'lake', at: [-14.81, -22.2], up: 0.9 },
   { id: 28, site: 'high', at: [6.55, -7.4], up: 9.99 },
+  { id: 29, on: 'cairn', x: 578, z: -1555 },
+  { id: 30, on: 'cairn', x: 524, z: -2085 },
 ];
 
 /**

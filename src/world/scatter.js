@@ -22,6 +22,8 @@ export function createWoods(valley) {
     wood *= smooth(26, 60, Math.hypot(x - LEDGE.x, z - LEDGE.z));
     const peak = Math.hypot(x - PEAK.x, z - PEAK.z);
     wood *= lerp(smooth(0.35, 0.75, peak / PEAK.radius), 1, smooth(0.8, 1.1, peak / PEAK.radius));
+    wood *= smooth(42, 110, Math.hypot(x - 555, z + 1570));
+    if (z < -1500) wood *= 0.58;
     return wood;
   };
 }
@@ -75,7 +77,7 @@ export function plantTrees(valley, woods, land) {
     for (const [right, front, size, kind = 'oak'] of c.trees ?? []) plant(...inCastle(c, right, front), size, TREE_KINDS.findIndex((k) => k.id === kind));
   }
   const step = 9;
-  for (let j = -190; j < 170; j++) {
+  for (let j = -275; j < 170; j++) {
     for (let i = -132; i < 132; i++) {
       const x = (i + 0.12 + 0.76 * hash(i, j)) * step;
       const z = (j + 0.12 + 0.76 * hash(j, i + 999)) * step;
@@ -95,11 +97,11 @@ export function plantTrees(valley, woods, land) {
 
       // Firs and pines on high and shaded ground, broadleaf trees low down and near water, in groves of one mind.
       const grove = noise(x / 150 + 60, z / 150);
-      const cool = smooth(-260, -60, out) * 0.7 + smooth(150, 260, y) * 0.5 - byWater * 0.6 + 0.9 * grove + 0.35 * (hash(i, j + 5555) - 0.5);
+      const cool = smooth(-260, -60, out) * 0.7 + smooth(150, 260, y) * 0.5 + 0.45 * smooth(-1450, -1650, z) - byWater * 0.6 + 0.9 * grove + 0.35 * (hash(i, j + 5555) - 0.5);
       const pick = hash(i + 31, j + 77);
       const kind = cool > 0.42 ? (pick < 0.78 ? FIR : PINE) : cool > 0.08 ? (pick < 0.62 ? PINE : pick < 0.8 ? FIR : BIRCH) : pick < 0.55 ? OAK : BIRCH;
       const alone = wood < 0.25;
-      const size = lerp(alone ? 0.85 : 0.8, alone ? 1.35 : 1.4, hash(i + 8, j + 80) ** 1.2) * (0.92 + 0.16 * wood);
+      const size = lerp(alone ? 0.85 : 0.8, alone ? 1.35 : 1.4, hash(i + 8, j + 80) ** 1.2) * (0.92 + 0.16 * wood) * lerp(1, 0.82, smooth(-1480, -1720, z));
       if (blocksView(x, z, y + TREE_KINDS[kind].height * size)) continue;
       trees.add({
         x,
@@ -114,17 +116,17 @@ export function plantTrees(valley, woods, land) {
   }
 
   // Trees on the slopes above the cliffs. Nobody can get there, so they are only ever seen from a distance.
-  const wide = 17;
-  for (let j = -116; j < 104; j++) {
-    for (let i = -87; i < 87; i++) {
+  const wide = 21;
+  for (let j = -128; j < 86; j++) {
+    for (let i = -70; i < 70; i++) {
       const x = (i + hash(i, j + 40000)) * wide;
       const z = (j + hash(j, i + 40000)) * wide;
       const out = valley.edge(x, z) - valley.cliff(x, z).wide;
-      if (out < 10 || out > 460 || hash(i + 5, j + 41000) > lerp(0.95, 0.35, out / 460)) continue;
+      if (out < 10 || out > 400 || hash(i + 5, j + 41000) > lerp(0.95, 0.35, out / 400)) continue;
       if (valley.toWater(x, z) < 34) continue; // the gorge where the river leaves
       const t = land.find(x, z);
       const y = land.heightOn(t, x, z);
-      if (land.normals[t * 3 + 1] < 0.7 || y > 660) continue;
+      if (land.normals[t * 3 + 1] < 0.72 || y > 620) continue;
       far.add({ x, y: y - 0.6, z, size: 1 + 0.6 * hash(i, j + 42000), turn: hash(i, j + 43000) * 6.28, kind: hash(i, j + 44000) < 0.8 ? FIR : PINE, tint: hash(i, j + 45000) });
     }
   }
@@ -137,7 +139,7 @@ export function layRocks(valley, land) {
   for (const [x, z, size] of LEDGE_ROCKS) lay(x, z, size);
   for (const f of FINDS) for (const [right, front, size] of f.rocks ?? []) lay(...inCastle(f, right, front), size);
   const step = 13;
-  for (let j = -130; j < 116; j++) {
+  for (let j = -192; j < 116; j++) {
     for (let i = -92; i < 92; i++) {
       const x = (i + hash(i, j + 50000)) * step;
       const z = (j + hash(j, i + 50000)) * step;

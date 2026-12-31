@@ -81,7 +81,7 @@ describe('the shut gate of the lake castle', () => {
 
 describe('the fires beside the way', () => {
   it('are spread over the valley, and whoever wakes there stands free, on dry and level ground, facing the fire', () => {
-    assert.deepEqual(places.fires.map((f) => f.id), ['camp', 'bridge', 'ruins', 'waterfall', 'high']);
+    assert.deepEqual(places.fires.map((f) => f.id), ['camp', 'bridge', 'ruins', 'waterfall', 'high', 'pass']);
     for (const fire of places.fires) {
       const { wake } = fire;
       const player = createPlayer(world, wake);

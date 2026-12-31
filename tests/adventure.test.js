@@ -325,7 +325,7 @@ describe('the pocketstones', () => {
     }
     assert.equal(game.adventure.signs.most, 120);
     assert.deepEqual(game.lines, [POCKETSTONES.first, POCKETSTONES.tougher[0], POCKETSTONES.tougher[1]]);
-    assert.match(game.of('pockets').at(-1).text, /9 .*28/);
+    assert.match(game.of('pockets').at(-1).text, /9 .*30/);
   });
 
   it('can all be found, and then a lot of people have cold hands', () => {

@@ -340,6 +340,7 @@ export const POCKETSTONES = {
     'Your coat hangs lower than it did. You can take a harder knock now.',
     'Hardly any cold gets in any more. You can take a harder knock now.',
     'Even the wind off the water feels mild. You can take a harder knock now.',
+    'Even the high pass wind cannot get through your coat. You can take a harder knock now.',
   ],
   all: 'That is all of them. You are warm right to the middle, and a lot of people are going to have cold hands in January.',
 };
@@ -386,6 +387,7 @@ export const PLACES = {
   high: { label: 'High castle', line: 'Nobody lives here now. Somebody is feeding the fires.' },
   tower: { label: 'The light tower', line: 'Eighty-two steps.' },
   peak: { label: 'The peak', line: 'The last place the sun leaves.' },
+  tarn: { label: 'The high tarn', line: 'Cold water, above the tree line.' },
 };
 
 /** At the campfire, once Tallow is up on the tower. */

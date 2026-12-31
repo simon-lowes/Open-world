@@ -13,7 +13,7 @@ import { apart, DT, places, spot, world } from './valley.js';
 import { keys } from './yard.js';
 
 const TORCH = 0.55; // how big the flames on the walls are
-const wayside = ['bridge', 'ruins', 'waterfall', 'high'];
+const wayside = ['bridge', 'ruins', 'waterfall', 'high', 'pass'];
 const everywhere = [...world.castles, ...world.finds].flatMap((b) => b.fires.map((f) => ({ ...f, id: b.site.id })));
 const hearths = [...everywhere.filter((f) => f.size > TORCH), ...wayFires(places, wayside)];
 const cookfire = hearths.find((f) => f.id === 'lake' && f.size === 0.72);
@@ -67,7 +67,7 @@ describe('the time of day in a saved game', () => {
 
 describe('a fire', () => {
   it('offers a rest to whoever looks into it, in the castles and beside the way', () => {
-    assert.equal(hearths.length, 20);
+    assert.equal(hearths.length, 21);
     for (const f of hearths) assert.equal(prompt(at(f)), PROMPTS.rest, `the one of ${f.size} at ${f.id}`);
   });
 

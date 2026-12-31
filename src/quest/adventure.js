@@ -6,7 +6,7 @@
 import { offMiddle, turnBetween } from '../angles.js';
 import { SWING } from '../castles/lakegate.js';
 import { dawn } from '../dawn.js';
-import { CASTLES, FINDS, LEDGE, PEAK } from '../layout.js';
+import { CASTLES, FINDS, LEDGE, PEAK, TARN_VIEW } from '../layout.js';
 import { createPlayer, stepPlayer } from '../player.js';
 import { clamp, lerp, random, smooth } from '../world/noise.js';
 import { awake, HEALTH } from './fight.js';
@@ -40,8 +40,8 @@ const BEHIND = 65 * rad; // whatever is this far from the middle of the view is 
 const FACING = 75 * rad; // whoever is this far from the middle of the view is not talked to
 const LONG_AGO = 1000; // seconds
 const FELT = 8; // seconds between two complaints
-const ARRIVED = { camp: 14, near: 60, bridge: 30, lake: 62, ruins: 26, waterfall: 34, high: 70, peak: 14 }; // metres
-const SITES = Object.fromEntries([...CASTLES, ...FINDS, { ...PEAK, id: 'peak' }].filter((s) => ARRIVED[s.id]).map((s) => [s.id, s]));
+const ARRIVED = { camp: 14, near: 60, bridge: 30, lake: 62, ruins: 26, waterfall: 34, high: 70, peak: 14, tarn: 45 }; // metres
+const SITES = Object.fromEntries([...CASTLES, ...FINDS, { ...PEAK, id: 'peak' }, TARN_VIEW].filter((s) => ARRIVED[s.id]).map((s) => [s.id, s]));
 
 const NOTHING = { strike: false, guard: false, walk: false };
 
@@ -342,8 +342,10 @@ export function createAdventure(world, saved = null, { places = placesIn(world),
     if (many % TOUGH.every === 0) {
       me.most += TOUGH.more;
       me.hp += TOUGH.more;
-      say(many === places.pebbles.length ? POCKETSTONES.all : POCKETSTONES.tougher[many / TOUGH.every - 1]);
-    } else if (many === 1) say(POCKETSTONES.first);
+    }
+    if (many === places.pebbles.length) say(POCKETSTONES.all);
+    else if (many % TOUGH.every === 0) say(POCKETSTONES.tougher[many / TOUGH.every - 1]);
+    else if (many === 1) say(POCKETSTONES.first);
     emit('save');
   }
 

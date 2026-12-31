@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { CAMERA, GROUND, MOVE, TREE_KINDS } from '../src/config.js';
-import { CASTLES, inCastle, LAKE, LEDGE, PEAK } from '../src/layout.js';
+import { CASTLES, inCastle, LAKE, LEDGE, PEAK, TARN } from '../src/layout.js';
 import { createPlayer } from '../src/player.js';
+import { TIMES } from '../src/times.js';
 import { createWorld } from '../src/world/index.js';
-import { lakeShore } from '../src/world/valley.js';
+import { lakeShore, tarnShore } from '../src/world/valley.js';
 import { clear, distance, follow } from './walks.js';
 
 let world;
@@ -56,17 +57,17 @@ describe('water', () => {
     }
   });
 
-  it('can be waded everywhere but in the lake, and where the river leaves the valley', () => {
+  it('can be waded everywhere but in the lake, the tarn, and where the river leaves the valley', () => {
     for (const { id, points } of world.water.channels) {
       for (const p of points) {
-        if (lakeShore(p.x, p.z) < 0 || world.valley.edge(p.x, p.z) > -130) continue;
+        if (lakeShore(p.x, p.z) < 0 || tarnShore(p.x, p.z) < 0 || world.valley.edge(p.x, p.z) > -130) continue;
         const depth = p.y - world.heightAt(p.x, p.z);
         assert.ok(depth < MOVE.wade, `${id} is ${depth.toFixed(1)} m deep at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
       }
     }
   });
 
-  it('ends every stream inside the lake or the river, and level with it, unless it drops into the next', () => {
+  it('ends every stream inside the lake, the tarn or the river, and level with it, unless it drops into the next', () => {
     const rivers = world.valley.channels.filter((c) => c.id.includes('river'));
     for (const { id, points } of world.valley.channels) {
       if (id.includes('river')) continue;
@@ -77,7 +78,7 @@ describe('water', () => {
         continue;
       }
       const river = rivers.find((c) => c.track.nearest(end.x, end.z) < c.track.value('half'));
-      const level = lakeShore(end.x, end.z) < 0 ? LAKE.level : river?.track.value('y');
+      const level = lakeShore(end.x, end.z) < 0 ? LAKE.level : tarnShore(end.x, end.z) < 0 ? TARN.level : river?.track.value('y');
       assert.ok(Math.abs(end.y - level) < 0.02, `${id} ends at ${end.y.toFixed(2)}, the water there is at ${level?.toFixed(2)}`);
     }
   });
@@ -102,12 +103,31 @@ describe('water', () => {
       assert.ok(lakeShore(p.x, p.z) > 0 && seen[(Math.round(p.z) - z0) * nx + Math.round(p.x) - x0], `land closes off the lake where ${name}`);
     }
   });
+
+  it('feeds the high tarn from its northern stream without a break', () => {
+    const [x0, z0, nx, nz] = [480, -2300, 380, 360];
+    const seen = new Uint8Array(nx * nz);
+    const [middleX, middleZ] = TARN.ellipses[0];
+    const queue = [(middleZ - z0) * nx + middleX - x0];
+    seen[queue[0]] = 1;
+    for (let q = 0; q < queue.length; q++) {
+      for (const k of [queue[q] - 1, queue[q] + 1, queue[q] - nx, queue[q] + nx]) {
+        const [x, z] = [x0 + (k % nx), z0 + Math.floor(k / nx)];
+        if (k < 0 || k >= seen.length || seen[k] || world.waterAt(x, z) - world.heightAt(x, z) < 0.05) continue;
+        seen[k] = 1;
+        queue.push(k);
+      }
+    }
+    const stream = world.water.channels.find((c) => c.id === 'tarn').points;
+    const p = stream.at(-6);
+    assert.ok(tarnShore(p.x, p.z) > 0 && seen[(Math.round(p.z) - z0) * nx + Math.round(p.x) - x0], 'land closes off the high tarn where the stream enters');
+  });
 });
 
 describe('the land', () => {
   it('has no sudden steps', () => {
     const { base, edge } = world.valley;
-    for (let z = -1700; z <= 1500; z += 20) {
+    for (let z = -2550; z <= 1500; z += 20) {
       let last = base(-1150, z);
       for (let x = -1150; x <= 1150; x += 0.25) {
         const height = base(x, z);
@@ -116,6 +136,14 @@ describe('the land', () => {
         last = height;
       }
     }
+  });
+
+  it('bakes morning sunlight quickly enough for resting', (t) => {
+    const t0 = performance.now();
+    world.sunlight.from(TIMES.morning.from);
+    const ms = performance.now() - t0;
+    t.diagnostic(`sunlight.from took ${ms.toFixed(1)} ms`);
+    assert.ok(ms < 250, `sunlight.from took ${ms.toFixed(1)} ms`);
   });
 });
 
@@ -147,6 +175,17 @@ describe('walking', () => {
     assert.ok(player.y > PEAK.y - 12, `the path ends at ${player.y.toFixed(0)} m`);
   });
 
+  it('leads over the northern pass and down to the high tarn', () => {
+    const path = trail('through the pass');
+    const others = world.valley.trails.filter((t) => t.id !== 'through the pass').flatMap((t) => t.points);
+    assert.ok(others.some((p) => distance(p, path[0]) < 8), 'the pass trail starts at another path');
+    const player = createPlayer(world, path[0]);
+    let crest = -Infinity;
+    follow(world, player, path, { each: () => (crest = Math.max(crest, player.y)) });
+    assert.ok(crest > 264, `the pass crests at ${crest.toFixed(1)} m`);
+    assert.ok(player.z < -2100 && Math.abs(player.y - TARN.level) < 12, `ends at (${player.x.toFixed(0)}, ${player.y.toFixed(1)}, ${player.z.toFixed(0)})`);
+  });
+
   it('never runs in a trench, so there is always a view', () => {
     for (const { id, points } of world.valley.trails) {
       let walled = 0; // metres since the last view
@@ -171,7 +210,7 @@ describe('walking', () => {
   it('cannot leave the valley', () => {
     // Spread out from the ledge over a 2 m grid: over anything not too steep to stand on, with a jump's worth of slack.
     const step = 2;
-    const [x0, z0, nx, nz] = [-1480, -1980, 1480, 1880];
+    const [x0, z0, nx, nz] = [-1480, -2700, 1480, 2240];
     const height = new Float32Array(nx * nz);
     const shut = new Uint8Array(nx * nz);
     const n = [0, 0, 0];
@@ -201,7 +240,7 @@ describe('walking', () => {
         }
       }
     }
-    assert.ok(queue.length * step * step > 4.5e6, `only ${(queue.length * step * step / 1e6).toFixed(1)} square km can be walked`);
+    assert.ok(queue.length * step * step > 5.0e6, `only ${(queue.length * step * step / 1e6).toFixed(1)} square km can be walked`);
   });
 });
 

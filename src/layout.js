@@ -75,8 +75,9 @@ export const WAYSIDE = {
     { id: 'ruins', x: 324.2, z: -109.6, look: [-0.4, -0.92] },
     { id: 'waterfall', x: 372, z: -406, look: [0.87, -0.5] },
     { id: 'high', x: 229.2, z: -811.8, look: [-0.1, -0.995] },
+    { id: 'pass', x: 542, z: -1576, look: [0.42, -0.91] },
   ],
-  cairns: [[17.4, 688.6], [-99, 351], [269.8, -721.6], [-640, -420]],
+  cairns: [[17.4, 688.6], [-99, 351], [269.8, -721.6], [-640, -420], [578, -1555], [524, -2085]],
 };
 
 /** Spots with short grass and no reeds, as [x, z, radius]: around hearths and piles, where somebody practises, and over a stone in the river. */
@@ -142,6 +143,15 @@ export const LAKE = {
   ],
 };
 
+/** The cold high tarn beyond the northern pass, as overlapping ellipses: [x, z, radius x, radius z]. */
+export const TARN = {
+  level: 252,
+  ellipses: [
+    [670, -2090, 112, 88],
+    [745, -2040, 68, 56],
+  ],
+};
+
 /** A spot beside one of the things to find, as inCastle(), and the height of the ground there if the map gives one. */
 const beside = (id, right, front, y = null) => [...inCastle(FINDS.find((f) => f.id === id), right, front), y];
 
@@ -155,6 +165,7 @@ export const STREAMS = [
   { id: 'northeast', half: 2.8, over: 'waterfall', points: [[1220, -830], [1010, -690], [810, -560], [660, -500], [540, -484], beside('waterfall', 0, -31), beside('waterfall', 0, 0)] },
   { id: 'below the waterfall', half: 3.2, from: 'waterfall', pool: 5.9, points: [beside('waterfall', 0, 9.2), beside('waterfall', 0, 28), [390, -440], [262, -440]] },
   { id: 'east', half: 3.2, points: [[1270, 60], [1060, 180], [870, 260], [720, 370], [600, 480], [500, 610], [430, 730], [385, 818]] },
+  { id: 'tarn', half: 2.6, points: [[740, -2520], [725, -2390], [705, -2275], [685, -2160]] },
 ];
 
 /** The spot this many metres from the middle of a castle, straight out through its gate. */
@@ -216,13 +227,25 @@ export const TRAILS = [
       [10, 285], [40, 262], [70, 240], [100, 218], [130, 197], [160, 176], [190, 156], [220, 136], [250, 117], [280, 98], [310, 78], [340, 56], [370, 32], [395, 8],
     ].map(([degrees, distance]) => aroundPeak(degrees, distance))],
   },
+  {
+    id: 'through the pass',
+    half: 1.5,
+    steepest: 0.34,
+    points: [
+      [390, -560, null], [425, -560, null], [435, -670, null], [418, -790, null], [405, -910, null], [412, -1040, null],
+      [448, -1180, null], [495, -1330, null], [535, -1465, null], [555, -1555, 268],
+      [568, -1660, 271], [562, -1780, 266], [540, -1910, null], [515, -2035, null], [520, -2160, null],
+    ],
+  },
 ];
 
 /** Outline of the ground the player can reach. A ring of cliffs follows it. */
 export const BOUNDS = [
   [-930, 930], [-1090, 760], [-1060, 590], [-905, 470], [-1000, 300], [-1120, 80], [-1060, -130], [-1020, -270],
   [-1130, -450], [-1090, -700], [-930, -830], [-960, -1010], [-830, -1200], [-640, -1290], [-560, -1480], [-330, -1500],
-  [-160, -1640], [60, -1690], [250, -1640], [380, -1500], [600, -1530], [800, -1350], [800, -1150], [960, -960],
+  [-160, -1640], [60, -1690], [250, -1640], [380, -1500],
+  [435, -1575], [340, -1740], [250, -1960], [270, -2210], [410, -2410], [620, -2490], [830, -2430], [980, -2240], [1010, -1980], [910, -1760], [685, -1575],
+  [800, -1350], [800, -1150], [960, -960],
   [1080, -740], [960, -560], [880, -380], [1010, -210], [1120, -20], [1010, 190], [1060, 420], [930, 600],
   [1010, 780], [985, 1010], [860, 1180], [760, 1330], [540, 1360], [420, 1470], [150, 1482], [-60, 1474],
   [-250, 1370], [-430, 1440], [-640, 1290], [-800, 1180],
@@ -296,6 +319,12 @@ export const HERDS = [
   { kind: 'goat', x: -658, z: -666, count: 6 },
   { kind: 'goat', x: -742, z: -426, count: 6 },
   { kind: 'goat', x: -586, z: -306, count: 7 },
+  // Over the northern pass and around the high tarn.
+  { kind: 'goat', x: 510, z: -1630, count: 6 },
+  { kind: 'goat', x: 875, z: -2140, count: 6 },
+  { kind: 'deer', x: 430, z: -1920, count: 8 },
+  { kind: 'fox', x: 390, z: -1800, count: 1 },
+  { kind: 'rabbit', x: 505, z: -1995, count: 5 },
 ];
 
 /** Swans and ducks: the middle of their home on the water, how many are grown, and how many young follow them. */
@@ -309,6 +338,9 @@ export const FAMILIES = [
   // On the river, above and below the bridge.
   { kind: 'duck', x: 2, z: 733, count: 5, home: 9 },
   { kind: 'duck', x: 52, z: 777, count: 2, young: 6, home: 8 },
+  // On the high tarn.
+  { kind: 'swan', x: 660, z: -2095, count: 3, home: 10 },
+  { kind: 'duck', x: 725, z: -2045, count: 5, home: 9 },
 ];
 
 /** The angle to turn to at (x, z) to look towards (tx, tz). */
@@ -319,6 +351,9 @@ function visit(find) {
   return { id: find.id, label: find.label, x, z, yaw: facing(x, z, find.x, find.z), pitch: 0.03 };
 }
 
+/** Viewpoint overlooking the high tarn beyond the northern pass. */
+export const TARN_VIEW = { id: 'tarn', label: 'The high tarn', x: 520, z: -2055 };
+
 /** Spots the "Go to" menu offers: where to stand and which way to look. */
 export const PLACES = [
   { id: 'ledge', label: 'The ledge', x: LEDGE.x, z: LEDGE.z, yaw: LEDGE.yaw, pitch: LEDGE.pitch },
@@ -328,6 +363,7 @@ export const PLACES = [
     return { id: c.id, label: c.label, x, z, yaw: facing(x, z, c.x, c.z), pitch: 0.16 };
   }),
   { id: 'peak', label: PEAK.label, x: PEAK.x, z: PEAK.z, yaw: facing(PEAK.x, PEAK.z, 0, 700), pitch: -0.1 },
+  { ...TARN_VIEW, yaw: facing(TARN_VIEW.x, TARN_VIEW.z, 670, -2090), pitch: -0.05 },
   ...FINDS.filter((f) => !f.later).map(visit),
 ];
 

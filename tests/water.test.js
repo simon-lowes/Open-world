@@ -85,7 +85,7 @@ describe('the water surface', () => {
     // Draw the surface on a grid of 1 m, seen from straight above: what is lower than something already drawn is hidden.
     const world = worlds['the valley'];
     const { position, water, index } = buildSurface(world);
-    const [x0, z0, nx, nz] = [-1500, -1950, 3000, 3900];
+    const [x0, z0, nx, nz] = [-1500, -2600, 3000, 4550];
     const top = new Float32Array(nx * nz).fill(-Infinity);
     const bare = new Float32Array(nx * nz).fill(1);
     for (let i = 0; i < index.length; i += 3) {

@@ -1,7 +1,7 @@
 // The shape of the valley: floor, river, lake, streams, paths, castle hills, the climbable peak and the
 // ring of cliffs. Everything here is worked out from the map in src/layout.js.
 
-import { BOUNDS, CASTLES, FINDS, inCastle, LAKE, LEDGE, LEVELS, outside, PEAK, RIDGE, RIVER, STREAMS, TRAILS } from '../layout.js';
+import { BOUNDS, CASTLES, FINDS, inCastle, LAKE, LEDGE, LEVELS, outside, PEAK, RIDGE, RIVER, STREAMS, TARN, TRAILS } from '../layout.js';
 import { Grid, outlineDistance, smoothCurve, Track, toDistance } from './curves.js';
 import { clamp, fbm, lerp, noise, smooth, smoothMax } from './noise.js';
 import { createStep } from './step.js';
@@ -20,14 +20,16 @@ function floorLevel(z) {
   return FLOOR[FLOOR.length - 1][1];
 }
 
-/** Rough distance to the lake shore in metres, negative on the lake. */
-export function lakeShore(x, z) {
+/** Rough distance to a still basin's shore in metres, negative on the water. */
+function basinShore(basin, x, z) {
   let d = Infinity;
-  for (const [cx, cz, rx, rz] of LAKE.ellipses) {
+  for (const [cx, cz, rx, rz] of basin.ellipses) {
     d = Math.min(d, (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz));
   }
   return d + 9 * noise(x / 75, z / 75) + 3 * noise(x / 24, z / 24);
 }
+export const lakeShore = (x, z) => basinShore(LAKE, x, z);
+export const tarnShore = (x, z) => basinShore(TARN, x, z);
 
 /** The rocky ledge where the game starts: distance outside its edge, negative on top. */
 function ledgeEdge(x, z) {
@@ -74,7 +76,7 @@ export function createValley() {
   for (let i = 1; i < river.length; i++) river[i].y = Math.min(river[i].y, river[i - 1].y);
 
   // Coarse maps of two distances that are needed everywhere but change slowly.
-  const mapSize = [-1500, -2000, 16, 188, 238];
+  const mapSize = [-1500, -2720, 16, 188, 283];
   const edgeMap = toDistance(
     new Grid(...mapSize).fill((x, z) => outlineDistance(outline, x, z) + 30 * noise(x / 190, z / 190) + 9 * noise(x / 60, z / 60)),
   );
@@ -120,6 +122,17 @@ export function createValley() {
     h += smooth(14, 170, toRiver) * (lerp(24, 58, smooth(260, 800, toRiver)) * fbm(x / 470 + 5, z / 470, 3) + 4.5 * noise(x / 105, z / 105));
     h += lerp(48, 105, smooth(-0.4, 0.5, noise(x / 420, z / 420 + 9))) * smooth(-330, 10, out) ** 1.8;
 
+    // The high alpine basin beyond the northern pass, and the broad saddle that leads over into it.
+    const basin = Math.hypot((x - 630) / 360, (z + 2080) / 380);
+    if (basin < 1.35) {
+      const alpine = 255 + 14 * basin * basin + 6 * fbm(x / 260 + 11, z / 260, 2);
+      h = lerp(alpine, h, smooth(0.55, 1.35, basin));
+    }
+    const pass = Math.hypot((x - 555) / 115, (z + 1570) / 160);
+    if (pass < 1) {
+      h = lerp(268 + 1.2 * noise(x / 90, z / 90) * smooth(0.18, 0.65, pass), h, smooth(0.22, 1, pass));
+    }
+
     // The hillside below the ledge, at the south end.
     const south = 98 + 108 * smooth(925, 1462, z + 48 * noise(x / 260, 7.3)) + 5 * noise(x / 70, z / 70);
     h = smoothMax(h, south, 14);
@@ -146,6 +159,11 @@ export function createValley() {
       const shore = lakeShore(x, z);
       const bed = shore < 0 ? LAKE.level - Math.min(5.5, -shore * 0.2) : LAKE.level + shore * 0.24;
       h = shore < 6 ? bed : lerp(bed, Math.max(h, lerp(LAKE.level + 1.5, h, smooth(40, 90, shore))), smooth(6, 90, shore));
+    }
+    if (tarnShore(x, z) < 80) {
+      const shore = tarnShore(x, z);
+      const bed = shore < 0 ? TARN.level - Math.min(4.8, -shore * 0.22) : TARN.level + shore * 0.22;
+      h = shore < 5 ? bed : lerp(bed, Math.max(h, lerp(TARN.level + 1.4, h, smooth(34, 80, shore))), smooth(5, 80, shore));
     }
 
     // The ledge, with a cliff below its rim.
@@ -230,14 +248,15 @@ export function createValley() {
       const wander = Math.sin(t * Math.PI) * 9 * noise(i / 7, half * 31 + points[0][0]);
       return { x: x + wander, z: z + wander * 0.6 };
     });
-    // Stop just inside the river's edge, or the lake's.
-    const end = line.findIndex((p) => lakeShore(p.x, p.z) < -8 || (riverTrack.nearest(p.x, p.z) < Infinity && riverTrack.distance < riverTrack.value('half') * 0.6));
+    // Stop just inside the river's edge, or a lake's or tarn's.
+    const end = line.findIndex((p) => lakeShore(p.x, p.z) < -8 || tarnShore(p.x, p.z) < -8 || (riverTrack.nearest(p.x, p.z) < Infinity && riverTrack.distance < riverTrack.value('half') * 0.6));
     if (end > 0) line.length = end + 1;
     while (edge(line[0].x, line[0].z) > -5) line.shift(); // start at the foot of the cliff
     const mouth = line[line.length - 1];
     const intoLake = lakeShore(mouth.x, mouth.z) < 0;
+    const intoTarn = tarnShore(mouth.x, mouth.z) < 0;
     riverTrack.nearest(mouth.x, mouth.z);
-    const low = over ? waterfall.y + waterfall.drop : intoLake ? LAKE.level : riverTrack.value('y');
+    const low = over ? waterfall.y + waterfall.drop : intoLake ? LAKE.level : intoTarn ? TARN.level : riverTrack.value('y');
     let y = from ? waterfall.y + 0.02 : Infinity;
     line.forEach((p, i) => {
       y = Math.min(y - 0.02, withTrails(p.x, p.z, base(p.x, p.z)) - 0.7);
@@ -253,7 +272,7 @@ export function createValley() {
     for (let i = line.length - 1; i >= 0; i--) {
       const { x, z } = line[i];
       line[i].y = Math.min(line[i].y, most);
-      const joined = lakeShore(x, z) < 0 || riverTrack.nearest(x, z) < riverTrack.value('half');
+      const joined = lakeShore(x, z) < 0 || tarnShore(x, z) < 0 || riverTrack.nearest(x, z) < riverTrack.value('half');
       if (i && !joined) most += 0.3 * Math.hypot(line[i - 1].x - x, line[i - 1].z - z);
     }
     channels.push({ id, points: line, level: over ? 'above' : from ? 'below' : undefined });
@@ -286,7 +305,7 @@ export function createValley() {
     const land = withTrails(x, z, base(x, z));
     let lowest = -Infinity; // banks hold the water in
     let highest = Infinity; // and beds are cut out, also where one water runs into another
-    const ashore = lakeShore(x, z) > 0; // the lake needs no banks inside it
+    const ashore = lakeShore(x, z) > 0 && tarnShore(x, z) > 0; // lakes need no banks inside them
     for (const c of channels) {
       const d = nearest(c, x, z);
       if (d === Infinity) continue;
@@ -313,7 +332,9 @@ export function createValley() {
   function waterAt(x, z) {
     const shore = lakeShore(x, z);
     if (shore < 0) return LAKE.level;
-    let y = shore < 8 ? LAKE.level : -Infinity;
+    const tarn = tarnShore(x, z);
+    if (tarn < 0) return TARN.level;
+    let y = shore < 8 ? LAKE.level : tarn < 8 ? TARN.level : -Infinity;
     for (const c of channels) { // the river comes first, and a stream ends where it meets it
       const d = nearest(c, x, z);
       if (d === Infinity) continue;
@@ -323,9 +344,9 @@ export function createValley() {
     return y;
   }
 
-  /** Distance from the water's edge of the nearest river, stream or lake, negative in the water. */
+  /** Distance from the water's edge of the nearest river, stream, lake or tarn, negative in the water. */
   function toWater(x, z) {
-    let best = lakeShore(x, z);
+    let best = Math.min(lakeShore(x, z), tarnShore(x, z));
     for (const c of channels) {
       const d = nearest(c, x, z);
       if (d !== Infinity) best = Math.min(best, d - c.track.value('half'));
@@ -344,16 +365,20 @@ export function createValley() {
     return best;
   }
 
-  return { base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, yards, falls, outline, lakeOutline: lakeOutline(), ledgeRim: ledgeRim(), stepCorners: step.corners() };
+  return {
+    base, ground, edge, cliff, waterAt, toWater, toTrail, channels, trails, yards, falls, outline,
+    lakeOutline: basinOutline([-420, 405], lakeShore, 60, 480),
+    tarnOutline: basinOutline([685, -2080], tarnShore, 24, 240),
+    ledgeRim: ledgeRim(), stepCorners: step.corners(),
+  };
 }
 
-/** The lake shore as a closed line, seen from a point in the middle of the lake. */
-function lakeOutline() {
-  const [cx, cz] = [-420, 405];
+/** A basin shore as a closed line, seen from a point in the middle of it. */
+function basinOutline([cx, cz], shoreAt, start, most) {
   return Array.from({ length: 180 }, (_, i) => {
     const a = (i / 180) * Math.PI * 2;
-    let r = 60;
-    while (r < 480 && lakeShore(cx + Math.cos(a) * r, cz + Math.sin(a) * r) < 0) r += 2;
+    let r = start;
+    while (r < most && shoreAt(cx + Math.cos(a) * r, cz + Math.sin(a) * r) < 0) r += 2;
     return [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
   });
 }

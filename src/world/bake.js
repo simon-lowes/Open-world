@@ -11,9 +11,9 @@ import { clamp, smooth } from './noise.js';
 
 const STEP = 2;
 const WEST = -1300;
-const NORTH = -1850;
+const NORTH = -2550;
 const ACROSS = 1300;
-const DOWN = 1750;
+const DOWN = 2100;
 
 /** Write the height of triangles into a grid, keeping what is highest. */
 function raise(grid, count, corner) {

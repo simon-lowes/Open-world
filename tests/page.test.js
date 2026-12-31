@@ -167,7 +167,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
 
   it('takes the player to every place, and no view is too heavy', async () => {
     const places = await page.evaluate(() => window.game.world.places);
-    assert.equal(places.length, 8);
+    assert.equal(places.length, 9);
     for (const place of places) {
       await page.getByRole('button', { name: place.label }).click();
       await page.waitForFunction((p) => Math.hypot(window.game.player.x - p.x, window.game.player.z - p.z) < 3, place);

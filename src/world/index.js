@@ -5,7 +5,7 @@ import { buildCastle } from '../castles/build.js';
 import { buildLakeGate } from '../castles/lakegate.js';
 import { TREE_KINDS } from '../config.js';
 import { buildFinds, buildWayside } from '../finds/build.js';
-import { CASTLES, FINDS, LAKE, PLACES } from '../layout.js';
+import { CASTLES, FINDS, LAKE, PLACES, TARN } from '../layout.js';
 import { createSunlight } from './bake.js';
 import { buildLand } from './mesh.js';
 import { createWoods, layRocks, plantTrees } from './scatter.js';
@@ -79,7 +79,10 @@ export async function createWorld(onProgress = () => {}) {
     tops: sunlight.tops, // the highest thing at every spot, which is where the rain ends
     water: {
       channels: valley.channels,
-      lakes: [{ level: LAKE.level, outline: valley.lakeOutline }],
+      lakes: [
+        { level: LAKE.level, outline: valley.lakeOutline },
+        { level: TARN.level, outline: valley.tarnOutline },
+      ],
       falls: valley.falls,
     },
     heightAt: (x, z) => land.heightAt(x, z),
