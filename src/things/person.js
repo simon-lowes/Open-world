@@ -231,6 +231,39 @@ const LOOKS = {
       t.tube([[...t.at([-0.18, 0.04, 0.09]), 0.014], [...t.at([-0.182, 0.005, 0.09]), 0.03], [...t.at([-0.183, -0.03, 0.09]), 0.012]], 6, 'seam', H);
     },
   },
+
+  // Keeps count of rooms and blankets in the palace, with a woollen cap and a small slate.
+  fen: {
+    paints: { skin: 0x8d6249, shade: 0x674634, hair: 0x4b423b, coat: 0x3f5668, fold: 0x354959, shirt: 0x7c543e, belt: 0x433227, legs: 0x46423d, boot: 0x352b24, cap: 0x4d4339, slate: 0x565c61 },
+    draw(t) {
+      legs(t, 0.58);
+      t.hang([[0.35, 0.23, 0.19, { rough: 0.025 }], [0.52, 0.21, 0.175], [0.72, 0.19, 0.155], [0.88, 0.2, 0.15], [0.97, 0.18, 0.12], [1.0, 0.095, 0.09]], 10, (k, i) => ((i + k) % 2 ? 'coat' : 'fold'));
+      t.hang([[0.71, 0.198, 0.164, { rough: 0 }], [0.755, 0.196, 0.162, { rough: 0 }]], 10, 'belt');
+      arm(t, 1, [0.27, 1.0, -0.04], [0.19, 0.94, -0.22], [0.11, 0.95, -0.27], { sleeve: 'shirt' });
+      arm(t, -1, [0.27, 1.0, 0.02], [0.19, 0.9, -0.18], [0.11, 0.91, -0.24], { sleeve: 'shirt' });
+      const [a, b, c, d] = [[-0.105, 0.9, -0.255], [0.105, 0.9, -0.255], [0.11, 1.1, -0.33], [-0.11, 1.1, -0.33]];
+      t.facet(a, b, c, [0, 1, 0.35], 'slate', B); t.facet(a, c, d, [0, 1, 0.35], 'slate', B, 0.94);
+      face(t, { wide: 0.98 });
+      hair(t, { long: 0.09 });
+      t.crown([[0.065, 0.128, 0.138], [0.115, 0.145, 0.155, { back: 0.015 }], [0.155, 0.115, 0.125, { back: 0.025 }], [0.175, 0.03, 0.032, { back: 0.03 }]], 9, 'cap');
+      t.cap(t.ring(t.at([0, 0.175, 0.03]), 0.03, 0.032, 9, { rough: 0.004 }), [0, 1, 0], 'cap', H);
+    },
+  },
+
+  // Minds the hall fire while the others sleep, in a mossy coat and a warm shawl with arms folded.
+  bracken: {
+    paints: { skin: 0x7d523b, shade: 0x5b3b2a, hair: 0x342821, coat: 0x4e5f48, fold: 0x42513d, shawl: 0xa47a39, legs: 0x4d433a, boot: 0x372c24, band: 0x854334 },
+    draw(t) {
+      legs(t, 0.52);
+      t.hang([[0.32, 0.245, 0.2, { rough: 0.03 }], [0.5, 0.225, 0.185], [0.68, 0.205, 0.168], [0.85, 0.21, 0.16], [0.96, 0.185, 0.13], [1.0, 0.095, 0.09]], 10, (k, i) => ((i + k) % 3 ? 'coat' : 'fold'));
+      t.hang([[0.8, 0.235, 0.185, { rough: 0.02 }], [0.92, 0.22, 0.165], [1.02, 0.125, 0.115], [1.05, 0.085, 0.085]], 9, 'shawl');
+      arm(t, 1, [0.27, 0.95, -0.03], [0.11, 0.92, -0.215], [-0.06, 0.93, -0.225]);
+      arm(t, -1, [0.27, 0.94, -0.02], [0.11, 0.885, -0.195], [-0.05, 0.895, -0.205]);
+      face(t, { wide: 1.03 });
+      hair(t, { long: 0.12 });
+      t.crown([[0.055, 0.126, 0.138], [0.092, 0.13, 0.142]], 9, 'band');
+    },
+  },
 };
 
 /** The shape of one of PEOPLE: { position, normal, color, part }. Pip can be had without the `hat`. */

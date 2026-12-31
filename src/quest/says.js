@@ -1,6 +1,7 @@
 // What the keeper says when they are talked to, and the people in the lake castle: which words of words.js, by how far the
 // adventure has come. Asking changes the state, so that nobody says the same thing twice. Runs in Node.
 
+import { PEBBLES } from './places.js';
 import { isLit, talksWith } from './state.js';
 import { TIMES } from '../times.js';
 import { END, GATE, MEETING, REST, RETURN, SPEAKERS, YARD } from './words.js';
@@ -31,7 +32,7 @@ export function keeperSays(state) {
   }
   if (stage === 'lit') return say('end', END.order.flatMap((part) => END[part === 'confess' && state.asked.includes('why') ? 'asked' : part]));
   if (stage === 'done') {
-    if (state.pebbles.length === 24 && first(state, 'pockets')) return say('later', [END.pockets]);
+    if (state.pebbles.length === PEBBLES.length && first(state, 'pockets')) return say('later', [END.pockets]);
     return say('later', [turnOf(END.later, state.counts.later++)]);
   }
   return say('return', [...comingBack(state), ...greeting(state)], questions(state));
@@ -94,7 +95,7 @@ export function gateSays(state) {
 }
 
 /** What a saved game remembers when they have said how warm the player is. */
-const WARM = { marrow: 'boil', pip: 'warm' };
+const WARM = { marrow: 'boil', pip: 'warm', bracken: 'thaw' };
 
 /** One of the people inside. */
 export function yardSays(state, id) {

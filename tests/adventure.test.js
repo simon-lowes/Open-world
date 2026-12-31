@@ -325,7 +325,7 @@ describe('the pocketstones', () => {
     }
     assert.equal(game.adventure.signs.most, 120);
     assert.deepEqual(game.lines, [POCKETSTONES.first, POCKETSTONES.tougher[0], POCKETSTONES.tougher[1]]);
-    assert.match(game.of('pockets').at(-1).text, /9 .*24/);
+    assert.match(game.of('pockets').at(-1).text, /9 .*28/);
   });
 
   it('can all be found, and then a lot of people have cold hands', () => {
@@ -333,7 +333,7 @@ describe('the pocketstones', () => {
     const last = places.pebbles.find((p) => p.id === 9);
     const game = start({ from: saved({ pebbles: ids.filter((id) => id !== 9) }), at: { ...last, x: last.x + 0.8, y: undefined } });
     game.wait(0.2);
-    assert.equal(game.adventure.signs.most, 160);
+    assert.equal(game.adventure.signs.most, 170);
     assert.deepEqual(game.lines, [POCKETSTONES.all]);
   });
 });
@@ -612,7 +612,7 @@ describe('the people in the lake castle', () => {
   });
 
   it('like to have a summerstone near, once each', () => {
-    for (const id of ['marrow', 'pip']) {
+    for (const id of ['marrow', 'pip', 'bracken']) {
       const game = by(id, { stones: ['ruins'], said: ['welcome', 'soup'], counts: { [id]: 1 } });
       assert.deepEqual(hear(game), YARD[id].dark.warm);
       assert.ok(YARD[id].dark.again.includes(hear(game)[0]));

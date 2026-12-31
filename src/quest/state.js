@@ -7,7 +7,7 @@ import { START, TIMES } from '../times.js';
 export const STAGES = ['start', 'practice', 'hear', 'fetch', 'set', 'lit', 'done'];
 
 /** What is told only once, and the questions that make a difference later. Never use one of these names for something else. */
-const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard', 'welcome', 'boil', 'warm', 'rest'];
+const SAID = ['soup', 'carrying', 'none', 'one', 'two', 'three', 'pockets', 'empty', 'some', 'court', 'stairs', 'camp', 'soft', 'timed', 'open', 'jump', 'water', 'guard', 'welcome', 'boil', 'warm', 'rest', 'thaw'];
 const ASKED = ['you', 'known', 'why', 'where', 'advice', 'soup', 'plenty'];
 const PLACES = ['camp', 'near', 'bridge', 'lake', 'ruins', 'waterfall', 'high', 'tower', 'peak'];
 

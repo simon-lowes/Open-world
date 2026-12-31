@@ -624,6 +624,7 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       await visit.goto(web.url);
       await visit.waitForFunction(() => window.game, null, { timeout: 60_000 });
       await visit.evaluate(() => (window.game.renderer.render = () => {}));
+      await visit.screenshot({ timeout: 60_000 });
     }
     const sword = () => visit.evaluate(() => window.game.session.adventure.things.sword);
     const words = () => visit.evaluate(() => document.querySelector('.playing .talk.seen .words')?.textContent);

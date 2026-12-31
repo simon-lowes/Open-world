@@ -47,6 +47,10 @@ export const PEBBLES = [
   { id: 22, site: 'high', at: [-44, -17.6], up: 21.1 },
   { id: 23, on: 'rock', x: -757.9, z: -329 },
   { id: 24, on: 'cairn', x: -640, z: -420 },
+  { id: 25, site: 'near', at: [-11.79, -17.8], up: 3.76 },
+  { id: 26, site: 'near', at: [25.2, -15.15], up: 1.12 },
+  { id: 27, site: 'lake', at: [-14.81, -22.2], up: 0.9 },
+  { id: 28, site: 'high', at: [6.55, -7.4], up: 9.99 },
 ];
 
 /**
@@ -136,9 +140,9 @@ export function placesIn(world) {
     return { x, y: up === null ? world.heightAt(x, z) : site.y + up, z };
   };
   const onGround = ({ x, z }) => ({ x, y: world.heightAt(x, z), z });
-  const inYard = ({ at, to }) => {
-    const place = spot('lake', at);
-    return { ...place, yaw: towards(place, spot('lake', to)) };
+  const inYard = ({ at, to, up = null }) => {
+    const place = spot('lake', at, up);
+    return { ...place, yaw: towards(place, spot('lake', to, up)) };
   };
 
   const camp = spot('camp', [0, 0]);

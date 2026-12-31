@@ -91,7 +91,7 @@ export function buildLakeGate(site) {
   const solids = [];
   const stop = (states, colliders) => colliders.forEach((c) => solids.push({ c, top: c.y1, states }));
   const solid = (draw) => build(site, { style, draw }).colliders;
-  const bodies = (when, spots) => stop(when, solid((shape) => spots.forEach(({ at }) => shape.solidRound(...at, BODY.wide, BODY.high))));
+  const bodies = (when, spots) => stop(when, solid((shape) => spots.forEach(({ at, up = 0 }) => shape.solidRound(...at, BODY.wide, BODY.high + up))));
   for (const [state, swing] of Object.entries(SWING)) stop([state], solid((shape) => solidLeaves(shape, swing)));
   stop(['shut', 'ajar'], wardrobes.in.colliders);
   stop(['open'], wardrobes.out.colliders);

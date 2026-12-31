@@ -14,7 +14,8 @@ export async function openBrowser() {
   const require = createRequire(import.meta.url);
   const { chromium } = require('playwright');
   const drawing = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  return chromium.launch({ args: [...drawing, '--site-per-process'] }); // frames run apart, as in a player's browser
+  const args = [...drawing, '--site-per-process']; // frames run apart, as in a player's browser
+  return chromium.launch({ channel: 'chromium', args }).catch(() => chromium.launch({ args }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

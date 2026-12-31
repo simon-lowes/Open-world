@@ -3,7 +3,8 @@
 
 /**
  * `dark` and `lit` are their places before and after the light: they stand, or sit on something, `at` a spot, and face the
- * one at `to`. Both are [right, front], as for inCastle() in src/layout.js. `eyes` is how many metres up they have their eyes.
+ * one at `to`. Both are [right, front], as for inCastle() in src/layout.js, with optional `up` metres above the site ground
+ * when standing indoors. `eyes` is how many metres up they have their eyes.
  */
 export const PEOPLE = [
   { id: 'latch', eyes: 1.6, dark: { at: [2.15, 33], to: [1, 39] }, lit: { at: [4.4, 43], to: [1.4, 54] } }, // keeps the gate
@@ -12,6 +13,8 @@ export const PEOPLE = [
   { id: 'marrow', eyes: 1.52, dark: { at: [11.5, 22.3], to: [6, 26] }, lit: { at: [11.5, 22.3], to: [6, 26] } }, // cooks
   { id: 'reed', eyes: 1.62, dark: { at: [30.3, 12.2], to: [24, 15] }, lit: { at: [30.3, 12.2], to: [24, 15] } }, // fishes
   { id: 'eider', eyes: 1.2, sits: true, dark: { at: [9.2, -22.6], to: [13, -19.4] }, lit: { at: [9.2, -22.6], to: [13, -19.4] } }, // is old
+  { id: 'fen', eyes: 1.58, dark: { at: [-7.2, -5.5], to: [-7.2, -1.5], up: 0.24 }, lit: { at: [-8.5, -17], to: [-11.5, -18.5], up: 0.24 } }, // keeps count in the palace
+  { id: 'bracken', eyes: 1.54, dark: { at: [21.61, -2.47], to: [19.77, -0.03], up: 0.24 }, lit: { at: [21.76, -7.49], to: [21.48, -11.48], up: 0.24 } }, // minds the hall fire
 ];
 
 /** Where the small one of the stone folk has gone to sleep, once the light burns: just inside the gate. */

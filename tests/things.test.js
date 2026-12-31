@@ -588,9 +588,9 @@ describe('what is drawn of the adventure', () => {
   it('shows the pebbles that are left, and each of them glints', () => {
     const left = () => [see('pebbles').count, see('glints').geometry.drawRange.count];
     open(null);
-    assert.deepEqual(left(), [24, 24]);
+    assert.deepEqual(left(), [28, 28]);
     open({ pebbles: [1, 2, 3] });
-    assert.deepEqual(left(), [21, 21]);
+    assert.deepEqual(left(), [25, 25]);
     const one = places.pebbles.find((p) => p.id === 2);
     assert.ok(spots(see('pebbles')).every((p) => apart(p, one) > 1));
   });

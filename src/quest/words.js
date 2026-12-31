@@ -6,7 +6,7 @@
 
 export const SPEAKERS = {
   tallow: 'Tallow', gate: 'Behind the gate',
-  latch: 'Latch', sorrel: 'Sorrel', pip: 'Pip', marrow: 'Marrow', reed: 'Reed', eider: 'Eider', // in the lake castle
+  latch: 'Latch', sorrel: 'Sorrel', pip: 'Pip', marrow: 'Marrow', reed: 'Reed', eider: 'Eider', fen: 'Fen', bracken: 'Bracken', // in the lake castle
 };
 
 /** The first talk: one line of `open`, then `before`, the sword, a practice fight, `after`, and the questions. */
@@ -234,6 +234,52 @@ export const YARD = {
     },
     struck: 'I shall write a letter about that.',
   },
+  // Keeps count of rooms and blankets in the palace.
+  fen: {
+    dark: {
+      first: [
+        'Sixty-one people and forty-two blankets. Somebody always ends up with a curtain.',
+        'I put the quiet ones in the big hall and kept the back room for Eider. Eider prefers the bench.',
+      ],
+      again: [
+        'We brought two tables out of the room behind me. Now nobody remembers where the spoons went.',
+        'The fire in here draws better than the one in the yard, only you don’t get any soup.',
+      ],
+    },
+    lit: {
+      first: [
+        'Look at the light coming off the water through that window. Eider had this room in the old days.',
+        'No wonder there was a letter about it.',
+      ],
+      again: [
+        'Forty-two blankets to fold, and three of them smell of leek.',
+        'I’m leaving the fire in. Stone walls hold the damp.',
+      ],
+    },
+    struck: 'Mind the slate. I’ve just added that up.',
+  },
+  // Minds the hall fire while the others sleep.
+  bracken: {
+    dark: {
+      first: [
+        'Tread softly past the back. Half of them only got off to sleep an hour ago.',
+        'I keep the hearth up so the draught from the yard doesn’t wake them.',
+      ],
+      warm: ['Don’t stand too close to the pallets with that. They’ll think it’s June and kick the blankets off.'],
+      again: [
+        'Eleven nights on stone flags. Even with straw under you, you learn every crack by heart.',
+        'One of the little ones outside came to the back door last night. Looked at the fire and sat down.',
+      ],
+    },
+    lit: {
+      first: ['Half the hall is up already, rolling their beds. The other half won’t budge till noon.'],
+      again: [
+        'You can feel the stone under your boots warming up again. Right through the soles.',
+        'I’m going home to my own bed, and I’m sleeping for a week.',
+      ],
+    },
+    struck: 'Quiet. People are trying to sleep.',
+  },
 };
 
 /** When a summerstone is taken: the line, and then `stirs` if anybody there is still up, or asleep in its warmth. */
@@ -276,6 +322,7 @@ export const POCKETSTONES = {
     'You rattle when you run. You can take a harder knock now.',
     'Your coat hangs lower than it did. You can take a harder knock now.',
     'Hardly any cold gets in any more. You can take a harder knock now.',
+    'Even the wind off the water feels mild. You can take a harder knock now.',
   ],
   all: 'That is all of them. You are warm right to the middle, and a lot of people are going to have cold hands in January.',
 };

@@ -126,13 +126,14 @@ describe('the people in the yard', () => {
 
   for (const [state, scene] of Object.entries(scenes)) {
     it(`have room, and are in nobody’s way while the gate is ${state}`, () => {
-      for (const { id, at, sits } of all(state)) {
+      for (const { id, at, sits, up = 0 } of all(state)) {
         const [x, z] = spot(...at);
+        const floor = site.y + up;
         const own = there(scene).filter((c) => c.kind === 'cyl' && Math.hypot(c.x - x, c.z - z) < 0.01);
         assert.equal(own.length, 1, `nothing stops anybody at ${id}`);
-        assert.equal(footing(scene.colliders, site.y, x, z, site.y, 1.3), null, `somebody can stand on ${id}`);
+        assert.equal(footing(scene.colliders, site.y, x, z, floor, 1.3), null, `somebody can stand on ${id}`);
         for (const c of there(scene)) {
-          if (c === own[0] || (sits && c.y1 < site.y + 0.6)) continue;
+          if (c === own[0] || c.y1 <= floor + 0.01 || c.y0 >= floor + 2.6 || (sits && c.y1 < floor + 0.6)) continue;
           assert.ok(gap(c, x, z) > 0.27, `${id} stands ${gap(c, x, z).toFixed(2)} m from the middle of something`);
         }
       }
@@ -142,7 +143,7 @@ describe('the people in the yard', () => {
   it('can all be talked to, face to face, by whoever has come in', () => {
     for (const state of ['ajar', 'open']) {
       const height = explore(site, scenes[state].colliders, [before], () => {});
-      for (const { id, front } of all(state)) assert.equal(height(...spot(...front)), site.y, `nobody gets to ${id} while it is ${state}`);
+      for (const { id, front, up = 0 } of all(state)) assert.equal(height(...spot(...front)), site.y + up, `nobody gets to ${id} while it is ${state}`);
     }
   });
 
