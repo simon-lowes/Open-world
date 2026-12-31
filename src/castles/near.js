@@ -1,8 +1,10 @@
 // The near castle: a sturdy old border fortress of warm honey-grey stone.
 
-import { arched, banner, block, chimney, curtain, facing, flight, floor, halfDoor, hall, inRow, leaves, ledge, passage, slit, spire, stairs, tower, wallWith } from './parts.js';
+import { arched, banner, block, box, chimney, curtain, facing, flight, floor, halfDoor, hall, inRow, leaves, ledge, passage, slit, spire, stairs, tower, wallWith } from './parts.js';
+import { leekcrate, wardrobe } from './refuge.js';
+import { beams, bedstead, chamberHearth, chest, daylightRoom, feastTable, gridPlane, hallHearth, kitchenHearth, open, openLeaves, pantryShelves, partition, roomWalls, sideboard, workTable, writingTable } from './rooms.js';
 import { paint } from './shape.js';
-import { bales, barrel, bench, cart, crate, dummy, kerb, logs, sack, stall, trough, well } from './things.js';
+import { bales, barrel, bench, cart, crate, dummy, kerb, logs, rack, sack, stall, trough, well } from './things.js';
 import { rect, ring, round, sweep } from './walls.js';
 
 export const style = {
@@ -95,7 +97,7 @@ function gatehouse(shape) {
   }
 }
 
-/** The old keep: one square block with a turret at each corner, and a hipped roof behind the battlements. */
+/** The old keep: one square block with a turret at each corner, and a hipped roof behind the battlements. Its front steps open into a bedroom chamber. */
 function keep(shape) {
   const [x, z, turret] = [12.8, 11.3, 6.4]; // half its width and depth, and how wide the turrets are
   const [u, w] = [x - turret, z - turret];
@@ -103,11 +105,16 @@ function keep(shape) {
   const quarter = [[-x, z], [-u, z], [-u, fz], [u, fz], [u, z], [x, z], [x, w], [fx, w], [fx, -w], [x, -w]];
   const outline = [...quarter, ...quarter.map(([a, b]) => [-a, -b])];
   const [foot, sill] = [1.2, 7 * 0.42]; // how far its base spreads at the ground, and how high that is: up to its door
-  const top = 40;
+  const [top, thick, ceil] = [40, 1.4, 8.35];
+  const pierced = [
+    arched(2, 0, sill, 3, 4.6, { trim: 0.6, bends: 3, depth: thick, sill: false, back: open }),
+    ...inRow(2, 5.2, arched(12, 0, sill + 1.35, 1.5, 3.3, { trim: 0.4, depth: thick, back: open })),
+  ];
   sweep(shape, ring(outline), [[-shape.deep, (foot * (sill + shape.deep)) / sill], [sill, 0], ...ledge(17, 0, shape.paints.trim), ...ledge(29, 0, shape.paints.trim), [top - 0.6, 0]], {
     fine: 0.7,
     openings: [
-      arched(2, 0, sill, 3, 4.6, { trim: 0.6, bends: 3, depth: 0.9, back: leaves }), ...inRow(2, 7.6, arched(2, 0, 9, 1.2, 3.4)),
+      ...pierced,
+      ...inRow(2, 7.6, arched(2, 0, 9, 1.2, 3.4)),
       ...inRow(3, 3.6, arched(2, 0, 20, 1.6, 4.4)), ...inRow(2, 4.4, arched(2, 0, 31.4, 2, 5)),
       arched(7, 0, 31.4, 2, 5), arched(17, 0, 31.4, 2, 5), slit(19, 0, 22),
     ],
@@ -118,10 +125,55 @@ function keep(shape) {
       from: top - 0.6, height, taper: 0, head, roof: 9.6, tip: 2.6, fine: 0.7, flag: sx < 0 && sz > 0 ? [9, 6.5, 2.8] : undefined, openings: [slit(0, 0, 41), slit(3, 0, 41)],
     }));
   }
-  for (const u of [-1, 1]) shape.place([u * (x - turret / 2), 38.5, z + 0.35], 0, () => banner(shape, 3, 15));
+  for (const sx of [-1, 1]) shape.place([sx * (x - turret / 2), 38.5, z + 0.35], 0, () => banner(shape, 3, 15));
   floor(shape, rect(fx * 2, fz * 2), top - 0.6);
   spire(shape, rect(16, 13), top, 12, { over: 0.4 });
-  shape.solidBox(0, (fz - z - foot) / 2, (x + foot) * 2, fz + z + foot, top);
+
+  // Inside the keep: a broad entry vestibule leading between stone wing piers into the bedroom chamber.
+  // An unseen downward sheet sits 0.5 m above the ceiling (below the y = 9 windows) so shadow bias cannot leak onto the east wall.
+  shape.quad([-10.6, ceil + 0.5, -9.1], [10.6, ceil + 0.5, -9.1], [10.6, ceil + 0.5, 9.1], [-10.6, ceil + 0.5, 9.1], shape.shade(shape.paints.dark, ceil + 0.5));
+  const first = shape.positions.length / 9;
+  roomWalls(shape, { w: 13.6, d: 20, thick, floorY: sill, ceilY: ceil, openings: pierced, sideMap: { 2: 0, 12: 2 } });
+  gridPlane(shape, [-5.7, 5.7], [-8.9, 8.6], sill, { size: 3.0 });
+  gridPlane(shape, [-1.6, 1.6], [8.6, 9.86], sill, { size: 1.6 }); // meets the landing cap edge-to-edge
+  gridPlane(shape, [-6.3, 6.3], [-9.5, 9.5], ceil, { size: 4.2, paint: shape.paints.wood, way: -1, light: 1.05 });
+  beams(shape, [-5.5, 5.5], [-6.2, -3.1, 0, 3.1, 6.2], ceil);
+  shape.upon(sill, 0, () => shape.place([0, sill, 0], 0, () => {
+    const high = ceil - sill;
+    shape.place([0, 0, 8.6], 180, () => openLeaves(shape, 3, 4.6));
+    // Short stone wing piers framing the step from the vestibule into the bedroom.
+    box(shape, [-5.45, -3.4], [0, high], [3.45, 4.15], shape.paints.stone, { light: 0.92 });
+    box(shape, [3.4, 5.45], [0, high], [3.45, 4.15], shape.paints.stone, { light: 0.92 });
+    box(shape, [-3.4, 3.4], [4.4, high], [3.45, 4.15], shape.paints.trim, { light: 0.95, under: true });
+    shape.solidBox(-4.4, 3.8, 2.0, 0.7, high);
+    shape.solidBox(4.4, 3.8, 2.0, 0.7, high);
+    shape.upon(4.4, 0, () => shape.solidBox(0, 3.8, 6.8, 0.7, high));
+
+    // Vestibule bench and chest, then bedstead, wardrobes, cold hearth, and writing desk by the garden windows.
+    shape.place([5.16, 0, 6.2], -90, () => bench(shape));
+    shape.place([-5.4, 0, 6.2], 90, () => chest(shape));
+    shape.place([-5.4, 0, -2.2], 90, () => bedstead(shape));
+    shape.place([-5.4, 4.45, -2.2], 90, () => banner(shape, 1.8, 2.2));
+    shape.place([-5.4, 0, -5.4], 90, () => chest(shape));
+    shape.place([5.08, 0, 1.1], -90, () => wardrobe(shape, shape.paints.wood));
+    shape.place([5.08, 0, -0.2], -90, () => wardrobe(shape, shape.paints.wood));
+    shape.solidBox(5.1, 0.45, 0.7, 2.6, 2.0);
+    shape.place([5.4, 0, -4.2], -90, () => chamberHearth(shape));
+    shape.place([2.4, 0, -6.9], 0, () => writingTable(shape));
+  }));
+  daylightRoom(shape, first, [
+    { at: [0, sill + 2.3, 8.95], facing: [0, -0.25, -1], h: 4.6 },
+    { at: [-2.6, sill + 3.0, -8.95], facing: [0, -0.2, 1], h: 3.3 },
+    { at: [2.6, sill + 3.0, -8.95], facing: [0, -0.2, 1], h: 3.3 },
+  ]);
+
+  // Hollow keep shell solids: base floor, upper stories, flanking turrets, back wall, and front doorway piers.
+  shape.solidBox(0, (fz - z - foot) / 2, (x + foot) * 2, fz + z + foot, sill);
+  shape.upon(ceil, 0, () => shape.solidBox(0, (fz - z - foot) / 2, (x + foot) * 2, fz + z + foot, top));
+  for (const side of [-1, 1]) shape.solidBox(side * 9.7, (fz - z - foot) / 2, 8.6, fz + z + foot, top);
+  shape.solidBox(0, -10.55, 10.8, 3.9, top);
+  for (const side of [-1, 1]) shape.solidBox(side * 3.45, 9.3, 3.9, thick, top);
+  shape.upon(sill + 3.1, 0, () => shape.solidBox(0, 9.3, 3, thick, top));
   for (const side of [-1, 1]) shape.solidBox((side * (u + x + foot)) / 2, (fz + z + foot) / 2, turret + foot, z + foot - fz, top);
 
   // A broad landing between the front turrets, and the steps up to it.
@@ -134,16 +186,93 @@ function keep(shape) {
   }
 }
 
+/** The great hall: a feast hall opening off the yard, and through an inner arch the kitchen beneath its chimney. */
 function greatHall(shape) {
-  hall(shape, 14, 30, {
-    eaves: 15, ridge: 30, steps: 5, solid: true,
-    openings: [
-      arched(0, 0, 0, 2.6, 3.9, { bends: 3, back: leaves }), arched(0, 0, 5, 4, 8, { bends: 3 }), arched(0, 0, 18, 1.4, 3),
-      ...inRow(4, 6, arched(3, 0, 6, 1.6, 6)),
-    ],
+  const [w, d, eaves, ridge, thick, floorY, ceil] = [14, 30, 15, 30, 1.2, 0.24, 13.6];
+  const [iw, id] = [w - 2 * thick, d - 2 * thick];
+  const pierced = [
+    arched(0, 0, floorY, 2.6, 3.9, { bends: 3, trim: 0.4, depth: thick, sill: false, back: open }),
+    arched(0, 0, 5.2, 3.8, 7.2, { bends: 3, trim: 0.4, depth: thick, back: open }),
+    ...inRow(4, 6, arched(3, 0, 5.2, 1.6, 5.8, { depth: thick, back: open })),
+    arched(2, 2.2, floorY, 2.1, 3.3, { bends: 3, trim: 0.35, depth: thick, sill: false, back: open }),
+    arched(2, -2.0, 1.6, 1.4, 2.4, { trim: 0.3, depth: thick, back: open }),
+  ];
+  hall(shape, w, d, {
+    eaves, ridge, steps: 5, solid: false,
+    openings: [...pierced, arched(0, 0, 18, 1.4, 3)],
     fine: 0.8,
   });
-  shape.place([4.2, 0, -6], 0, () => chimney(shape, 2.2, 2.8, 17, 32));
+  shape.place([3.2, 0, -6], 0, () => chimney(shape, 2.2, 2.8, 17, 32));
+
+  // Low stone threshold half-steps outside both open doors.
+  box(shape, [-1.5, 1.5], [-0.2, 0.12], [d / 2, d / 2 + 0.6], shape.paints.trim, { light: 1.02 });
+  shape.solidBox(0, d / 2 + 0.3, 3.0, 0.6, 0.12);
+  box(shape, [-3.45, -0.95], [-0.2, 0.12], [-d / 2 - 0.6, -d / 2], shape.paints.trim, { light: 1.02 });
+  shape.solidBox(-2.2, -d / 2 - 0.3, 2.5, 0.6, 0.12);
+
+  // Interior walls, partition with its arch, raised stone floor, and beamed ceiling.
+  const first = shape.positions.length / 9;
+  roomWalls(shape, { w, d, thick, floorY, ceilY: ceil, openings: pierced });
+  partition(shape, {
+    x0: -iw / 2 - 0.2, x1: iw / 2 + 0.2, z: -6.0, thick: 0.9, floorY, ceilY: ceil,
+    openings: [arched(0, -2.3, floorY, 2.4, 3.5, { bends: 3, trim: 0.35 })],
+  });
+  gridPlane(shape, [-iw / 2 - 0.3, iw / 2 + 0.3], [-id / 2, id / 2], floorY, { size: 3.2 });
+  gridPlane(shape, [-1.4, 1.4], [id / 2, d / 2 + 0.02], floorY, { size: 1.4 });
+  gridPlane(shape, [-3.35, -1.05], [-d / 2 - 0.02, -id / 2], floorY, { size: 1.4 });
+  gridPlane(shape, [-iw / 2 - 0.7, iw / 2 + 0.7], [-id / 2 - 0.7, id / 2 + 0.7], ceil, { size: 4.2, paint: shape.paints.wood, way: -1, light: 1.05 });
+  beams(shape, [-iw / 2 - 0.1, iw / 2 + 0.1], [-10.5, -2.5, 1.5, 5.5, 9.5], ceil, { thick: 0.44, drop: 0.56 });
+  // Lower plank ceiling and rafters over the kitchen bay (capped above so no stray sky shows through the west window).
+  gridPlane(shape, [-iw / 2 - 0.4, iw / 2 + 0.4], [-id / 2 - 0.4, -6.2], 5.1, { size: 3.4, paint: shape.paints.wood, way: -1, light: 1.05 });
+  shape.quad([-iw / 2 - 0.4, 5.2, -6.2], [iw / 2 + 0.4, 5.2, -6.2], [iw / 2 + 0.4, 5.2, -id / 2 - 0.4], [-iw / 2 - 0.4, 5.2, -id / 2 - 0.4], shape.shade(shape.paints.wood, 5.2, 0.7));
+  beams(shape, [-iw / 2 - 0.1, iw / 2 + 0.1], [-12.0, -9.8, -7.8], 5.1, { thick: 0.28, drop: 0.34 });
+
+  shape.upon(floorY, 0, () => shape.place([0, floorY, 0], 0, () => {
+    shape.place([0, 0, id / 2], 180, () => openLeaves(shape, 2.6, 3.9));
+    shape.place([-2.2, 0, -id / 2], 0, () => openLeaves(shape, 2.1, 3.3));
+
+    // Feast hall: long table, cold great hearth under the chimney, weapons rack, sideboard, logs, and wall banners.
+    shape.place([2.4, 0, -5.55], 0, () => hallHearth(shape));
+    shape.place([-0.3, 0, 3.8], 0, () => feastTable(shape, 7.0));
+    shape.place([5.8, 0, 7.6], -90, () => rack(shape));
+    shape.place([5.8, 0, 2.8], -90, () => sideboard(shape));
+    shape.place([5.2, 0, -2.5], -90, () => logs(shape));
+    for (const bz of [0.2, 6.2]) shape.place([5.8, 9.6, bz], -90, () => banner(shape, 2.2, 5.6));
+    shape.place([-5.0, 0, 12.6], 20, () => barrel(shape));
+    shape.place([-4.7, 0, 11.4], 12, () => crate(shape, 0.92));
+    shape.solidBox(-5.05, 12.3, 1.5, 3.0, 1.45);
+
+    // Kitchen behind the partition: cooking hearth with cauldron and bread oven, work table, pantry shelves, and stores.
+    shape.place([3.5, 0, -6.45], 180, () => kitchenHearth(shape, 0.2));
+    shape.place([2.0, 0, -10.8], 0, () => workTable(shape));
+    shape.place([5.8, 0, -11.4], -90, () => pantryShelves(shape, 4.6));
+    shape.place([-5.25, 0, -7.2], 82, () => leekcrate(shape));
+    shape.place([-5.2, 0, -8.5], 30, () => barrel(shape));
+    shape.place([-5.2, 0, -9.6], 110, () => barrel(shape));
+    shape.place([-5.25, 0, -10.6], 20, () => sack(shape));
+    shape.place([-5.2, 0, -11.4], 140, () => sack(shape));
+    shape.solidBox(-5.2, -9.2, 1.3, 5.5, 1.45);
+  }));
+  daylightRoom(shape, first, [
+    { at: [0, floorY + 1.95, id / 2 + 0.35], facing: [0, -0.2, -1], h: 3.9 },
+    { at: [0, 8.8, id / 2 + 0.35], facing: [0, -0.35, -1], h: 7.2 },
+    ...[-9, -3, 3, 9].map((wz) => ({ at: [-iw / 2 - 0.35, 8.1, wz], facing: [1, -0.45, 0], h: 5.8 })),
+    { at: [-2.2, floorY + 1.65, -id / 2 - 0.35], facing: [0, -0.2, 1], h: 3.3 },
+    { at: [2.0, 2.8, -id / 2 - 0.35], facing: [0, -0.25, 1], h: 2.4 },
+  ]);
+
+  // Colliders: floor slab, upper attic/roof, outer walls with open doors, and the hall/kitchen partition.
+  shape.solidBox(0, 0, w, d, floorY);
+  shape.upon(ceil, 0, () => shape.solidBox(0, 0, w, d, ridge));
+  for (const side of [-1, 1]) shape.solidBox(side * (w / 2 - thick / 2), 0, thick, d, ceil);
+  for (const side of [-1, 1]) shape.solidBox(side * 4.15, d / 2 - thick / 2, 5.7, thick, ceil);
+  shape.upon(floorY + 2.6, 0, () => shape.solidBox(0, d / 2 - thick / 2, 2.6, thick, ceil));
+  shape.solidBox(-5.125, -d / 2 + thick / 2, 3.75, thick, ceil);
+  shape.solidBox(2.925, -d / 2 + thick / 2, 8.15, thick, ceil);
+  shape.upon(floorY + 2.25, 0, () => shape.solidBox(-2.2, -d / 2 + thick / 2, 2.1, thick, ceil));
+  shape.solidBox(-4.65, -6.0, 2.3, 0.9, ceil);
+  shape.solidBox(2.35, -6.0, 6.9, 0.9, ceil);
+  shape.upon(floorY + 2.3, 0, () => shape.solidBox(-2.3, -6.0, 2.4, 0.9, ceil));
 }
 
 /** Smaller houses between the walls and the keep: a chapel on the left, and stables against the wall on the right. */

@@ -90,15 +90,44 @@ describe('the sound of the rain', () => {
     world = await createWorld();
   });
   const near = CASTLES.find((c) => c.id === 'near');
-  const heard = (right, front, rain = 1) => {
+  const heard = (right, front, rain = 1, up = 0) => {
     const [x, z] = inCastle(near, right, front);
-    return soundsOfRain(world, { x, y: near.y, z }, rain);
+    return soundsOfRain(world, { x, y: near.y + up, z }, rain);
   };
 
-  it('is all around in the open, and drums on the stone overhead when the player stands in a gateway', () => {
+  it('is all around in the open, and drums on the stone overhead when the player stands in a gateway or a room', () => {
     const [yard, gateway] = [heard(0, 10), heard(0, 27)];
     assert.ok(yard.rain > 0.95 && yard.roof < 0.05, `in the yard ${JSON.stringify(yard)}`);
     assert.ok(gateway.roof > 0.95 && gateway.rain < 0.5 && gateway.rain > 0.1, `in the gateway ${JSON.stringify(gateway)}`);
+    for (const [what, right, front, up] of [['hall', 19, 4.5, 0.24], ['kitchen', 21, -15, 0.24], ['bedroom', -11.5, -13, 2.94]]) {
+      const room = heard(right, front, 1, up);
+      assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
+    }
+    const lake = CASTLES.find((c) => c.id === 'lake');
+    for (const [what, right, front, up] of [['lake hall', 21.3, 0, 0.24], ['council hall', -8.5, -5, 0.24], ['lake chamber', -9.5, -19, 0.24]]) {
+      const [x, z] = inCastle(lake, right, front);
+      const room = soundsOfRain(world, { x, y: lake.y + up, z }, 1);
+      assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
+    }
+    const high = CASTLES.find((c) => c.id === 'high');
+    for (const [what, right, front, up] of [['high hall', 1, -7, 9.24], ['guardhouse', -18.45, 17.15, 8.82], ['storehouse', 22.57, 15.2, 8.82]]) {
+      const [x, z] = inCastle(high, right, front);
+      const room = soundsOfRain(world, { x, y: high.y + up, z }, 1);
+      assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
+    }
+  });
+
+  it('rings on the stone floor inside the great hall', () => {
+    const [x, z] = inCastle(near, 19, 4.5);
+    const player = createPlayer(world, { x, z, yaw: 0 });
+    Object.assign(player, { x, y: near.y + 0.24, z });
+    const steps = [];
+    const feet = createFeet({ play: (name, how) => steps.push({ name, ...how }) }, world);
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(player, { forward: 1, right: 0, sprint: false, walk: false, jump: false }, 1 / 60, world);
+      feet.follow(player);
+    }
+    assert.ok(steps.length > 0 && steps.every((s) => s.pitch > 1.5), JSON.stringify(steps));
   });
 
   it('is as loud as it rains, and not there at all while it is dry', () => {

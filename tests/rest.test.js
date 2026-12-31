@@ -67,7 +67,7 @@ describe('the time of day in a saved game', () => {
 
 describe('a fire', () => {
   it('offers a rest to whoever looks into it, in the castles and beside the way', () => {
-    assert.equal(hearths.length, 16);
+    assert.equal(hearths.length, 20);
     for (const f of hearths) assert.equal(prompt(at(f)), PROMPTS.rest, `the one of ${f.size} at ${f.id}`);
   });
 

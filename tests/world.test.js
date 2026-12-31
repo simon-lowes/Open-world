@@ -231,6 +231,17 @@ describe('the nearest castle', () => {
     assert.ok(Math.abs(player.y - site.y - 13) < 0.01, `it ends ${(player.y - site.y).toFixed(1)} m up`);
     assert.ok(time < 60, `it takes ${time.toFixed(0)} s`);
   });
+
+  it('leads through the great hall and kitchen, out into the back lane, and up into the bedroom in the keep', () => {
+    const player = createPlayer(world, spot([1, 13]));
+    const hallWay = [[17.5, 11.6], [18, 9.2], [19, 4.5], [17.6, -1.6], [19.6, -9.6], [20, -11.4], [21, -15], [21.9, -19.6], [22.4, -22.1], [10, -21]];
+    follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y) < 0.05, `back lane at ${(player.y - site.y).toFixed(2)} m`);
+    const keepStart = createPlayer(world, spot([-7.3, 7.9]));
+    const keepWay = [[-9, 1.5], [-9.8, -2.3], [-10.7, -5.7], [-11.5, -13]];
+    follow(world, keepStart, keepWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(keepStart.y - site.y - 2.94) < 0.02, `bedroom at ${(keepStart.y - site.y).toFixed(2)} m`);
+  });
 });
 
 describe('the lake castle', () => {
@@ -268,6 +279,17 @@ describe('the lake castle', () => {
       world.gate.set('shut');
     }
   });
+
+  it('leads through the great hall to the back lane, and into the council hall and lake chamber of the palace', () => {
+    const player = createPlayer(world, spot([23.2, 13]));
+    const hallWay = [[23.0, 10.0], [22.8, 6.0], [21.3, 0], [21.6, -8.0], [21.0, -17.9], [20.8, -21.0]];
+    follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y) < 0.05, `back lane at ${(player.y - site.y).toFixed(2)} m`);
+    const palacePlayer = createPlayer(world, spot([-6.6, 8.0]));
+    const palaceWay = [[-6.6, 5.0], [-6.6, 1.0], [-8.5, -5.0], [-9.0, -11.3], [-9.5, -19.0]];
+    follow(world, palacePlayer, palaceWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(palacePlayer.y - site.y - 0.24) < 0.02, `lake chamber at ${(palacePlayer.y - site.y).toFixed(2)} m`);
+  });
 });
 
 describe('the far castle', () => {
@@ -291,6 +313,24 @@ describe('the far castle', () => {
     const eye = [x, site.y + 43 + CAMERA.eye, z];
     assert.ok(clear(world, eye, [LEDGE.x, LEDGE.y + 1, LEDGE.z]), 'the ledge is hidden');
     for (const c of CASTLES) if (c !== site) assert.ok(clear(world, eye, [c.x, c.y + c.height * 0.25, c.z]), `${c.label} is hidden`);
+  });
+
+  it('leads into the great hall, the storehouse behind the smithy, and the guardhouse on the lane', () => {
+    const player = createPlayer(world, { x: site.x + site.radius + 20, z: site.z });
+    Object.assign(player, spot([0, 15]), { y: site.y + 8.4 });
+    const hallWay = [[4.5, 10.6], [0, 6.6], [0, 5], [1, -1], [1, -7]];
+    follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y - 9.24) < 0.02, `great hall at ${(player.y - site.y).toFixed(2)} m`);
+    follow(world, player, [...hallWay.slice(0, -1).reverse(), [0, 15]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y - 8.4) < 0.05, `front court at ${(player.y - site.y).toFixed(2)} m`);
+    const storeWay = [[16, 16.6], [18.2, 16.3], [22.57, 15.2]];
+    follow(world, player, storeWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(player.y - site.y - 8.82) < 0.02, `storehouse at ${(player.y - site.y).toFixed(2)} m`);
+    const guardPlayer = createPlayer(world, { x: site.x + site.radius + 20, z: site.z });
+    Object.assign(guardPlayer, spot([-19.8, 13.4]), { y: site.y + 8.4 });
+    const guardWay = [[-19.8, 14.3], [-18.45, 17.15]];
+    follow(world, guardPlayer, guardWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+    assert.ok(Math.abs(guardPlayer.y - site.y - 8.82) < 0.02, `guardhouse at ${(guardPlayer.y - site.y).toFixed(2)} m`);
   });
 });
 
@@ -338,6 +378,19 @@ describe('the highest thing at every spot', () => {
     const over = (right, front) => world.tops.at(...inCastle(near, right, front)) - near.y;
     assert.ok(Math.abs(over(0, 13)) < 0.4, `the yard is open to the sky, but something is ${over(0, 13)} m up`);
     assert.ok(over(0, 27) > 15, `the gatehouse stands over the gateway, not something ${over(0, 27)} m up`);
+    assert.ok(over(19, 4.5) > 14, `the great hall roof is only ${over(19, 4.5)} m up`);
+    assert.ok(over(21, -15) > 14, `the kitchen roof is only ${over(21, -15)} m up`);
+    assert.ok(over(-11.5, -13) > 35, `the keep roof is only ${over(-11.5, -13)} m up`);
+    const lake = CASTLES.find((c) => c.id === 'lake');
+    const overLake = (right, front) => world.tops.at(...inCastle(lake, right, front)) - lake.y;
+    assert.ok(overLake(21.3, 0) > 13, `the lake great hall roof is only ${overLake(21.3, 0)} m up`);
+    assert.ok(overLake(-8.5, -5) > 25, `the palace roof is only ${overLake(-8.5, -5)} m up`);
+    assert.ok(overLake(-9.5, -19) > 25, `the palace chamber roof is only ${overLake(-9.5, -19)} m up`);
+    const high = CASTLES.find((c) => c.id === 'high');
+    const overHigh = (right, front) => world.tops.at(...inCastle(high, right, front)) - high.y;
+    assert.ok(overHigh(1, -7) > 55, `the high castle great hall roof is only ${overHigh(1, -7)} m up`);
+    assert.ok(overHigh(-18.45, 17.15) > 19, `the guardhouse roof is only ${overHigh(-18.45, 17.15)} m up`);
+    assert.ok(overHigh(22.57, 15.2) > 20, `the storehouse roof is only ${overHigh(22.57, 15.2)} m up`);
     const { trees } = world;
     let missed = 0; // small trees can stand between two points of the grid
     for (let i = 0; i < trees.count; i++) {

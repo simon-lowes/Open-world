@@ -100,6 +100,7 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | File | What it holds |
 | --- | --- |
 | `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
+| `rooms.js` | Inner walls, floors, ceilings, folded door leaves, hearths, bedrolls, high seat, and oak furniture for the rooms of all three castles |
 | `lookout.js` | The tower in the high castle that people can climb, with its winding stairs |
 | `things.js` | The well, stalls, cart, spears and everything else that stands about |
 | `refuge.js` | What the people who fled into the lake castle have put up in its yard: a cooking fire, tents, washing, a boat, leeks, wardrobes |

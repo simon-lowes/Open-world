@@ -7,7 +7,8 @@ import { buildCastle } from '../src/castles/build.js';
 import { CAMERA, MOVE } from '../src/config.js';
 import { CASTLES, inCastle, LEDGE } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
-import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNothingWalkedThrough, assertOutOfFires, assertSound, explore, field, footing, look } from './stones.js';
+import { assertNoHolesFromOutside, assertNoHolesFromWithin, assertNoNooks, assertNothingWalkedThrough, assertOutOfFires, assertSound, assertWayBack, explore, field, footing, look } from './stones.js';
+import { follow } from './walks.js';
 
 /** Something to shut an open gate with, for a test. */
 function barrier(site) {
@@ -40,9 +41,12 @@ const OPEN = {
       ['the lane beside the hall', 8, -12, 0],
       ['the garden behind the keep', -8, -28, 0],
       ['the walk on top of the wall', -6, -36, 13],
+      ['the great hall', 19, 4.5, 0.24],
+      ['the kitchen', 21, -15, 0.24],
+      ['the bedroom in the keep', -11.5, -13, 2.94],
     ],
     view: (t) => [[-12 + 18 * t, -37.3], 13, 180],
-    most: { triangles: 20000, colliders: 180 },
+    most: { triangles: 24000, colliders: 240 },
   },
   lake: {
     places: [
@@ -55,6 +59,9 @@ const OPEN = {
       ['the lane behind the hall', 31, -8, 0],
       ['the garden behind the tower', 13, -25, 0],
       ['the corner behind the palace', -9, -34, 0],
+      ['the great hall', 21.3, 0, 0.24],
+      ['the council hall in the palace', -8.5, -5, 0.24],
+      ['the chamber in the palace', -9.5, -19, 0.24],
     ],
     things: 2.4,
     most: { triangles: 24000, colliders: 220 },
@@ -68,6 +75,9 @@ const OPEN = {
       ['the far end of the west court', -31, -17, 8.4],
       ['the top of the tower, beside its lamp', -46, -11, 43],
       ['the south edge of its top', -44, -4, 43],
+      ['the great hall', 1, -7, 9.24],
+      ['the guardhouse on the lane', -18.45, 17.15, 8.82],
+      ['the storehouse behind the smithy', 22.57, 15.2, 8.82],
     ],
     view: (t) => [around([-44, -11], 7.2, -120 + 110 * t), 43, -120 + 110 * t],
     tower: { middle: [-44, -11], door: [-33, -11], foot: 8.4, top: 43, from: 74, to: -690 },
@@ -191,6 +201,90 @@ for (const site of CASTLES) {
       it('lets nobody walk through anything they see', () => assertNothingWalkedThrough(site, castle, [start]));
 
       it('keeps people out of its fires', () => assertOutOfFires(site, castle, [start]));
+
+      it('lets nobody get stuck inside', () => assertWayBack(site, castle, [start]));
+
+      if (site.id === 'near') {
+        it('has no narrow traps inside the hall, kitchen, or bedroom', () => {
+          for (const [rx, rz, ry, radius] of [[19, 4.5, 0.24, 18], [-11.5, -13, 2.94, 14]]) {
+            const [x, z] = inCastle(site, rx, rz);
+            assertNoNooks({ ...site, x, z, y: site.y + ry, radius }, castle, [x, z]);
+          }
+        });
+
+        it('lets people walk on foot through the hall, kitchen, back lane, and keep bedroom and back out', () => {
+          const world = field(site, colliders);
+          const spot = ([rx, rz]) => {
+            const [x, z] = inCastle(site, rx, rz);
+            return { x, z };
+          };
+          const player = createPlayer(world, spot([1, 13]));
+          const hallWay = [[17.5, 11.6], [18, 9.2], [19, 4.5], [17.6, -1.6], [19.6, -9.6], [20, -11.4], [21, -15], [21.9, -19.6], [22.4, -22.1], [10, -21]];
+          follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y) < 0.05, `back lane at ${(player.y - site.y).toFixed(2)} m`);
+          const keepWay = [[-7.3, 7.9], [-9, 1.5], [-9.8, -2.3], [-10.7, -5.7], [-11.5, -13]];
+          follow(world, player, keepWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 2.94) < 0.02, `bedroom at ${(player.y - site.y).toFixed(2)} m`);
+          follow(world, player, [...keepWay.slice(0, -1).reverse(), [1, 13]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y) < 0.05, `yard at ${(player.y - site.y).toFixed(2)} m`);
+        });
+      }
+
+      if (site.id === 'lake') {
+        it('lets people walk on foot through the great hall to the garden, and into both rooms of the palace and back out', () => {
+          const world = field(site, colliders);
+          const spot = ([rx, rz]) => {
+            const [x, z] = inCastle(site, rx, rz);
+            return { x, z };
+          };
+          const player = createPlayer(world, spot([14, 19]));
+          const hallWay = [[23.2, 13], [23.0, 10.0], [22.8, 6.0], [21.3, 0], [21.6, -8.0], [21.0, -17.9], [20.8, -21.0]];
+          follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y) < 0.05, `garden lane at ${(player.y - site.y).toFixed(2)} m`);
+          const palacePlayer = createPlayer(world, spot([-7, 9]));
+          const palaceWay = [[-6.6, 5.0], [-6.6, 1.0], [-8.5, -5.0], [-9.0, -11.3], [-9.5, -19.0]];
+          follow(world, palacePlayer, palaceWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(palacePlayer.y - site.y - 0.24) < 0.02, `lake chamber at ${(palacePlayer.y - site.y).toFixed(2)} m`);
+          follow(world, palacePlayer, [...palaceWay.slice(0, -1).reverse(), [-7, 9]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(palacePlayer.y - site.y) < 0.05, `nook at ${(palacePlayer.y - site.y).toFixed(2)} m`);
+        });
+      }
+
+      if (site.id === 'high') {
+        it('has no narrow traps inside the great hall, guardhouse, or storehouse', () => {
+          for (const [rx, rz, ry, radius] of [[1, -7, 9.24, 12], [-18.45, 17.15, 8.82, 8], [22.57, 15.2, 8.82, 8]]) {
+            const [x, z] = inCastle(site, rx, rz);
+            assertNoNooks({ ...site, x, z, y: site.y + ry, radius }, castle, [x, z]);
+          }
+        });
+
+        it('lets people walk on foot into the great hall, the storehouse behind the smithy, and the guardhouse and back out', () => {
+          const world = field(site, colliders);
+          const spot = ([rx, rz]) => {
+            const [x, z] = inCastle(site, rx, rz);
+            return { x, z };
+          };
+          const player = createPlayer(world, { x: site.x + site.radius + 20, z: site.z });
+          Object.assign(player, spot([0, 15]), { y: site.y + 8.4 });
+          const hallWay = [[4.5, 10.6], [0, 6.6], [0, 5], [1, -1], [1, -7]];
+          follow(world, player, hallWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 9.24) < 0.02, `great hall at ${(player.y - site.y).toFixed(2)} m`);
+          follow(world, player, [...hallWay.slice(0, -1).reverse(), [0, 15]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 8.4) < 0.05, `front court at ${(player.y - site.y).toFixed(2)} m`);
+          const storeWay = [[16, 16.6], [18.2, 16.3], [22.57, 15.2]];
+          follow(world, player, storeWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 8.82) < 0.02, `storehouse at ${(player.y - site.y).toFixed(2)} m`);
+          follow(world, player, [...storeWay.slice(0, -1).reverse(), [0, 15]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(player.y - site.y - 8.4) < 0.05, `front court from storehouse at ${(player.y - site.y).toFixed(2)} m`);
+          const guardPlayer = createPlayer(world, { x: site.x + site.radius + 20, z: site.z });
+          Object.assign(guardPlayer, spot([-19.8, 13.4]), { y: site.y + 8.4 });
+          const guardWay = [[-19.8, 14.3], [-18.45, 17.15]];
+          follow(world, guardPlayer, guardWay.map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(guardPlayer.y - site.y - 8.82) < 0.02, `guardhouse at ${(guardPlayer.y - site.y).toFixed(2)} m`);
+          follow(world, guardPlayer, [...guardWay.slice(0, -1).reverse(), [-19.8, 12.6]].map(spot), { dt: 1 / 60, ahead: 0.6 });
+          assert.ok(Math.abs(guardPlayer.y - site.y - 8.4) < 0.05, `lane from guardhouse at ${(guardPlayer.y - site.y).toFixed(2)} m`);
+        });
+      }
 
       if (open.tower) {
         const { middle, door, foot, top, from, to } = open.tower;
