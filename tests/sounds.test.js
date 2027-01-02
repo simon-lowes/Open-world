@@ -6,8 +6,8 @@ import { after, before, describe, it } from 'node:test';
 import { openBrowser } from '../tools/shot.mjs';
 import { serve } from '../tools/serve.mjs';
 
-const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'raise', 'step', 'rise', 'tread', 'splash', 'hurt', 'fall', 'pebble', 'stone', 'flare', 'heal', 'gate', 'lamp', 'note'];
-const LOOPS = ['fire', 'falls', 'wind', 'rain', 'roof'];
+const NAMES = ['swing', 'heavy', 'hit', 'block', 'parry', 'crumble', 'raise', 'step', 'rise', 'tread', 'flags', 'plank', 'splash', 'hurt', 'fall', 'pebble', 'stone', 'flare', 'heal', 'gate', 'lamp', 'note'];
+const LOOPS = ['fire', 'falls', 'wind', 'rain', 'roof', 'birds'];
 
 const browser = await openBrowser().catch(() => null);
 
@@ -190,6 +190,34 @@ describe('the sounds', { skip: browser ? false : 'Playwright is not installed' }
         return heard;
       }`);
       assert.deepEqual(volumes, [[], [], [0.7], [0.2, 0.5], [0, 0]]);
+    });
+
+    it('hushes outside wind when sheltered while keeping fires clear', async () => {
+      const [open, inside] = await withSounds(`(sounds) => {
+        const asked = {};
+        const names = [];
+        const { setTargetAtTime } = AudioParam.prototype;
+        AudioParam.prototype.setTargetAtTime = function (value, ...rest) {
+          asked[names.length ? names.shift() : 'last'] = value;
+          return setTargetAtTime.call(this, value, ...rest);
+        };
+        sounds.start();
+        sounds.places = [
+          { name: 'wind', x: 0, y: 0, z: 0, reach: 50 },
+          { name: 'fire', x: 0, y: 0, z: 0, reach: 50 },
+        ];
+        const sample = (shelter) => {
+          asked.wind = asked.fire = null;
+          names.push('wind', 'fire');
+          sounds.update({ x: 0, y: 0, z: 0, yaw: 0, shelter });
+          return { wind: asked.wind, fire: asked.fire };
+        };
+        const out = [sample(0), sample(1)];
+        AudioParam.prototype.setTargetAtTime = setTargetAtTime;
+        return out;
+      }`);
+      assert.ok(Math.abs(open.wind - 1) < 1e-6 && Math.abs(open.fire - 1) < 1e-6, JSON.stringify(open));
+      assert.ok(Math.abs(inside.wind - 0.15) < 1e-6 && Math.abs(inside.fire - 1) < 1e-6, JSON.stringify(inside));
     });
 
     it('can be switched off, and stays off on the next visit', async () => {

@@ -97,19 +97,32 @@ export function createUI({ onPlay, onGoTo, onSensitivity, onSound = () => {}, on
       $('.continue').focus();
     },
     places(list) {
-      $('.places').replaceChildren(
-        ...list.map(({ id, label }) => {
-          const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
-          button.addEventListener('click', () => {
-            onGoTo(id);
-            onPlay();
-            message(label, 3);
-          });
-          const item = document.createElement('li');
-          item.append(button);
-          return item;
-        }),
-      );
+      const makeItem = ({ id, label }) => {
+        const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+        button.addEventListener('click', () => {
+          onGoTo(id);
+          onPlay();
+          message(label, 3);
+        });
+        const item = document.createElement('li');
+        item.append(button);
+        return item;
+      };
+      const south = list.filter((p) => !(p.z < -1500));
+      const north = list.filter((p) => p.z < -1500);
+      if (!south.length || !north.length) {
+        $('.places').replaceChildren(...list.map(makeItem));
+        return;
+      }
+      const group = (heading, items) => {
+        const li = Object.assign(document.createElement('li'), { className: 'valley' });
+        const title = Object.assign(document.createElement('p'), { className: 'over', textContent: heading });
+        const ul = document.createElement('ul');
+        ul.append(...items.map(makeItem));
+        li.append(title, ul);
+        return li;
+      };
+      $('.places').replaceChildren(group('The valley', south), group('Beyond the pass', north));
     },
     /** There is another saved game, and this is how far it got; or null. */
     other(how) {

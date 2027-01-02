@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { createFeet, createFolkFeet, soundPlaces, soundsOfRain } from '../src/hearing.js';
+import { createFeet, createFolkFeet, enclosure, soundPlaces, soundsAround, soundsOfRain } from '../src/hearing.js';
 import { CASTLES, FINDS, inCastle, LEDGE, RIVER } from '../src/layout.js';
 import { createPlayer, stepPlayer } from '../src/player.js';
 import { createWorld } from '../src/world/index.js';
@@ -22,6 +22,7 @@ describe('what the player hears', () => {
     assert.ok(at('falls').some((p) => Math.hypot(p.x - falls.x, p.z - falls.z) < 8));
     const near = (name, x, y, z) => at(name).some((p) => Math.hypot(p.x - x, p.y - y, p.z - z) < 0.6 * p.reach);
     assert.ok(near('wind', LEDGE.x, LEDGE.y, LEDGE.z));
+    assert.ok(near('wind', 555, 268, -1555), 'and through the northern pass');
     assert.ok(!near('wind', RIVER[RIVER.length - 1][0], 103, 760), 'and not down in the valley');
     for (const p of places) assert.ok(Number.isFinite(p.x + p.y + p.z) && p.reach > 2, JSON.stringify(p));
   });
@@ -99,7 +100,11 @@ describe('the sound of the rain', () => {
     const [yard, gateway] = [heard(0, 10), heard(0, 27)];
     assert.ok(yard.rain > 0.95 && yard.roof < 0.05, `in the yard ${JSON.stringify(yard)}`);
     assert.ok(gateway.roof > 0.95 && gateway.rain < 0.5 && gateway.rain > 0.1, `in the gateway ${JSON.stringify(gateway)}`);
+    const [yx, yz] = inCastle(near, 0, 10);
+    assert.ok(enclosure(world, { x: yx, y: near.y, z: yz }) < 0.05, 'yard is open');
     for (const [what, right, front, up] of [['hall', 19, 4.5, 0.24], ['kitchen', 21, -15, 0.24], ['bedroom', -11.5, -13, 2.94]]) {
+      const [x, z] = inCastle(near, right, front);
+      assert.ok(enclosure(world, { x, y: near.y + up, z }) > 0.9, `${what} is sheltered`);
       const room = heard(right, front, 1, up);
       assert.ok(room.roof > 0.95 && room.rain < 0.35, `in the ${what} ${JSON.stringify(room)}`);
     }
@@ -133,7 +138,58 @@ describe('the sound of the rain', () => {
       stepPlayer(player, { forward: 1, right: 0, sprint: false, walk: false, jump: false }, 1 / 60, world);
       feet.follow(player);
     }
-    assert.ok(steps.length > 0 && steps.every((s) => s.pitch > 1.5), JSON.stringify(steps));
+    assert.ok(steps.length > 0 && steps.every((s) => s.name === 'flags' && s.pitch > 1.5), JSON.stringify(steps));
+  });
+
+  it('sounds wooden on the floorboards inside the warden’s chamber and clicks on bare rock', () => {
+    const watch = CASTLES.find((c) => c.id === 'watch');
+    const [x, z] = inCastle(watch, -11.5, 7.5);
+    const player = createPlayer(world, { x, z, yaw: 0 });
+    Object.assign(player, { x, y: watch.y + 0.24, z });
+    const steps = [];
+    const feet = createFeet({ play: (name, how) => steps.push({ name, ...how }) }, world);
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(player, { forward: 1, right: 0, sprint: false, walk: false, jump: false }, 1 / 60, world);
+      feet.follow(player);
+    }
+    assert.ok(steps.length > 0 && steps.every((s) => s.name === 'plank'), JSON.stringify(steps));
+
+    const rockSteps = [];
+    const rockFeet = createFeet({ play: (name, how) => rockSteps.push({ name, ...how }) }, { heightAt: () => 10, groundAt: (_, __, out) => (out.kind = 3), collidersNear: () => [] });
+    const walker = { x: 0, y: 10, z: 0, vy: 0, speed: 5, grounded: true, wading: false, stride: 0.2 };
+    rockFeet.follow(walker);
+    walker.stride = 0.7;
+    rockFeet.follow(walker);
+    assert.equal(rockSteps[0].name, 'flags');
+    const pathSteps = [];
+    const pathFeet = createFeet({ play: (name, how) => pathSteps.push({ name, ...how }) }, { heightAt: () => 10, groundAt: (_, __, out) => (out.kind = 4), collidersNear: () => [] });
+    walker.stride = 0.2;
+    pathFeet.follow(walker);
+    walker.stride = 0.7;
+    pathFeet.follow(walker);
+    assert.equal(pathSteps[0].name, 'tread');
+    assert.ok(pathSteps[0].pitch > 1.05);
+  });
+
+  it('brings birdsong on clear mornings and hushes birds and dusk wind indoors', () => {
+    const [ox, oz] = inCastle(near, 0, 10);
+    const [ix, iz] = inCastle(near, 19, 4.5);
+    const openMorning = soundsAround(world, { x: ox, y: near.y, z: oz }, { falling: 0, time: 'morning' });
+    const openAfternoon = soundsAround(world, { x: ox, y: near.y, z: oz }, { falling: 0, time: 'afternoon' });
+    const openRain = soundsAround(world, { x: ox, y: near.y, z: oz }, { falling: 1, time: 'morning' });
+    const highMorning = soundsAround(world, { x: ox, y: 340, z: oz }, { falling: 0, time: 'morning' });
+    const insideMorning = soundsAround(world, { x: ix, y: near.y + 0.24, z: iz }, { falling: 0, time: 'morning' });
+    const openEvening = soundsAround(world, { x: ox, y: near.y, z: oz }, { falling: 0, time: 'evening' });
+    const insideEvening = soundsAround(world, { x: ix, y: near.y + 0.24, z: iz }, { falling: 0, time: 'evening' });
+    const openNight = soundsAround(world, { x: ox, y: near.y, z: oz }, { falling: 0, time: 'night' });
+    assert.ok(openMorning.birds > 0.6 && openMorning.birds > 2 * openAfternoon.birds, JSON.stringify({ openMorning, openAfternoon }));
+    assert.equal(openRain.birds, 0);
+    assert.equal(highMorning.birds, 0);
+    assert.equal(openEvening.birds, 0);
+    assert.equal(openNight.birds, 0);
+    assert.ok(insideMorning.birds < 0.3 * openMorning.birds, JSON.stringify({ insideMorning, openMorning }));
+    assert.ok(openEvening.wind > 0.15 && insideEvening.wind < 0.25 * openEvening.wind, JSON.stringify({ openEvening, insideEvening }));
+    assert.ok(openNight.wind > 0.08 && openMorning.wind === 0, JSON.stringify({ openNight, openMorning }));
   });
 
   it('is as loud as it rains, and not there at all while it is dry', () => {

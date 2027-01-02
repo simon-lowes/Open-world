@@ -124,7 +124,7 @@ export function boat(shape, paint) {
     });
   }
   for (const x of [-1.1, 0.9]) pole(shape, [x, 0.1, -0.95], [x, 0.1, 0.95], 0.13, 6, wood, LOG);
-  shape.solidBox(0, 0, 4.5, 1.65, 0.95);
+  shape.solidBox(0, 0, 4.5, 1.65, 0.95, 'wood');
 }
 
 /** One leek, growing. */

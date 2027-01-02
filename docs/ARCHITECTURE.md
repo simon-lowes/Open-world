@@ -99,8 +99,8 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 
 | File | What it holds |
 | --- | --- |
-| `near.js`, `lake.js`, `high.js` | The plan of each castle: its colours, walls, towers and halls |
-| `rooms.js` | Inner walls, floors, ceilings, folded door leaves, hearths, bedrolls, high seat, and oak furniture for the rooms of all three castles |
+| `near.js`, `lake.js`, `high.js`, `watch.js` | The plan of each castle: its colours, walls, towers and halls |
+| `rooms.js` | Inner walls, floors, ceilings, folded door leaves, hearths, bedrolls, high seat, and oak furniture for the rooms of all four castles |
 | `lookout.js` | The tower in the high castle that people can climb, with its winding stairs |
 | `things.js` | The well, stalls, cart, spears and everything else that stands about |
 | `refuge.js` | What the people who fled into the lake castle have put up in its yard: a cooking fire, tents, washing, a boat, leeks, wardrobes |
@@ -110,7 +110,7 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 | `windows.js` | Which windows have a light behind them after dark |
 | `parts.js` | The kit they are put together from: curtain walls, towers, halls, gates, passages, stairs, roofs, paving |
 | `walls.js` | Outlines, and the walls, floors and roofs drawn along them |
-| `shape.js`, `build.js` | Collects the triangles, the colliders, the flags and the fires of one castle |
+| `shape.js`, `build.js` | Collects the triangles, the colliders (with optional `surface` tags such as `'wood'`), the flags and the fires of one castle |
 
 - **What you see and what you bump into are made separately.** Whoever draws something that a player can reach adds a collider for it too, with `solidBox` or `solidRound`. A step up of 0.45 m or less can be walked up, and nobody can jump onto anything higher than 1.3 m.
 - `tests/castles.test.js` goes wherever a player can get to and looks around from there, with the help of `tests/stones.js`. It fails when it sees a hole or a wall from its inside, walks through something it sees, or falls through a floor.
@@ -122,11 +122,11 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 
 ## Things to find
 
-`FINDS` in `src/layout.js` lists what there is between the castles: the bridge, the ruined hall and the waterfall. Like a castle, each has a middle, a height and a front, so `inCastle()` works there too. The comments beside it explain the other fields. Whatever it lists also shows up in the menu.
+`FINDS` in `src/layout.js` lists what there is along the paths across both valleys: the bridge, the ruined hall, the waterfall, the pass arch, and the standing stones. Like a castle, each has a middle, a height and a front, so `inCastle()` works there too. The comments beside it explain the other fields. Whatever it lists also shows up in the menu, grouped into `The valley` and `Beyond the pass` (`z < -1500`).
 
 | File | What it holds |
 | --- | --- |
-| `src/finds/bridge.js`, `src/finds/ruins.js` | The plans of the bridge and the ruined hall |
+| `src/finds/bridge.js`, `src/finds/ruins.js`, `src/finds/arch.js`, `src/finds/ring.js` | The plans of the bridge, the ruined hall, the northern pass arch, and the standing stones |
 | `src/finds/broken.js` | Parts for a ruin: walls that have lost their tops, broken columns, fallen stones |
 | `src/finds/build.js` | Builds those that have a plan |
 | `src/world/step.js` | The low cliff of the waterfall, and the slope beside it that people can walk up |
@@ -134,12 +134,12 @@ A spot in a castle is given as metres to the right of its middle and metres towa
 - The waterfall is made of land and water only. One stream ends `over` it, and the next one starts `from` its pool. `src/world/valley.js` puts the falling water between them, as it does where the other streams leave the cliffs around the valley.
 - `CLEARINGS` keeps woods out of a few places, so that people on the path see the ruins and the waterfall from afar. Trees that should stand there all the same are put down by hand, in `trees`.
 - A path that a find `carries` is not drawn on the ground below it.
-- `tests/finds.test.js` walks over the bridge, into the hall and behind the water, and checks that people on the path see the hall and the waterfall. `tests/walks.js` holds the walks, and `tests/stones.js` looks for holes, as it does in the castles.
+- `tests/finds.test.js` walks over the bridge, into the hall, behind the water, through the pass arch, and into the standing stones, and checks that people on the path see the hall and the waterfall. `tests/walks.js` holds the walks, and `tests/stones.js` looks for holes, as it does in the castles.
 - To add another, give it an entry in `FINDS` and a path in `TRAILS`. If it is built of stone, write a plan in `src/finds/` and name it in `build.js`.
 
 ## The adventure
 
-One quest, from the smoke below the ledge to the lamp on the high castle's tower. How it ends is not told here, so that it can surprise you.
+One main quest from the smoke below the ledge to the lamp on the high castle's tower, followed by a second task clearing three deep-cold groups (`ward` slab-wards and `elder` deep-cold elders) that sit out of sight of the tower. How it ends is not told here, so that it can surprise you.
 
 What happens is worked out in `src/quest/`, without a browser and without drawing anything. So a test can play the whole quest in a few seconds, in every order, with players who fight well and players who do not.
 
@@ -156,9 +156,9 @@ adventure.things                   // what there is to draw: stones, pebbles, fi
 | File in `src/quest/` | What it holds |
 | --- | --- |
 | `words.js`, `says.js`, `talk.js` | Every word that is said, by the keeper and by the people in the lake castle; who says what when; how a talk runs. To change a line, change `words.js` |
-| `places.js` | Where everything is: the keeper, the three stones, the pebbles, the fires, and where each of the stone folk rests |
-| `adventure.js`, `state.js`, `signs.js` | What happens when; how far the player has come, which is also what is saved; where the marks point |
-| `fight.js` | The rules of the fight: how long a blow takes and what it does, what each kind of the stone folk does, and how much they can take |
+| `places.js` | Where everything is: the keeper, the three stones, the pebbles (`32` total), the fires (`22` hearths), and where each of the stone folk rests |
+| `adventure.js`, `state.js`, `signs.js` | What happens when; how far the player has come, which is also what is saved (`deep`/`peace` stages compatible with older saves); where the marks point |
+| `fight.js` | The rules of the fight: how long a blow takes and what it does, what each kind of the stone folk (`small`, `man`, `ward`, `big`, `elder`) does, and how much they can take |
 | `folk.js`, `legs.js`, `roads.js` | Who wakes and who rests; how they get about; the footprints they follow, so that they find doors and climb stairs |
 | `gathering.js` | The end |
 | `session.js` | Goes on with a saved game or begins a new one, and keeps it every 20 seconds unless there is a fight |
@@ -166,7 +166,8 @@ adventure.things                   // what there is to draw: stones, pebbles, fi
 - **Ids are for ever.** Saved games name stones, pebbles, fires and folk by their ids in `places.js`. Never change one, and never use one again.
 - The health of the player is called warmth. At zero the player wakes at the last fire they passed, and keeps every stone they had.
 - **Resting.** Whoever looks into a fire of `places.hearths` can rest there until another time of day, and gets up warm. The rules are at `HEARTH`, `RESTS` and `SAFE` in `adventure.js`: not while one of the stone folk is up close by, and not on the torches along the walls. `state.time` holds the time of day, and is saved. `tests/rest.test.js` checks it all.
-- `tests/journeys.test.js` finishes the quest in every order, on foot or with "Go to" from the menu, and checks that nobody who carries a stone walks for two minutes without meeting somebody. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
+- **Sound.** `src/hearing.js` measures overhead cover with `enclosure(world, player)` from `world.tops`: indoors it turns rain into drumming on the roof, hushes outside wind by 85% (leaving fires clear), and softens birdsong. `soundsAround()` adds daytime `birds` in the lower valley and gentle `wind` at evening and night. `createFeet()` plays `splash` in water, `plank` on colliders tagged `'wood'`, `flags` on elevated stone floors and bare rock, and `tread` on earth and paths.
+- `tests/journeys.test.js` finishes both quests in every order, on foot or with "Go to" from the menu, and checks that nobody who carries a stone walks for two minutes without meeting somebody. `tests/quest.js` holds the player that does it, and `tests/bots.js` three players who fight: a clumsy, an average and a good one.
 - To make a fight easier or harder, change the numbers at the top of `fight.js`, then look at what `npm test` says about those three.
 - The stone folk are never among the colliders, like the animals, so nobody can be shut in by them.
 - Before every blow, both arms go up. That is the sign to guard, or to step aside. The big ones slow down a player who walks into them (`room` and `press` in `fight.js`), so that their arms stay in view.

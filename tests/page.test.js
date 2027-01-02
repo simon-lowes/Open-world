@@ -561,9 +561,9 @@ describe('the page', { skip: browser ? false : 'Playwright is not installed' }, 
       };
       await page.evaluate(() => window.game.controls.play());
       const [open, under, dry] = [await heard('rain', await ground(-40, 700)), await heard('rain', inside('near', 0, 27, 0)), await heard('clear', await ground(-40, 700))];
-      assert.ok(open.rain > 0.95 && open.roof < 0.05, `in the open: ${JSON.stringify(open)}`);
+      assert.ok(open.rain > 0.95 && open.roof < 0.05 && open.birds === 0, `in the open: ${JSON.stringify(open)}`);
       assert.ok(under.roof > 0.8 && under.rain < 0.5, `in the gateway: ${JSON.stringify(under)}`);
-      assert.deepEqual(dry, { rain: 0, roof: 0 });
+      assert.ok(dry.rain === 0 && dry.roof === 0 && dry.birds > 0.2, `when dry: ${JSON.stringify(dry)}`);
       await page.evaluate(() => window.game.controls.pause());
     });
 

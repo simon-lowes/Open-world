@@ -65,6 +65,15 @@ export const SOUNDS = {
     s.noise({ kind: 'lowpass', rise: 0.008, long: 0.11, level: 0.9, from: 380, to: 160 });
     s.noise({ at: 0.015, rise: 0.01, long: 0.08, level: 0.16, from: 1700, sharp: 0.7 });
   },
+  flags: (s) => { // stone slabs and bare rock
+    s.noise({ rise: 0.004, long: 0.055, level: 0.5, from: 2100, to: 1100, sharp: 1.4 });
+    s.noise({ kind: 'lowpass', rise: 0.005, long: 0.08, level: 0.55, from: 520, to: 220 });
+  },
+  plank: (s) => { // wooden floorboards, crates, benches, and boats
+    s.tone({ rise: 0.005, long: 0.11, level: 0.28, from: 165, to: 108 });
+    s.tone({ rise: 0.005, long: 0.07, level: 0.12, from: 330, to: 240 });
+    s.noise({ rise: 0.006, long: 0.085, level: 0.45, from: 680, to: 320, sharp: 1.2 });
+  },
   splash: (s) => {
     s.noise({ rise: 0.02, long: 0.28, level: 0.55, from: 900, over: 1500, to: 520, sharp: 0.8 });
     for (let i = 0; i < 4; i++) s.tone({ at: 0.05 + 0.16 * s.random(), rise: 0.01, long: 0.06, level: 0.06, from: 420 + 380 * s.random(), to: 900 });
@@ -143,6 +152,8 @@ export const LOOPS = {
     s.keep({ kind: 'lowpass', level: 0.17, from: 330, sway: 0.2, every: 6.1 });
     s.drops({ count: 200, level: 0.2, from: 140, to: 420 });
   },
+  // Birds in the lower valley on dry mornings and afternoons
+  birds: (s) => s.chirps({ count: 26, level: 0.07, from: 2200, to: 3600 }),
 };
 
 /** Builds one sound, to start at once. Returns how many seconds it lasts. */
@@ -259,6 +270,24 @@ function openStudio(ctx, out, chance, pitch) {
       }
       play(buffer);
     },
+    /** Birdsong: a few seconds of soft high notes gliding up or down, over and over. */
+    chirps({ count, level, from, to }) {
+      const buffer = ctx.createBuffer(1, 6 * ctx.sampleRate, ctx.sampleRate);
+      const wave = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) {
+        const long = Math.floor((0.045 + 0.045 * chance()) * ctx.sampleRate);
+        const at = Math.floor(chance() * (wave.length - long));
+        const loud = level * (0.4 + 0.6 * chance());
+        const f0 = from * (to / from) ** chance();
+        const f1 = f0 * (0.88 + 0.28 * chance());
+        let phase = 0;
+        for (let j = 0; j < long; j++) {
+          phase += (2 * Math.PI * (f0 + (f1 - f0) * (j / long))) / ctx.sampleRate;
+          wave[at + j] += loud * Math.sin(phase) * Math.sin((Math.PI * j) / long) ** 2;
+        }
+      }
+      play(buffer);
+    },
   };
   return studio;
 }
@@ -361,14 +390,16 @@ export function createSounds({ Context, storage }) {
       drawSound(ctx, volume, name, { seed: ++count, pitch });
       return heard;
     },
-    /** Follows the player: x, y, z, yaw. */
+    /** Follows the player: x, y, z, yaw, and optional shelter (0 open, 1 indoors) to hush outside wind. */
     update(listener) {
       Object.assign(here, { x: listener.x, y: listener.y, z: listener.z, yaw: listener.yaw });
       if (!ctx) return;
+      const shelter = listener.shelter ?? 0;
       const wanted = new Map(Object.entries(this.around));
       for (const place of this.places) {
         const far = Math.hypot(place.x - here.x, place.y - here.y, place.z - here.z);
-        const level = Math.max(0, 1 - far / place.reach) ** 2;
+        const raw = Math.max(0, 1 - far / place.reach) ** 2;
+        const level = place.name === 'wind' ? raw * (1 - 0.85 * shelter) : raw;
         wanted.set(place.name, Math.max(level, wanted.get(place.name) ?? 0));
       }
       for (const [name, level] of wanted) {

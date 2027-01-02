@@ -136,7 +136,7 @@ h1 {
 }
 .hint { font-size: 0.95rem; opacity: 0; }
 .tip { font-size: 1.1rem; }
-@media (max-width: 60rem) { .tip { padding-bottom: 3.6rem; } } /* above the warmth, not beside it */
+@media (max-width: 60rem) { .tip { padding-bottom: 5.3rem; } } /* above the pocketstones, not beside them */
 [data-state='playing'] .hint { animation: hint 8s; }
 @keyframes hint { 10%, 75% { opacity: 1; } }
 .when-dragging, canvas.drag ~ main .when-held { display: none; }
@@ -189,6 +189,7 @@ kbd {
 }
 .mark.beyond { opacity: 0.6; }
 .compass .name { position: absolute; top: 2.3rem; left: -4rem; right: -4rem; font-size: 0.9rem; text-align: center; }
+.compass .name::before { content: ''; position: absolute; inset: -0.6rem calc(50% - 7rem); z-index: -1; background: radial-gradient(farthest-side, rgb(var(--dark) / 0.42), rgb(var(--dark) / 0.25) 50%, rgb(var(--dark) / 0)); }
 
 /* From the middle down: what the key does, the name of a place, two lines that somebody says, and how to play. */
 .prompt { position: absolute; top: calc(50% + 2rem); inset-inline: 0; font-size: 1.1rem; text-align: center; }
@@ -252,6 +253,9 @@ kbd {
 .continue { font: 400 3.4rem/1.2 var(--serif); }
 h2 { margin: min(2rem, 3vh) 0 0.2rem; font: 400 0.875rem/1.5 system-ui, sans-serif; opacity: 0.72; }
 .places { list-style: none; }
+.places ul { list-style: none; }
+.places:has(.valley) { display: flex; flex-wrap: wrap; gap: 0.5rem 2.2rem; }
+.valley .over { margin-bottom: 0.1rem; }
 .places button { font: 400 min(1.6rem, 3.2vh) / 1.5 var(--serif); }
 
 .sound, .weather, .menu .again, .other { display: block; margin-top: 0.7rem; font-size: 1.05rem; }

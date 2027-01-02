@@ -186,6 +186,38 @@ describe('the menus', { skip: browser ? false : 'Playwright is not installed' },
         }));
       }
     });
+
+    it('groups places across both valleys without overlapping on any screen', async () => {
+      const twoValleys = [
+        ...Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, label: `Valley place ${i}`, z: 1400 - i * 250 })),
+        { id: 'arch', label: 'The pass arch', z: -1555 },
+        { id: 'tarn', label: 'The high tarn', z: -2060 },
+        { id: 'watch', label: 'Watch castle', z: -2160 },
+        { id: 'ring', label: 'The standing stones', z: -2320 },
+      ];
+      await ui('task', { title: 'Three hundred summers', text: 'Take the summerstones to the light tower at the high castle', parts: [{ text: 'The bridge', done: true }] });
+      await ui('places', twoValleys);
+      const headings = await page.locator('.paused .valley .over').allInnerTexts();
+      assert.deepEqual(headings, ['The valley', 'Beyond the pass']);
+      await button('Watch castle').click();
+      assert.deepEqual(await calls(), [['go', 'watch'], ['play']]);
+      await ui('pause');
+      await button('Valley place 0').click();
+      assert.deepEqual(await calls(), [['go', 's0'], ['play']]);
+      await ui('pause');
+      for (const [width, height] of [[1024, 600], [1280, 720], [1920, 1080], [760, 900], [320, 180]]) {
+        await page.setViewportSize({ width, height });
+        const { wide, boxes } = await page.evaluate(() => {
+          const menu = document.querySelector('.paused');
+          const box = (s) => { const { left, right, top, bottom } = document.querySelector(s).getBoundingClientRect(); return { left, right, top: top + menu.scrollTop, bottom: bottom + menu.scrollTop }; };
+          return { wide: menu.scrollWidth, boxes: ['.paused .quest', '.paused .places', '.paused .continue', '.paused .again'].map(box) };
+        });
+        assert.ok(wide <= width, `overflows sideways at ${width} x ${height}`);
+        boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+          assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top + 1 || b.bottom <= a.top + 1, `overlap at ${width} x ${height}`);
+        }));
+      }
+    });
   });
 
   it('names the keys that the adventure needs', async () => {

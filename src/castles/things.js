@@ -31,7 +31,7 @@ export function crate(shape, size) {
   const [half, rim] = [size / 2, size / 2 + 0.04];
   box(shape, [-half, half], [0, size - 0.1], [-half, half], wood, { light: 1.35 });
   box(shape, [-rim, rim], [size - 0.1, size], [-rim, rim], wood, { light: 1.6, under: true });
-  shape.solidBox(0, 0, rim * 2, rim * 2, size);
+  shape.solidBox(0, 0, rim * 2, rim * 2, size, 'wood');
 }
 
 /** A full sack, tied at the top. */
@@ -82,7 +82,7 @@ export function bench(shape) {
   const { wood } = shape.paints;
   for (const x of [-0.75, 0.75]) box(shape, [x - 0.08, x + 0.08], [-0.1, 0.44], [-0.18, 0.18], wood);
   box(shape, [-1.05, 1.05], [0.44, 0.54], [-0.24, 0.24], wood, { light: 1.25, under: true });
-  shape.solidBox(0, 0, 2.1, 0.48, 0.54);
+  shape.solidBox(0, 0, 2.1, 0.48, 0.54, 'wood');
 }
 
 /** A man of straw on a post, to practise sword strokes on. */

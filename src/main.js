@@ -10,7 +10,7 @@ import { createControls } from './controls.js';
 import { createDaylight } from './daylight.js';
 import { buildFolk } from './folk.js';
 import { buildHand } from './hand.js';
-import { createFeet, createFolkFeet, soundPlaces, soundsOfRain } from './hearing.js';
+import { createFeet, createFolkFeet, enclosure, soundPlaces, soundsAround } from './hearing.js';
 import { createHud } from './hud.js';
 import { buildLandMeshes } from './land.js';
 import { buildPlants } from './plants.js';
@@ -202,8 +202,8 @@ async function start() {
       listen(adventure.things);
       feet.follow(player);
       folkFeet.follow(adventure.folk.all, player);
-      sounds.around = soundsOfRain(world, player, falling(weather.rain));
-      sounds.update(player);
+      sounds.around = soundsAround(world, player, { falling: falling(weather.rain), time: adventure.things.time });
+      sounds.update({ x: player.x, y: player.y, z: player.z, yaw: player.yaw, shelter: enclosure(world, player) });
       hud.update(dt, { yaw: player.yaw, ...adventure.signs });
     }
     const played = controls.playing ? dt : 0; // nothing of the adventure moves while the menu is open

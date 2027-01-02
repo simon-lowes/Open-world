@@ -203,7 +203,7 @@ function wardensChamber(shape) {
       shape.solidBox(iw / 2 - 0.36, 1.4, 0.72, 2.6, 2.5);
     }));
 
-    shape.solidBox(0, 0, w, d, floorY);
+    shape.solidBox(0, 0, w, d, floorY, 'wood');
     for (const sx of [-1, 1]) shape.solidBox(sx * (w / 2 - thick / 2), 0, thick, d, ceil);
     shape.solidBox(0, -d / 2 + thick / 2, w, thick, ceil);
     shape.solidBox(-2.75, d / 2 - thick / 2, 3.5, thick, ceil);

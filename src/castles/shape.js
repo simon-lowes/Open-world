@@ -114,11 +114,11 @@ export class Shape {
     this.tri(a, c, d, color, lit === DARK ? DARK : [lit[0], lit[2], lit[3]]);
   }
 
-  /** A box to bump into, from the foundations up to y1. */
-  solidBox(x, z, width, depth, y1) {
+  /** A box to bump into, from the foundations up to y1. `surface` names what it is made of when feet should sound different on it. */
+  solidBox(x, z, width, depth, y1, surface) {
     const at = this.toWorld([x, y1, z]);
     const { cos, sin } = this.frame;
-    this.colliders.push({ kind: 'box', x: at[0], z: at[2], hx: width / 2, hz: depth / 2, cos, sin: -sin, y0: this.ground - this.deep, y1: at[1] });
+    this.colliders.push({ kind: 'box', x: at[0], z: at[2], hx: width / 2, hz: depth / 2, cos, sin: -sin, y0: this.ground - this.deep, y1: at[1], ...(surface ? { surface } : {}) });
   }
 
   /** A round tower to bump into. */
