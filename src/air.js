@@ -107,6 +107,7 @@ export const airUniforms = {
   uCover: { value: 0 }, // how far the shadows of the clouds have grown: at 0.6 they cover everything
   uRain: { value: 0 }, // how much of the rain clouds has come
   uFalling: { value: 0 }, // how hard it pours from them
+  uEffects: { value: 1 }, // quality tier scale for soft baked penumbras, sun shafts, and water reflections
   uNearShadow: { value: new THREE.Vector2(NEAR_SHADOW.full, NEAR_SHADOW.gone) },
   // Warm things: how many of them shine, where each one is and how many metres it reaches, its colour, and 1 if it lies under water.
   uLampCount: { value: 0 },
@@ -136,6 +137,7 @@ uniform vec3 uMistMore;
 uniform float uCover;
 uniform float uRain;
 uniform float uFalling;
+uniform float uEffects;
 uniform vec2 uNearShadow;
 uniform float uCloudShade;
 uniform int uLampCount;
@@ -179,8 +181,9 @@ vec3 dawnGlow( vec3 color, float far ) {
   float behind = uDawn.z - far;
   float wide = 90.0 + 0.12 * uDawn.z;
   float glow = uDawn.w * exp( behind > 0.0 ? - behind / wide : 8.0 * behind / wide );
+  float crest = uDawn.w * exp( - pow( behind / ( 0.18 * wide ), 2.0 ) );
   vec3 more = vec3( 2.6, 1.5, 0.35 ) + uPale * vec3( 20.0, 9.0, 1.5 );
-  return color * ( 1.0 + glow * more ) + glow * vec3( 0.09, 0.05, 0.01 );
+  return color * ( 1.0 + glow * more ) + glow * vec3( 0.09, 0.05, 0.01 ) + crest * vec3( 0.06, 0.035, 0.01 );
 }
 
 // The gloom beyond the ring.
@@ -223,6 +226,38 @@ float glowThrough( vec3 worldPos ) {
   return uMist.x > 0.0 ? seen * sqrt( throughMist( cameraPosition.y - uAirShape.x, v.y, dist, worldPos.xz ) ) : seen;
 }
 
+// 1 in open sunlight, lower under a drifting cloud.
+float cloudSun( vec3 worldPos ) {
+  vec2 p = worldPos.xz + uSunDir.xz / uSunDir.y * ( 1500.0 - worldPos.y );
+  float c = texture2D( uCloudTex, p / 7600.0 + uTime * vec2( 0.0011, -0.0005 ) ).r;
+  return 1.0 - uCloudShade * smoothstep( 0.5 - uCover, 0.62 - uCover, c );
+}
+
+// Crepuscular sun and moon shafts through valley haze and mist breaks.
+vec3 airShafts( vec3 rd, float dist ) {
+  if ( uEffects <= 0.3 || uRain >= 0.95 || dist <= 20.0 ) return vec3( 0.0 );
+  float look = max( dot( rd, uSunDir ), 0.0 );
+  float cone = pow( look, 5.0 ) * ( 1.0 - uRain );
+  if ( cone < 0.015 ) return vec3( 0.0 );
+  float span = min( dist, 850.0 );
+  float mistAmt = clamp( uMist.x / 0.012, 0.0, 1.0 );
+  float scale = 170.0 + 200.0 * mistAmt;
+  float litMean = 0.0;
+  for ( int i = 0; i < 3; i ++ ) {
+    float f = 0.25 + 0.265 * float( i );
+    vec3 s = cameraPosition + rd * ( span * f );
+    vec2 uv = ( s.xz - uSunBox.xy ) * uSunBox.zw;
+    float sunHit = 1.0;
+    if ( uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0 ) {
+      sunHit = smoothstep( - 1.5, 1.5, s.y - texture2D( uSunHeight, uv ).r );
+    }
+    float hWeight = exp( - max( 0.0, s.y - uAirShape.x ) / scale );
+    litMean += sunHit * cloudSun( s ) * hWeight;
+  }
+  litMean *= 0.3333;
+  return ( uAirSun * 0.65 + uMistMore * 0.3 ) * cone * litMean * ( 0.042 + 0.13 * mistAmt ) * ( 1.0 - exp( - span / 260.0 ) ) * uEffects;
+}
+
 // Add haze to a surface colour, in linear light.
 vec3 inHaze( vec3 color, vec3 worldPos ) {
   if ( uPale > 0.0 ) color = inTheDark( color );
@@ -237,25 +272,32 @@ vec3 inHaze( vec3 color, vec3 worldPos ) {
   return uGloom > 0.0 ? inGloom( color, fromLamp ) : color;
 }
 
-// Haze, and the mist of the weather.
+// Haze, mist of the weather, and subtle directional sun/moon light shafts.
 vec3 applyAir( vec3 color, vec3 worldPos ) {
   color = inHaze( color, worldPos );
-  return uMist.x > 0.0 ? inMist( color, worldPos ) : color;
-}
-
-// 1 in open sunlight, lower under a drifting cloud.
-float cloudSun( vec3 worldPos ) {
-  vec2 p = worldPos.xz + uSunDir.xz / uSunDir.y * ( 1500.0 - worldPos.y );
-  float c = texture2D( uCloudTex, p / 7600.0 + uTime * vec2( 0.0011, -0.0005 ) ).r;
-  return 1.0 - uCloudShade * smoothstep( 0.5 - uCover, 0.62 - uCover, c );
+  if ( uMist.x > 0.0 ) color = inMist( color, worldPos );
+  if ( uGloom <= 0.0 ) {
+    vec3 v = worldPos - cameraPosition;
+    float dist = length( v );
+    color += airShafts( v / max( dist, 0.001 ), dist );
+  }
+  return color;
 }
 
 // Baked sun for anything standing in the valley: 1 lit, 0 in the shadow of a hill, wall or tree.
 float bakedSun( vec3 worldPos ) {
   vec2 uv = ( worldPos.xz - uSunBox.xy ) * uSunBox.zw;
   if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return 1.0;
-  float top = texture2D( uSunHeight, uv ).r;
-  return smoothstep( - 1.2, 1.2, worldPos.y - top );
+  float c = smoothstep( - 1.2, 1.2, worldPos.y - texture2D( uSunHeight, uv ).r );
+  if ( uEffects < 0.5 ) return c;
+  vec2 d = uSunBox.zw * 1.75;
+  vec2 r1 = vec2( d.x * 0.866, d.y * 0.5 );
+  vec2 r2 = vec2( - d.x * 0.5, d.y * 0.866 );
+  float s = smoothstep( - 1.2, 1.2, worldPos.y - texture2D( uSunHeight, clamp( uv + r1, 0.0, 1.0 ) ).r );
+  s += smoothstep( - 1.2, 1.2, worldPos.y - texture2D( uSunHeight, clamp( uv - r1, 0.0, 1.0 ) ).r );
+  s += smoothstep( - 1.2, 1.2, worldPos.y - texture2D( uSunHeight, clamp( uv + r2, 0.0, 1.0 ) ).r );
+  s += smoothstep( - 1.2, 1.2, worldPos.y - texture2D( uSunHeight, clamp( uv - r2, 0.0, 1.0 ) ).r );
+  return c * 0.36 + s * 0.16;
 }
 
 // How much the real-time shadow counts at this distance from the eye.
@@ -302,16 +344,34 @@ function install() {
   #endif
   ${AIR_GLSL}
   float gSky = 1.0; // how open to the sky this point is
+  float gOpen = 1.0; // smooth ground enclosure from the valley bake
   float airSunlight( float nearShadow ) {
     float baked;
+    vec2 uv = ( vAirPos.xz - uSunBox.xy ) * uSunBox.zw;
+    vec2 inside = smoothstep( vec2( 0.0 ), vec2( 0.02 ), uv ) * smoothstep( vec2( 0.0 ), vec2( 0.02 ), 1.0 - uv );
+    float mask = inside.x * inside.y;
+    vec2 ground = texture2D( uSunGround, clamp( uv, 0.0, 1.0 ) ).rg;
+    gOpen = mix( 1.0, ground.g, mask );
     #ifdef LAND
-      vec2 uv = ( vAirPos.xz - uSunBox.xy ) * uSunBox.zw;
-      vec2 inside = smoothstep( vec2( 0.0 ), vec2( 0.02 ), uv ) * smoothstep( vec2( 0.0 ), vec2( 0.02 ), 1.0 - uv );
-      vec2 ground = texture2D( uSunGround, uv ).rg;
-      baked = mix( vSun, ground.r, inside.x * inside.y );
-      gSky = mix( 1.0, ground.g, inside.x * inside.y );
+      float groundSun = ground.r;
+      if ( uEffects >= 0.5 ) {
+        vec2 d = uSunBox.zw * 1.75;
+        vec2 r1 = vec2( d.x * 0.866, d.y * 0.5 );
+        vec2 r2 = vec2( - d.x * 0.5, d.y * 0.866 );
+        groundSun = groundSun * 0.36 + 0.16 * (
+          texture2D( uSunGround, clamp( uv + r1, 0.0, 1.0 ) ).r +
+          texture2D( uSunGround, clamp( uv - r1, 0.0, 1.0 ) ).r +
+          texture2D( uSunGround, clamp( uv + r2, 0.0, 1.0 ) ).r +
+          texture2D( uSunGround, clamp( uv - r2, 0.0, 1.0 ) ).r
+        );
+      }
+      baked = mix( vSun, groundSun, mask );
+      gSky = gOpen;
     #else
       baked = bakedSun( vAirPos );
+      #ifdef WALLS
+        gSky = mix( 1.0, gOpen, 0.45 );
+      #endif
     #endif
     return cloudSun( vAirPos ) * mix( baked, nearShadow, nearShadowWeight( vAirPos ) );
   }
@@ -364,9 +424,12 @@ function install() {
     // Close to something warm, daylight itself looks warmer, and whatever faces it gets its light.
     reflectedLight.directDiffuse *= mix( vec3( 1.0 ), vec3( 1.12, 0.8, 0.46 ), warmth );
     reflectedLight.indirectDiffuse *= mix( vec3( 1.0 ), vec3( 1.3, 0.85, 0.45 ), warmth );
+    float shelter = 1.0 - smoothstep( 0.66, 0.88, gOpen );
     for ( int i = 0; i < uLampCount; i ++ ) {
       vec3 way = normalize( uLamps[ i ].xyz - vAirPos + 0.0001 );
-      float faces = 0.1 * ( 1.0 - 0.8 * uDark ) + 0.9 * max( 0.0, dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz ) );
+      float direct = dot( normal, ( viewMatrix * vec4( way, 0.0 ) ).xyz );
+      float wrap = max( 0.0, 0.5 * direct + 0.5 );
+      float faces = 0.1 * ( 1.0 - 0.8 * uDark ) + 0.9 * max( 0.0, direct ) + shelter * ( 0.14 + 0.1 * uDark ) * wrap * wrap;
       reflectedLight.directDiffuse += uLampColor[ i ].rgb * lampAt( i, vAirPos ) * faces * BRDF_Lambert( diffuseColor.rgb );
     }
   }
@@ -386,6 +449,10 @@ function install() {
     float among = 1.0 - smoothstep( 40.0, 150.0, distance( vAirPos, cameraPosition ) );
     float upright = 1.0 - smoothstep( 0.3, 0.8, abs( dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );
     gSky *= 1.0 + among * upright * ( 0.8 - 0.35 * dot( normal, ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) );
+  #endif
+  #if defined( LAND ) || defined( WALLS )
+    float upFace = dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+    gSky *= mix( 0.8, 1.0, smoothstep( - 0.65, 0.05, upFace ) );
   #endif
   reflectedLight.indirectDiffuse *= gSky;
 #endif

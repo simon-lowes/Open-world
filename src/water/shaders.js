@@ -47,6 +47,8 @@ export const surfaceFragment = /* glsl */ `
 ${LIGHT}
 uniform sampler2D uMirror;
 uniform vec2 uMirrorCentre;
+uniform sampler2D uMirrorNorth;
+uniform vec2 uMirrorNorthCentre;
 uniform sampler2D uCastle;
 uniform mat4 uCastleView;
 uniform vec2 uCastleAt;
@@ -116,10 +118,11 @@ float rings( vec2 spot, float pixel ) {
   return sum;
 }
 
-// Sunlit colour and height of the land, from the map made in mirror.js.
-vec4 landAt( vec2 spot ) {
-  vec2 d = spot - uMirrorCentre;
-  return textureLod( uMirror, 0.5 + 0.5 * d / ( abs( d ) + ${REACH.toFixed(1)} ), 0.0 );
+// Sunlit colour and height of the land, from the south lake or north tarn mirror map made in mirror.js.
+vec4 landAt( vec2 spot, bool north ) {
+  vec2 d = spot - ( north ? uMirrorNorthCentre : uMirrorCentre );
+  vec2 uv = 0.5 + 0.5 * d / ( abs( d ) + ${REACH.toFixed(1)} );
+  return north ? textureLod( uMirrorNorth, uv, 0.0 ) : textureLod( uMirror, uv, 0.0 );
 }
 
 // How clearly you see from p along r over a distance t.
@@ -130,13 +133,16 @@ vec3 clearness( vec3 p, vec3 r, float t ) {
 // What a ray leaving the water at p in direction r meets: hills and woods, the castle, or the sky.
 // "soft" is how much the ripples blur it. "spread" is how far apart the rays of two pixels are after one metre.
 vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
+  bool north = p.z < -1500.0;
+  int steps = uEffects < 0.5 ? 22 : 40;
   float t = 4.0;
   float clearAt = 0.0; // the ray is known to be above the land up to here
   float hitAt = t; // and here it comes closest to it, or is inside
   float open = 1.0; // by how much it clears the land there, as a slope
   vec4 hill = vec4( 0.0 );
   for ( int i = 0; i < 40; i ++ ) {
-    vec4 land = landAt( p.xz + r.xz * t );
+    if ( i >= steps ) break;
+    vec4 land = landAt( p.xz + r.xz * t, north );
     float above = p.y + r.y * t - land.a + 0.8;
     if ( above < open * t ) {
       open = above / t;
@@ -145,13 +151,13 @@ vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
     }
     if ( above < 0.0 || p.y + r.y * t > 2300.0 ) break;
     clearAt = t;
-    t += max( 3.0 + t * 0.14, above * 0.7 );
+    t += max( 3.0 + t * ( uEffects < 0.5 ? 0.24 : 0.14 ), above * 0.7 );
   }
   if ( open < 0.0 ) {
     // Walk back to where it went in.
     for ( int i = 0; i < 5; i ++ ) {
       t = 0.5 * ( clearAt + hitAt );
-      vec4 land = landAt( p.xz + r.xz * t );
+      vec4 land = landAt( p.xz + r.xz * t, north );
       if ( p.y + r.y * t < land.a - 0.8 ) {
         hitAt = t;
         hill = land;
@@ -175,14 +181,16 @@ vec3 mirrored( vec3 p, vec3 r, float soft, float spread ) {
   vec3 c = mix( land, sky, smoothstep( 0.0, 0.02 + soft, open ) );
 
   // The castle has a picture of its own, with 4 pixels to the metre. Look it up where the ray passes the castle's middle.
-  t = dot( uCastleAt - p.xz, r.xz ) / dot( r.xz, r.xz );
-  if ( t > 0.0 && ( open > 0.0 || t < hitAt ) ) {
-    vec4 spot = uCastleView * vec4( p + r * t, 1.0 );
-    float blur = soft * t + spread * ( t + distance( p, cameraPosition ) );
-    vec4 castle = textureLod( uCastle, 0.5 + 0.5 * spot.xy / spot.w, log2( max( 1.0, 4.0 * blur ) ) );
-    vec3 walls = mix( air * castle.a, castle.rgb, clearness( p, r, t ) );
-    if ( uMist.x > 0.0 ) walls = mix( white * castle.a, walls, throughMist( above, r.y * t, t, uCastleAt ) );
-    c = c * ( 1.0 - castle.a ) + walls;
+  if ( distance( p.xz, uCastleAt ) < 950.0 ) {
+    t = dot( uCastleAt - p.xz, r.xz ) / dot( r.xz, r.xz );
+    if ( t > 0.0 && ( open > 0.0 || t < hitAt ) ) {
+      vec4 spot = uCastleView * vec4( p + r * t, 1.0 );
+      float blur = soft * t + spread * ( t + distance( p, cameraPosition ) );
+      vec4 castle = textureLod( uCastle, 0.5 + 0.5 * spot.xy / spot.w, log2( max( 1.0, 4.0 * blur ) ) );
+      vec3 walls = mix( air * castle.a, castle.rgb, clearness( p, r, t ) );
+      if ( uMist.x > 0.0 ) walls = mix( white * castle.a, walls, throughMist( above, r.y * t, t, uCastleAt ) );
+      c = c * ( 1.0 - castle.a ) + walls;
+    }
   }
   return c;
 }
@@ -244,10 +252,13 @@ void main() {
 
   // Foam: long streaks where the water runs steep, with finer ones running through them.
   float blur = smoothstep( 0.1, 1.5, grain );
+  float plunge = clamp( white - 1.0, 0.0, 1.4 );
   float streak = mix( texture2D( uCloudTex, p / vec2( 90.0, 16.0 ) ).g, texture2D( uCloudTex, p / vec2( 34.0, 4.6 ) - uTime * vec2( 0.012, 0.0 ) ).g, 0.42 );
-  float cut = mix( 0.7, 0.47, white );
+  float swirl = texture2D( uCloudTex, p / 9.5 + vec2( - uTime * 0.035, uTime * 0.018 ) ).g;
+  float cut = mix( 0.7, 0.47, clamp( white, 0.0, 1.0 ) );
   float foam = smoothstep( cut - 0.2 * blur, cut + 0.02 + 0.2 * blur, streak ) * smoothstep( 0.0, 0.1, white );
-  float thick = max( blur, smoothstep( 0.03, 0.05, streak - max( cut, 0.62 - 0.15 * white ) ) );
+  foam = max( foam, plunge * 0.75 * smoothstep( 0.36, 0.68, swirl ) );
+  float thick = max( blur, smoothstep( 0.03, 0.05, streak - max( cut, 0.62 - 0.15 * min( white, 1.0 ) ) ) );
 
   // And a thin broken line that breathes along the shore.
   float patches = texture2D( uCloudTex, loose / 40.0 + uTime * 0.004 ).g;
@@ -267,6 +278,7 @@ void main() {
   }
 
   vec3 body = mix( SHALLOW * vec3( 1.4, 2.0, 1.9 ), DEEP * vec3( 3.2, 2.0, 1.7 ), smoothstep( 0.1, 4.5, depth ) ) * light * ( 1.0 + 0.3 * wind );
+  body = mix( body, SHALLOW * vec3( 1.7, 2.35, 2.2 ) * light, plunge * 0.45 );
   vec3 bed = BED * light * smoothstep( 70.0, 150.0, dist );
   float cover = mix( murk, 1.0, smoothstep( 70.0, 150.0, dist ) );
 
@@ -379,13 +391,17 @@ void main() {
   float a;
   if ( vMist > 0.5 ) {
     float cloud = texture2D( uCloudTex, vSide * 0.09 + vWater.y * 7.0 + vec2( 0.0, - uTime * 0.01 ) ).g;
+    float rim = pow( max( dot( normalize( vPos - cameraPosition ), uSunDir ), 0.0 ), 5.0 ) * sun * ( 1.0 - uRain );
+    c += uSunlight * rim * 0.25;
     a = vWater.z * 0.75 * ( 1.0 - smoothstep( 0.2, 1.0, length( vSide ) ) ) * smoothstep( 0.0, 0.12, vWater.x ) * smoothstep( 0.28, 0.6, cloud ) * smoothstep( 0.5, 6.0, away );
   } else {
     // Strands that stretch as they speed up, because the pattern runs in seconds, not metres.
     vec2 q = vec2( vWater.x * vWater.w, vWater.y - uTime );
     float broad = texture2D( uCloudTex, q / vec2( 26.0, 13.0 ) ).g;
     float fine = texture2D( uCloudTex, q / vec2( 8.0, 9.0 ) + 0.4 ).g;
+    float crest = smoothstep( 0.52, 0.78, fine ) * sun * ( 1.0 - uRain );
     c *= mix( vec3( 0.62, 0.76, 0.88 ), vec3( 1.0 ), max( smoothstep( 0.44, 0.52, fine ), 0.7 * ( vWater.z - 1.0 ) ) );
+    c += FOAM * uSunlight * crest * 0.18;
     float edge = 1.0 - abs( vWater.x ) + 1.6 * ( broad - 0.5 );
     float gaps = mix( 0.12, 0.55, smoothstep( 4.0, 45.0, away ) ); // whoever stands right behind it can look out between the strands
     a = min( 1.0, vWater.z * mix( gaps, 0.95, smoothstep( 0.4, 0.55, fine + 0.5 * ( broad - 0.5 ) ) ) ) * smoothstep( 0.02, 0.3, edge );

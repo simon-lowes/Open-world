@@ -288,9 +288,9 @@ export function cut(shape, at, hole, paint, light) {
   inner.forEach((p, i) => {
     const j = (i + 1) % inner.length;
     const q = inner[j];
-    if (trim && i > 0) shape.quad(at(...outer[i]), at(...outer[j]), at(...q), at(...p), shape.shade(pale, v0, light));
+    if (trim && i > 0) shape.quad(at(...outer[i]), at(...outer[j]), at(...q), at(...p), shape.shade(pale, v0, light), shines(0, 0, 0.08, 0.08));
     if (i === 0 && (!hole.sill || shape.above(v0) <= 0)) return; // a floor or the ground itself is the sill
-    shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)), shines(0.02, 0.02, 0.16, 0.16));
+    shape.quad(at(...p), at(...q), at(...q, depth), at(...p, depth), shape.shade(paint, v0, light * (i === 0 ? 0.9 : 0.62)), shines(i === 0 ? 0.1 : 0.06, i === 0 ? 0.1 : 0.06, i === 0 ? 0.3 : 0.24, i === 0 ? 0.3 : 0.24));
   });
   if (typeof back === 'function') back(shape, at, hole);
   else shape.quad(at(u0, v0 - 0.2, depth), at(u1, v0 - 0.2, depth), at(u1, v1, depth), at(u0, v1, depth), shape.shade(back ?? dark, 20), shines(1, 1, 0.55, 0.55));

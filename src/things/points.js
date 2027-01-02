@@ -81,7 +81,7 @@ export function makeStar() {
         vFar = smoothstep( 60.0, 400.0, - p.z ) * glowThrough( ( modelMatrix * vec4( position, 1.0 ) ).xyz );
         gl_Position = projectionMatrix * p;
         gl_Position.z -= 0.0005 * gl_Position.w;
-        gl_PointSize = uTall * 0.034 * ( 1.0 + 2.2 * uDark );
+        gl_PointSize = uTall * 0.038 * ( 1.0 + 2.35 * uDark );
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
@@ -90,10 +90,12 @@ export function makeStar() {
       varying float vFar;
       void main() {
         ${STAR}
+        vec2 c = gl_PointCoord * 2.0 - 1.0;
         float core = 1.0 - smoothstep( 0.14 - 0.06 * uDark, 0.24 - 0.08 * uDark, q.x + q.y );
         float halo = pow( max( 0.0, 1.0 - ( q.x + q.y ) ), 2.5 );
+        float aura = exp( - 3.4 * dot( c, c ) );
         float rays = max( 0.0, 1.0 - ( q.x + q.y ) - 9.0 * q.x * q.y );
-        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.3 ) * ( core + ( 0.4 + 0.1 * uDark ) * halo + 0.8 * uDark * rays * rays ) * ( 0.92 + 0.08 * sin( uTime * 2.3 ) ) * vFar * uBright, 1.0 );
+        gl_FragColor = vec4( vec3( 1.0, 0.72, 0.3 ) * ( core + ( 0.4 + 0.1 * uDark ) * halo + 0.26 * uDark * aura + 0.8 * uDark * rays * rays ) * ( 0.92 + 0.08 * sin( uTime * 2.3 ) ) * vFar * uBright, 1.0 );
       }`,
   });
   return pointed(material, geometry, 9);
@@ -135,8 +137,9 @@ export function makeHalos(most) {
       varying float vFar;
       void main() {
         float off = max( 0.0, 1.0 - length( gl_PointCoord * 2.0 - 1.0 ) );
-        vec3 near = vec3( 0.34, 0.135, 0.03 ) * off * off;
-        vec3 far = vec3( 1.0, 0.5, 0.16 ) * ( 0.55 * off * off + smoothstep( 0.55, 0.8, off ) );
+        float skirt = 0.22 * pow( off, 3.5 );
+        vec3 near = vec3( 0.34, 0.135, 0.03 ) * ( off * off + skirt );
+        vec3 far = vec3( 1.0, 0.5, 0.16 ) * ( 0.55 * off * off + skirt + smoothstep( 0.55, 0.8, off ) );
         gl_FragColor = vec4( mix( near, far, vFar ) * vShine, 1.0 );
       }`,
   });

@@ -1,16 +1,16 @@
 // Keeps the game smooth: when frames take too long it draws fewer pixels, then fewer plants.
 
-const STEPS = [
-  { pixels: 1, plants: 1 },
-  { pixels: 0.85, plants: 1 },
-  { pixels: 0.72, plants: 0.75 },
-  { pixels: 0.6, plants: 0.5 },
-  { pixels: 0.5, plants: 0.25 },
+export const STEPS = [
+  { pixels: 1, plants: 1, shadows: 2048, effects: 1 },
+  { pixels: 0.85, plants: 1, shadows: 2048, effects: 1 },
+  { pixels: 0.72, plants: 0.75, shadows: 1536, effects: 0.75 },
+  { pixels: 0.6, plants: 0.5, shadows: 1024, effects: 0.4 },
+  { pixels: 0.5, plants: 0.25, shadows: 1024, effects: 0 },
 ];
 const POOREST = STEPS.length - 1;
 const MOST_PIXELS = 3.7e6; // a full 1440p picture; bigger screens get a slightly softer one
 
-/** @param onChange called with a number from 0 to 1: how richly to plant the ground */
+/** @param onChange called with how richly to plant the ground (0..1) and the full quality tier */
 export function createQuality(renderer, onChange) {
   let step = 0;
   let richest = 0; // the best step still worth trying
@@ -29,7 +29,7 @@ export function createQuality(renderer, onChange) {
     const most = Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight));
     renderer.setPixelRatio(Math.max(0.4, Math.min(wanted, most) * STEPS[step].pixels));
     renderer.setSize(innerWidth, innerHeight);
-    onChange(STEPS[step].plants);
+    onChange(STEPS[step].plants, STEPS[step]);
     slow = smooth = 0;
   }
 

@@ -52,6 +52,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0001;
 sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 1.5;
 
 if (q.get('above')) {
   const up = (name) => nums(name, '0,2,0').map((v, i, [x, , z]) => (i === 1 ? v + world.heightAt(x, z) : v));

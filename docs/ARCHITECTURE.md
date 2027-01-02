@@ -38,16 +38,16 @@ The sun does not move by itself. The game opens in the afternoon, with the sun t
 | `src/weather.js` | When it is clear, misty or rainy, and how thick the mist is | no |
 | `src/daylight.js` | Hands the light of one of those times to the world, and what mist and rain make of it | yes |
 | `src/rain.js` | The falling drops and their splashes | yes |
-| `src/air.js` | Sunlight, haze, cloud shadows, the light of fires, and eyes in the dark, for every material | yes |
-| `src/land.js` | Turns the land into meshes | yes |
-| `src/water.js`, `src/water/` | River, streams, lake and falls | yes |
+| `src/air.js` | Sunlight, soft baked shadows, courtyard and overhang sky-occlusion, haze, directional sun/moon light shafts, cloud shadows, wrapped indoor fire light, and eyes in the dark, for every material | yes |
+| `src/land.js` | Cuts both valleys into frustum-culled land meshes | yes |
+| `src/water.js`, `src/water/` | River, streams, lake, high tarn, mirrored hills and castles, and falls | yes |
 | `src/plants.js`, `src/plants/` | Trees, grass, flowers, rocks | yes |
 | `src/animals/` | How animals live and what they look like. Only `drawing.js` and `ripples.js` need a browser | no |
 | `src/animals.js` | Turns the animals into meshes and moves them | yes |
 | `src/sky.js`, `src/sky/` | Sky, stars, clouds, and birds that never land | yes |
 | `src/player.js` | Walking, jumping, bumping into things | no |
 | `src/controls.js`, `src/ui.js`, `index.html` | Keys, mouse, menus | yes |
-| `src/quality.js` | Draws fewer pixels and plants when the computer cannot keep up | yes |
+| `src/quality.js` | Scales pixels, plants, shadow-map size, and shader effects when the computer cannot keep up | yes |
 | `src/main.js` | Puts it all together and draws each frame | yes |
 | `tests/` | Checks on each part, the player and the finished page. Files without `.test` in their name hold what several of them use | only `page.test.js`, `ui`, `hud`, `controls` and `sounds` |
 | `tools/` | A small web server, pictures of one part at a time, and the script that makes `src/folk/poses.js` | |
@@ -236,7 +236,7 @@ By day up to four warm things can light what is around them at one time, and aft
 - For a `ShaderMaterial`, spread `...airUniforms` into the uniforms, paste `AIR_GLSL` into the fragment shader, finish with `applyAir(color, worldPos)`, and then include `<tonemapping_fragment>` and `<colorspace_fragment>`.
 - Steep rock near the player gets extra light in the shade, as if the valley threw it back. Without it, rock beside a path is almost black. Castle walls get it too, most of all those turned away from the sun: `withAir(material, { walls: true })`.
 - Never copy `airUniforms` values. Share the objects, so one change reaches everything.
-- Within about 50 m of the player, shadows are real-time (`castShadow`, `receiveShadow`). Beyond that they come from one baked lookup, which costs nothing extra.
+- Within about 54–76 m of the player, shadows are real-time (`castShadow`, `receiveShadow`), and distant buildings stop casting real-time shadows once baked ones take over. Beyond that they come from a filtered baked lookup.
 - A real-time shadow starts 17 cm behind the thing that throws it, or leaves would be full of spots. On walls it starts at once: with that gap, a line of sunlight shows along the foot of a wall on its shady side.
 
 ## The look

@@ -76,12 +76,16 @@ export function makeBuildings(buildings) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += windowLight( vPane );');
   };
   withAir(stone, { walls: true });
+  const casters = [];
   for (const { positions, normals, colors, panes } of buildings) {
     const geometry = geometryOf({ position: positions, normal: normals, color: colors });
     geometry.setAttribute('pane', new THREE.BufferAttribute(panes, 2, true));
+    geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, stone);
     mesh.castShadow = mesh.receiveShadow = true;
     object.add(mesh);
+    const { center, radius } = geometry.boundingSphere;
+    casters.push({ mesh, center, reach: radius + 130 });
   }
 
   const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
@@ -89,8 +93,15 @@ export function makeBuildings(buildings) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', WAVE_INPUT).replace('#include <begin_vertex>', WAVE);
   };
   const flags = new THREE.Mesh(flagGeometry(buildings.flatMap((b) => b.flags)), withAir(cloth));
+  flags.geometry.computeBoundingSphere();
   flags.receiveShadow = true;
   object.add(flags, makeFlames(buildings.flatMap((b) => b.fires)));
 
-  return { object, update() {} }; // flags and flames follow the clock that everything in the air shares
+  return {
+    object,
+    update(dt, time, camera) {
+      if (!camera) return;
+      for (const caster of casters) caster.mesh.castShadow = camera.position.distanceTo(caster.center) < caster.reach;
+    },
+  }; // flags and flames follow the clock that everything in the air shares
 }

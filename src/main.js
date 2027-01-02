@@ -97,8 +97,17 @@ async function start() {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0001;
   sun.shadow.normalBias = 0.05;
+  sun.shadow.radius = 1.5;
 
-  const quality = createQuality(renderer, (level) => plants.setDetail(level));
+  const quality = createQuality(renderer, (level, tier) => {
+    plants.setDetail(level);
+    airUniforms.uEffects.value = tier.effects;
+    if (sun.shadow.mapSize.x !== tier.shadows) {
+      sun.shadow.mapSize.set(tier.shadows, tier.shadows);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  });
   const fit = () => {
     camera.aspect = innerWidth / innerHeight;
     // In a narrow window, look further up and down, so that all three castles still fit side by side.

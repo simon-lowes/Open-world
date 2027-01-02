@@ -13,17 +13,38 @@ export function buildWater(world) {
   const object = new THREE.Group();
   object.name = 'water';
 
-  const { level, outline } = world.water.lakes[0];
-  const middle = [0, 1].map((c) => outline.reduce((sum, p) => sum + p[c], 0) / outline.length);
-  const mirror = bakeMirror(world, middle);
-  const picture = new THREE.DataTexture(new Uint16Array(mirror.data.length), mirror.size, mirror.size, THREE.RGBAFormat, THREE.HalfFloatType);
-  picture.magFilter = picture.minFilter = THREE.LinearFilter;
-  const portrait = createPortrait(world.castles?.find((c) => c.id === 'lake'), level);
+  const centreOf = ({ outline }) => [0, 1].map((c) => outline.reduce((sum, p) => sum + p[c], 0) / outline.length);
+  const lakeEntries = world.water.lakes.slice(0, 2).map((lake) => {
+    const middle = centreOf(lake);
+    const mirror = bakeMirror(world, middle);
+    const picture = new THREE.DataTexture(new Uint16Array(mirror.data.length), mirror.size, mirror.size, THREE.RGBAFormat, THREE.HalfFloatType);
+    picture.magFilter = picture.minFilter = THREE.LinearFilter;
+    let castle = null;
+    let best = 650;
+    for (const c of world.castles ?? []) {
+      const d = Math.hypot(c.x - middle[0], c.z - middle[1]);
+      if (d < best) {
+        best = d;
+        castle = c;
+      }
+    }
+    return { level: lake.level, lakeMiddle: middle, mirror, picture, castle };
+  });
+  const south = lakeEntries[0];
+  const north = lakeEntries[1] ?? south;
+  const portrait = createPortrait(lakeEntries);
 
   const surface = new THREE.Mesh(
     geometry(buildSurface(world), { position: 3, flow: 4, water: 4, layer: 1 }),
     new THREE.ShaderMaterial({
-      uniforms: { ...airUniforms, ...portrait.uniforms, uMirror: { value: picture }, uMirrorCentre: { value: new THREE.Vector2(...mirror.centre) } },
+      uniforms: {
+        ...airUniforms,
+        ...portrait.uniforms,
+        uMirror: { value: south.picture },
+        uMirrorCentre: { value: new THREE.Vector2(...south.mirror.centre) },
+        uMirrorNorth: { value: north.picture },
+        uMirrorNorthCentre: { value: new THREE.Vector2(...north.mirror.centre) },
+      },
       vertexShader: surfaceVertex,
       fragmentShader: surfaceFragment,
       transparent: true,
@@ -44,11 +65,13 @@ export function buildWater(world) {
   return {
     object,
     // The portrait is drawn before the frame begins: many graphics cards slow down when they have to stop halfway for it.
-    update: (dt, time, camera, renderer) => portrait.draw(renderer, camera.position),
+    update: (dt, time, camera, renderer) => portrait.draw(renderer, camera.position, airUniforms.uEffects.value),
     setTime(time) {
-      mirror.light(time);
-      mirror.data.forEach((v, i) => (picture.image.data[i] = THREE.DataUtils.toHalfFloat(v)));
-      picture.needsUpdate = true;
+      for (const { mirror, picture } of lakeEntries) {
+        mirror.light(time);
+        mirror.data.forEach((v, i) => (picture.image.data[i] = THREE.DataUtils.toHalfFloat(v)));
+        picture.needsUpdate = true;
+      }
     },
   };
 }

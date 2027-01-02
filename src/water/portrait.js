@@ -8,40 +8,81 @@ import { airUniforms } from '../air.js';
 import { castleFragment, castleVertex } from './shaders.js';
 
 const SIZE = 512;
+const FAR = 1800;
 
 /**
- * `castle` comes from src/castles/build.js; without one the picture stays empty. `level` is the height of the lake.
- * Returns { uniforms, draw(renderer, eye) }, with the uniforms for the water shader.
+ * `entries` is a list of `{ castle, level, lakeMiddle }`, or empty when there are none. Only one shared render target is
+ * allocated and at most one castle is drawn per frame. Returns { uniforms, draw(renderer, eye, effects) }.
  */
-export function createPortrait(castle, level) {
-  const uniforms = { uCastle: { value: null }, uCastleView: { value: new THREE.Matrix4() }, uCastleAt: { value: new THREE.Vector2() } };
-  if (!castle) return { uniforms, draw() {} };
+export function createPortrait(entries = []) {
+  const uniforms = {
+    uCastle: { value: null },
+    uCastleView: { value: new THREE.Matrix4() },
+    uCastleAt: { value: new THREE.Vector2(1e6, 1e6) },
+  };
+  const valid = entries.filter((e) => e && e.castle);
+  if (!valid.length) return { uniforms, draw() {} };
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(castle.positions, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(castle.normals, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(castle.colors, 3));
-  geometry.setAttribute('pane', new THREE.BufferAttribute(castle.panes, 2, true));
-  geometry.computeBoundingSphere();
-  const { center, radius } = geometry.boundingSphere;
-
-  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, {
+    type: THREE.HalfFloatType,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
   uniforms.uCastle.value = target.texture;
-  uniforms.uCastleAt.value.set(center.x, center.z);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: airUniforms, vertexShader: castleVertex, fragmentShader: castleFragment, vertexColors: true })));
+  const material = new THREE.ShaderMaterial({
+    uniforms: airUniforms,
+    vertexShader: castleVertex,
+    fragmentShader: castleFragment,
+    vertexColors: true,
+  });
+  const items = valid.map(({ castle, level, lakeMiddle }) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(castle.positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(castle.normals, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(castle.colors, 3));
+    geometry.setAttribute('pane', new THREE.BufferAttribute(castle.panes, 2, true));
+    geometry.computeBoundingSphere();
+    const { center, radius } = geometry.boundingSphere;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, level, lakeMiddle, center, radius };
+  });
   const camera = new THREE.PerspectiveCamera();
 
-  function draw(renderer, eye) {
-    camera.position.set(eye.x, 2 * level - eye.y, eye.z);
-    const distance = camera.position.distanceTo(center);
-    if (distance < 1.1 * radius) return; // from inside the castle there is nothing to see of it in the lake
-    camera.fov = THREE.MathUtils.radToDeg(2 * Math.asin(radius / distance));
-    camera.near = distance - radius;
-    camera.far = distance + radius;
+  function draw(renderer, eye, effects = 1) {
+    if (effects <= 0) {
+      uniforms.uCastleAt.value.set(1e6, 1e6);
+      return;
+    }
+    let best = items[0];
+    let bestDist = Math.hypot(eye.x - best.lakeMiddle[0], eye.z - best.lakeMiddle[1]);
+    for (let i = 1; i < items.length; i++) {
+      const d = Math.hypot(eye.x - items[i].lakeMiddle[0], eye.z - items[i].lakeMiddle[1]);
+      if (d < bestDist) {
+        best = items[i];
+        bestDist = d;
+      }
+    }
+    if (bestDist > FAR) {
+      uniforms.uCastleAt.value.set(1e6, 1e6);
+      return;
+    }
+    camera.position.set(eye.x, 2 * best.level - eye.y, eye.z);
+    const distance = camera.position.distanceTo(best.center);
+    if (distance < 1.1 * best.radius) {
+      uniforms.uCastleAt.value.set(1e6, 1e6);
+      return; // from inside the castle there is nothing to see of it in the water
+    }
+    for (const item of items) item.mesh.visible = item === best;
+    uniforms.uCastleAt.value.set(best.center.x, best.center.z);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.asin(best.radius / distance));
+    camera.near = distance - best.radius;
+    camera.far = distance + best.radius;
     camera.updateProjectionMatrix();
-    camera.lookAt(center);
+    camera.lookAt(best.center);
     camera.updateMatrixWorld();
     uniforms.uCastleView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 

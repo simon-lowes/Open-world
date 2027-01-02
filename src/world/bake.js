@@ -166,7 +166,13 @@ export function createSunlight({ land, buildings, trees }) {
   const cover = new Float32Array(ground.data.length);
   for (let k = 0; k < cover.length; k++) cover[k] = Math.min(12, tops.data[k] - ground.data[k]);
   blur(cover, ACROSS, DOWN, 2);
-  const open = Uint8Array.from(cover, (v) => 255 * (1 - 0.32 * smooth(0, 9, v)));
+  const horizon = Float32Array.from(tops.data);
+  blur(horizon, ACROSS, DOWN, 6);
+  const open = new Uint8Array(cover.length);
+  for (let k = 0; k < cover.length; k++) {
+    const enclose = Math.max(0, horizon[k] - ground.data[k]);
+    open[k] = Math.round(255 * (1 - 0.28 * smooth(0, 9, cover[k]) - 0.14 * smooth(1.2, 14, enclose)));
+  }
 
   return {
     tops,
@@ -174,7 +180,7 @@ export function createSunlight({ land, buildings, trees }) {
       const shade = sweep(tops, mountains(direction), direction);
       const bytes = new Uint8Array(ground.data.length * 2);
       for (let k = 0; k < open.length; k++) {
-        bytes[k * 2] = 255 * (1 - smooth(-0.5, 1.1, shade.data[k] - ground.data[k]));
+        bytes[k * 2] = Math.round(255 * (1 - smooth(-0.55, 1.15, shade.data[k] - ground.data[k])));
         bytes[k * 2 + 1] = open[k];
       }
       return { height: shade, ground: bytes };

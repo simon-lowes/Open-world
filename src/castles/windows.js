@@ -20,6 +20,10 @@ export function lightBehind([x, y, z], home, always = false) {
 export const WINDOW_GLSL = /* glsl */ `
 uniform float uHome; // from 0 to 1: 1 once the great light burns and people live in all the castles
 vec3 windowLight( vec2 pane ) {
-  return vec3( 1.75, 0.67, 0.12 ) * uDark * mix( pane.x, pane.y, uHome );
+  float lit = mix( pane.x, pane.y, uHome );
+  if ( lit <= 0.0 || uDark <= 0.0 ) return vec3( 0.0 );
+  float flicker = 0.96 + 0.04 * sin( uTime * 2.9 + pane.y * 17.0 );
+  float spill = pow( lit, 0.76 );
+  return ( vec3( 1.55, 0.58, 0.1 ) * lit + vec3( 0.32, 0.11, 0.015 ) * spill ) * uDark * flicker;
 }
 `;

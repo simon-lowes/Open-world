@@ -3,12 +3,16 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { withAir } from './air.js';
 
-const BLOCK = 640; // metres, inside the valley
+const BLOCK = 640; // metres, inside the two valleys
 const VALLEY = 1500;
+const NORTH = -2650;
+const SOUTH = 1800;
 
-/** Which block a triangle belongs to: a square in the valley, a slice of the ring outside it. */
+/** Which block a triangle belongs to: a square in either valley, a slice of the ring outside them. */
 function blockOf(x, z) {
-  if (Math.abs(x) < VALLEY && Math.abs(z) < VALLEY + 300) return Math.floor((x + VALLEY) / BLOCK) + 10 * Math.floor((z + VALLEY + 300) / BLOCK);
+  if (Math.abs(x) < VALLEY && z > NORTH && z < SOUTH) {
+    return Math.floor((x + VALLEY) / BLOCK) + 10 * Math.floor((z - NORTH) / BLOCK);
+  }
   const slice = Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 11.999);
   return 1000 + slice + (Math.hypot(x, z) > 5000 ? 100 : 0);
 }
@@ -59,6 +63,7 @@ export function buildLandMeshes(world) {
     geometry.setAttribute('normal', new THREE.BufferAttribute(p.normal, 4, true));
     geometry.setAttribute('color', new THREE.BufferAttribute(p.color, 4, true));
     geometry.setAttribute('aSun', new THREE.BufferAttribute(p.sun, 4, true));
+    geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     mesh.castShadow = id < 1000;

@@ -18,7 +18,7 @@ export const SUN_DIR = [
 export const CAMERA = { fov: 55, near: 0.8, nearClose: 0.25, far: 26000, eye: 1.7 };
 
 /** How far from the player real-time shadows reach before the baked ones take over. */
-export const NEAR_SHADOW = { full: 48, gone: 66 };
+export const NEAR_SHADOW = { full: 54, gone: 76 };
 
 export const MOVE = {
   walk: 1.7,
